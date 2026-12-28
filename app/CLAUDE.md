@@ -21,7 +21,7 @@ Regeln für die Angular-App in `app/`. Projektweite Regeln: [`../CLAUDE.md`](../
 ## Daten
 
 - **Gelesen wird über `Books`, gestartet, angehalten und beantwortet über `Live`** (`src/app/data/`). Adressen des Servers stehen nur in `Api`, der Satz zu einem Fehler kommt aus `errorMessage()`.
-- **Neu geladen wird auf Zuruf des Servers** (`changed`) und nach jedem Verbinden. Die App fragt nicht in Abständen nach.
+- **Neu geladen wird auf Zuruf des Servers** (`changed`) und nach jedem Verbinden. Die App fragt nicht in Abständen nach. Ausgenommen sind die Einrichtung, denn vor dem Verbinden gibt es keinen Ereignisstrom, und der Fortschritt beim Laden der Spracherkennung.
 - **Was da ist, bleibt beim Nachladen und nach einem Fehler stehen.** Eine Liste, die während einer Aufgabe verschwindet, nimmt die Übersicht.
 - **Kein vorweggenommener Erfolg.** _Gebucht_ steht erst da, wenn der Server es zurückgelesen hat.
 - **Es läuft höchstens eine Aufgabe.** Jeder Knopf, der etwas startet oder beantwortet, fragt `live.blocked(…)` oder `live.blockedFor(…)` und nennt den Grund, wenn er gesperrt ist.

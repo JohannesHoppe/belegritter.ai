@@ -1,6 +1,5 @@
 import type { FrameLocator, Page } from 'playwright-core';
-import { NeverPressed, permitting } from '../core/neverPress.ts';
-import { explain } from '../core/words.ts';
+import { brokenOff, permitting } from '../core/neverPress.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { steady } from './sendSales.ts';
@@ -91,7 +90,7 @@ export async function sendComplaint(page: Page, api: Api, logbook: Logbook, comp
     });
   } catch (error) {
     // Auch nach einem Fehler kann die E-Mail unterwegs sein. Nur ein Klick, der nie stattfand, ist sicher gescheitert.
-    result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) };
+    result = brokenOff(error);
   }
   return logbook.finish(entry, result);
 }

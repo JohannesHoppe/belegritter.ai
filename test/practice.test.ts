@@ -343,7 +343,9 @@ test('Rechnung ohne genannten Steuersatz: Es gilt der aus der letzten Rechnung, 
   assert.deepEqual([usual.serviceDay, usual.serviceAssumed], [usual.date, true]);
   const dated = await workbench.proposeSales({ kind: 'invoice', customer, items: [item], serviceDay: '2026-12-01' }, '');
   assert.deepEqual([dated.serviceDay, dated.serviceAssumed], ['2026-12-01', undefined]);
-  assert.deepEqual([usual.taxes, usual.taxFrom, usual.items[0]!.taxPercent], [[{ percent: 7, cents: 700 }], number, undefined]);
+  assert.deepEqual([usual.taxes, usual.taxFrom, usual.items[0]!.taxPercent], [[{ percent: 7, cents: 700 }], { number, percent: 7 }, undefined]);
+  const mixed = await workbench.proposeSales({ kind: 'invoice', customer, items: [item, { ...item, name: 'Getränke', taxPercent: 19 }] }, '');
+  assert.deepEqual([mixed.taxes.map((x) => x.percent), mixed.taxFrom!.percent], [[19, 7], 7], 'genannt wird der übernommene Satz, nicht der höchste');
   const said = await workbench.proposeSales({ kind: 'invoice', customer, items: [item, { ...item, name: 'Getränke', taxPercent: 19 }] }, '');
   assert.deepEqual([said.taxes, said.items.map((i) => i.taxPercent)], [[{ percent: 19, cents: 1900 }, { percent: 7, cents: 700 }], [7, 19]]);
 });

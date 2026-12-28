@@ -56,6 +56,8 @@ test('fragt erst nach einer Bestellung, schickt nur die Nummer und fragt erst na
   today = '2027-03-06';
   answer = () => new Response('', { status: 503 });
   await assert.rejects(subscription.refresh(), /nicht nachsehen/);
+  answer = () => { throw new TypeError('fetch failed'); };
+  await assert.rejects(subscription.refresh(), /nicht nachsehen/, 'an Lexware liegt es nicht');
   assert.equal(kind(), 'paid', 'eine Störung sperrt niemanden sofort aus');
 });
 

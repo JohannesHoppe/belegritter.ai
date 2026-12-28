@@ -82,8 +82,14 @@ export class ViewerDialog {
     () => this.view()?.title ?? this.transaction()?.name ?? this.what.label,
   );
 
+  /** Was danach noch ankommt, will niemand mehr sehen. */
+  private closed = false;
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.forget());
+    inject(DestroyRef).onDestroy(() => {
+      this.closed = true;
+      this.forget();
+    });
     if (this.what.kind === 'document') void this.load();
   }
 
@@ -104,7 +110,7 @@ export class ViewerDialog {
     this.problem.set('');
     try {
       const blob = await firstValueFrom(this.api.documentFile(this.what.id, index));
-      if (this.index() !== index) return;
+      if (this.closed || this.index() !== index) return;
       const pdf = blob.type === 'application/pdf';
       const ending = pdf ? 'pdf' : blob.type === 'image/png' ? 'png' : 'jpg';
       const number = this.view()?.number ?? 'ohne Nummer';

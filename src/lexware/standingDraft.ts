@@ -1,4 +1,4 @@
-import { NeverPressed } from '../core/neverPress.ts';
+import { brokenOff } from '../core/neverPress.ts';
 import type { FrameLocator, Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
@@ -6,7 +6,6 @@ import { plain } from '../core/rules.ts';
 import type { StandingWish, TaxChoice } from '../core/standing.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { lookAgain, openLexware, readGrid, staysEmpty, unknown, type Assigned } from './transactions.ts';
-import { explain } from '../core/words.ts';
 
 /** Ein Dauerbeleg, so wie Lexware ihn ausgefüllt zeigt. */
 export interface StandingPlan extends StandingWish { /** Mit Nummer. */ account: string; tax: TaxChoice }
@@ -91,14 +90,16 @@ async function chooseAccount(form: FrameLocator, wanted: string): Promise<string
   const field = form.getByLabel(/^(Konto|Kategorie)$/);
   await field.fill(wanted.replace(/ \(\d+\)$/, ''));
   const options = form.getByRole('option').filter({ hasText: /\(\d+\)/ });
-  await options.first().waitFor({ timeout: 8000 }).catch(() => refuse(`Zu „${wanted}“ finde ich keine Kategorie. Sag es mir bitte mit einem anderen Wort.`));
+  const none = (): never => refuse(`Zu „${wanted}“ finde ich keine Kategorie. Sag es mir bitte mit einem anderen Wort.`);
+  await options.first().waitFor({ timeout: 8000 }).catch(none);
   const found = (await options.allInnerTexts()).map((text) => ({ name: firstLine(text), words: text.split('\n').slice(1).join(', ').split(',').map(plain) }));
   const exact = found.filter(({ name, words }) => name === wanted || words.includes(plain(wanted)));
   const [only, ...more] = exact.length > 0 ? exact : found;
-  if (!only || more.length > 0) refuse(`Zu „${wanted}“ passen mehrere Kategorien: ${[only!, ...more].slice(0, 6).map((f) => f.name).join(', ')}. Sag es mir bitte noch einmal mit einem genaueren Wort.`);
-  await options.nth(found.indexOf(only!)).click({ timeout: 5000 });
-  if (await field.inputValue() !== only!.name) unknown('Kategorie');
-  return only!.name;
+  if (!only) return none();
+  if (more.length > 0) refuse(`Zu „${wanted}“ passen mehrere Kategorien: ${[only, ...more].slice(0, 6).map((f) => f.name).join(', ')}. Sag es mir bitte noch einmal mit einem genaueren Wort.`);
+  await options.nth(found.indexOf(only)).click({ timeout: 5000 });
+  if (await field.inputValue() !== only.name) unknown('Kategorie');
+  return only.name;
 }
 
 /** Füllt die Maske probeweise aus und verlässt sie, ohne zu speichern. So sieht der Nutzer vor dem Ja, was Lexware daraus macht. */
@@ -125,6 +126,6 @@ export async function draftStanding(page: Page, logbook: Logbook, plan: Standing
     // Ohne Erfolg bleibt die Maske offen. Ob doch etwas ankam, zeigt die Liste.
     await Promise.race([closed, form.getByText('Dauerbeleg konnte nicht gespeichert werden').or(page.getByText('Dauerbeleg konnte nicht gespeichert werden')).first().waitFor({ timeout: 30_000 })]);
     result = await lookAgain(waitMs, 'Der Entwurf ist bisher nicht zu sehen.', async () => ((await countSame(page, plan)).same === 1 ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Der Entwurf steht nicht so in der Liste wie erwartet.' }));
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }

@@ -181,7 +181,7 @@
     </p>
   }
 
-  <app-chat-input class="composer" />
+  <app-chat-input class="composer" (sent)="showNewest()" />
   <div #end></div>
 </ui-page>
 

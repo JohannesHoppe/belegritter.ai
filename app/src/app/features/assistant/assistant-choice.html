@@ -120,9 +120,8 @@
         </div>
       } @else if (p.signIn && !keyKnown()) {
         <p data-testid="assistant-sign-in">
-          Du brauchst keinen Schlüssel. Gleich öffnet sich {{ p.name }} in deinem Browser. Melde
-          dich dort an oder leg ein Konto an, und erlaube mir den Zugriff. Dein Passwort sehe ich
-          dabei nicht.
+          Gleich öffnet sich {{ p.name }} in deinem Browser. Melde dich dort an oder leg ein Konto
+          an, und erlaube mir den Zugriff.
         </p>
       } @else if (!keyKnown()) {
         <p>

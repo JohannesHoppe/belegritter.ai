@@ -16,7 +16,7 @@ interface Asking {
   address: (asked: { back: string; state: string; challenge: string }) => string;
 }
 
-const page = (text: string) => `<!doctype html><html lang="de"><meta charset="utf-8"><title>Belegritter</title><body style="font: 18px system-ui; margin: 4rem auto; max-width: 32rem"><p>${text}</p></body></html>`;
+const page = (text: string) => `<!doctype html><html lang="de"><meta charset="utf-8"><title>belegritter.ai</title><body style="font: 18px system-ui; margin: 4rem auto; max-width: 32rem"><p>${text}</p></body></html>`;
 
 /**
  * Lässt den Nutzer in seinem eigenen Browser bei einem Anbieter zustimmen (OAuth mit PKCE) und gibt den Code zurück, der sich einmal eintauschen lässt.

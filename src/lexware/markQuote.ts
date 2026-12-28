@@ -1,6 +1,5 @@
 import type { Page } from 'playwright-core';
-import { NeverPressed } from '../core/neverPress.ts';
-import { explain } from '../core/words.ts';
+import { brokenOff } from '../core/neverPress.ts';
 import type { Logbook, QuoteMarked, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
@@ -26,6 +25,6 @@ export async function markQuote(page: Page, api: Pick<PublicApi, 'get'>, logbook
   try {
     await mark.click({ timeout: 10_000 });
     result = await lookAgain(waitMs, 'Am Angebot steht bisher noch der alte Stand.', async () => ({ outcome: await status() === as ? 'done' : 'failed', detail: '' }));
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }

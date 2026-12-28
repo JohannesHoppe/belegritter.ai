@@ -50,6 +50,12 @@ export const topics = {
     text: 'Rechnungen ohne Umsatzsteuer, dafür auch keine Vorsteuer aus Ausgaben. Das gilt, solange der Umsatz im Vorjahr höchstens 25.000 € und im laufenden Jahr höchstens 100.000 € beträgt. Wer im Jahr über 25.000 € kommt, weist ab dem nächsten Jahr Umsatzsteuer aus. Wer über 100.000 € kommt, sofort, schon mit der Rechnung, die darüber führt. Im Gründungsjahr gilt nur die Grenze von 25.000 €, ebenfalls sofort. E-Rechnungen müssen Kleinunternehmer nicht ausstellen. Eine Voranmeldung ist meist nicht nötig, außer etwa bei Leistungen aus dem Ausland, für die der Empfänger die Umsatzsteuer schuldet (§ 13b), oder bei versehentlich ausgewiesener Umsatzsteuer. Sie geht direkt über ELSTER, nicht über Lexware. Auch die Kategorie „Fremdleistungen §13b“ ist dort nicht auswählbar.',
     sources: ['548278-kleinunternehmerregelung', '548698-hast-du-die-umsatzgrenze-fur-die-kleinunternehmerregelung-uberschritten', '930554-stripe-verrechnungskonto-online-zahlungen-in-lexware-office-zuordnen', 'ustg_1980/__19', 'ustg_1980/__13b'],
   },
+  kurskarten: {
+    title: 'Kurskarten und Vorauszahlungen',
+    words: 'Zehnerkarte Abo Mehrfachkarte Vorkasse',
+    text: 'Zahlt jemand einen bestimmten Kurs oder eine Karte dafür im Voraus, zählt das Geld einmal, nämlich wenn es ankommt, und nicht noch einmal je Stunde. Das gilt für die Einnahme in der Einnahmenüberschussrechnung und für die Umsatzsteuer. Gilt eine Karte für ganz verschiedene Leistungen, klärt das die Steuerberatung.',
+    sources: ['estg/__11', 'ustg_1980/__13'],
+  },
   steuerfrei: {
     title: 'Steuerfreie Leistungen',
     text: 'Von der Umsatzsteuer befreit sind unter anderem Heilbehandlungen von Ärzten, Heilpraktikern und Physiotherapeuten, die dauerhafte Vermietung von Wohnräumen, die Vermittlung von Versicherungen und bestimmte Unterrichts- und Bildungsleistungen. Nicht befreit ist die kurzfristige Vermietung an Gäste, etwa eine Ferienwohnung: Sie hat 7 %, und was nicht unmittelbar dazugehört, hat seinen eigenen Satz. Für Befreites gibt es in der Regel keine Vorsteuer aus Ausgaben, und auf der Rechnung steht der Grund der Befreiung. Wer steuerfreie und steuerpflichtige Umsätze hat, muss die Vorsteuer aufteilen. Das kann Lexware Office nicht, solche Fälle gehören zur Steuerberatung.',
@@ -172,7 +178,7 @@ export const topics = {
   steuer_ruecklage: {
     title: 'Geld für die Einkommensteuer zurücklegen, Nachzahlung und Vorauszahlung',
     text: 'Wie gut ein Jahr lief, erfährt das Finanzamt erst aus der Steuererklärung. Dann verlangt es die Steuer dafür nach und richtet auch die Vorauszahlungen danach aus, bis zu 15 Monate nach Ende eines Jahres sogar noch für dieses. So können zwei Jahre auf einmal fällig werden. Daran sind schon gesunde Betriebe gescheitert. Vorauszahlungen sind am 10. März, 10. Juni, 10. September und 10. Dezember fällig, ab 400 € im Jahr. Wer früh merkt, dass es gut läuft, bittet das Finanzamt selbst um eine Anpassung. Dann kommt die Steuer in vier Teilen statt auf einmal. Bis dahin hilft ein eigenes Konto, auf das von jedem Eingang ein Teil geht. Wie viel, weiß die Steuerberatung, denn es hängt vom ganzen Einkommen ab.',
-    sources: ['estg/__37', 'https://finanzen.hessen.de/sites/finanzen.hessen.de/files/2026-04/steuerwegweiser_fuer_existenzgruender-stand_april_2026.pdf', 'https://www.lexware.de/wissen/buchhaltung-finanzen/nachtraegliche-steuervorauszahlung/', 'https://www.lexware.de/wissen/gruendung/steuerfehler-diese-fehler-kommen-dich-teuer-zu-stehen/'],
+    sources: ['estg/__37', 'estg/__32a', 'https://finanzen.hessen.de/sites/finanzen.hessen.de/files/2026-04/steuerwegweiser_fuer_existenzgruender-stand_april_2026.pdf', 'https://www.lexware.de/wissen/buchhaltung-finanzen/nachtraegliche-steuervorauszahlung/', 'https://www.lexware.de/wissen/gruendung/steuerfehler-diese-fehler-kommen-dich-teuer-zu-stehen/'],
     words: 'Rücklage sparen Steuerbescheid Finanzamt vierteljährlich Quartal Steuernachzahlung Gründer erste drei Jahre viel verdient Gewinn',
   },
   krankenkasse_selbst: {

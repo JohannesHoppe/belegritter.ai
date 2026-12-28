@@ -28,7 +28,11 @@ describe('Neue Belege', () => {
     expect(get('inbox').textContent).toContain(folder);
     expect(find('job-uploadReceipts')).toBeNull();
 
-    const files = [new File(['a'], 'März & Co.pdf'), new File(['b'], 'foto.heic')];
+    const files = [
+      new File(['a'], 'März & Co.pdf'),
+      new File(['b'], 'foto.heic'),
+      new File(['c'], 'gross.pdf'),
+    ];
     void fixture.componentInstance.add({ files, value: 'x' } as unknown as HTMLInputElement);
     const post = (name: string) =>
       vi.waitFor(() =>
@@ -43,6 +47,10 @@ describe('Neue Belege', () => {
       },
       { status: 409, statusText: '' },
     );
+    (await post('gross.pdf')).flush(
+      { code: 'request', message: 'Die Datei ist größer als 5 MB.' },
+      { status: 413, statusText: '' },
+    );
     (await vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/inbox' }))).flush({
       folder,
       waiting: ['März & Co.pdf'],
@@ -54,6 +62,8 @@ describe('Neue Belege', () => {
     expect(get('inbox-state').textContent).toContain('auch von selbst');
     expect(find('job-uploadReceipts')).not.toBeNull();
     expect(document.body.textContent).toContain('foto.heic: Lexware nimmt nur');
+    expect(document.body.textContent).not.toContain('foto.heic: foto.heic');
+    expect(document.body.textContent).toContain('gross.pdf: Die Datei ist größer als 5 MB.');
   });
 
   it('nimmt einen anderen Ordner und sagt, was im bisherigen liegen bleibt', async () => {

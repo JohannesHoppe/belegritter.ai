@@ -6,7 +6,7 @@ import type { Locator, Page } from 'playwright-core';
 import { bankColumns, mailColumn, mailHeading, toBankCsv, type BankLine } from '../core/bankFile.ts';
 import { billTypes, creditTypes, maxDiscount } from '../core/assignPayment.ts';
 import { german } from '../core/day.ts';
-import { NeverPressed, permitting } from '../core/neverPress.ts';
+import { brokenOff, NeverPressed, permitting } from '../core/neverPress.ts';
 import { shortDay } from '../core/cash.ts';
 import { euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
@@ -26,7 +26,7 @@ export interface Transaction extends BankLine { id: string; account: string; sta
 export const restCents = ({ cents, openCents }: Pick<Transaction, 'cents' | 'openCents'>): number => openCents ?? cents;
 
 /** Lieber anhalten als raten: Sieht die Seite anders aus als erwartet, wird nichts gelesen und nichts geändert. */
-export const unknown = (what: string): never => { throw new Error(`Die Lexware-Seite sieht anders aus als erwartet (${what}). Ich habe angehalten.`); };
+export const unknown = (what: string): never => { throw new Error(`Die Lexware-Seite sieht anders aus als erwartet (${what}). Ich habe angehalten. Sieh bitte im Lexware-Fenster nach, ob dort etwas im Weg ist, und versuch es noch einmal.`); };
 
 const amountPattern = /^(-?)((?:\d{1,3}(?:\.\d{3})+|\d+)),(\d{2}) €$/;
 export function parseAmount(text: string): number {
@@ -42,7 +42,7 @@ export async function openLexware(page: Page, path: string): Promise<void> {
   const go = () => page.goto(`${app}${path}`);
   // Lädt sich die offene Seite gerade selbst neu oder leitet sie noch weiter, etwa nach einem Klick, bricht das den Aufruf ab. Ein Aufruf ändert nichts, deshalb folgt genau ein zweiter.
   const response = await go().catch((error: unknown) => (error instanceof Error && /net::ERR_ABORTED|interrupted by another navigation/.test(error.message) ? go() : Promise.reject(error)));
-  if (response?.status() === 403) throw new Error('Lexware hat den Zugriff abgelehnt (403). Ich versuche es nicht weiter.');
+  if (response?.status() === 403) throw new Error('Lexware hat den Zugriff abgelehnt (403), deshalb höre ich hier auf. Öffne Lexware bitte in deinem Browser und sieh nach, ob du dort hineinkommst.');
   const login = page.locator('input[name=password]');
   // Verlangt Lexware einen zweiten Schritt, etwa einen Code, steht dort weder ein Passwortfeld noch eine Überschrift.
   const signingIn = () => new URL(page.url()).pathname.startsWith('/sign-in');
@@ -176,7 +176,7 @@ export async function due(api: Api, voucherIds: string[], cents: number, discoun
     const { state, number, name, type } = await readState(api, id);
     const minus = creditTypes(cents).includes(type) || (fee !== undefined && type === 'purchaseinvoice');
     const refund = refunds && cents < 0 && type === 'salescreditnote';
-    if (!minus && !refund && !billTypes(cents).includes(type)) refuse('Diese Belegart ordne ich noch nicht zu.');
+    if (!minus && !refund && !billTypes(cents).includes(type)) refuse('Diese Belegart ordne ich nicht zu. Mach es bitte in Lexware selbst.');
     if (state.status !== 'open') refuse(`Der Beleg ${number ?? 'ohne Nummer'} ist in Lexware ${stateWord(state.status)}.`);
     if (!number) refuse('Der Beleg hat keine Nummer, in der Oberfläche wäre er nicht sicher zu finden.');
     // Ein Teil kann schon bezahlt oder mit einer Gutschrift verrechnet sein.
@@ -184,7 +184,7 @@ export async function due(api: Api, voucherIds: string[], cents: number, discoun
     vouchers.push({ id, number: number!, name: name ?? '', minus, openCents, before: state, after: { ...state, status: type.endsWith('creditnote') ? 'paidoff' : 'paid' } });
   }
   if (!fee) {
-    if (vouchers.length > 0 && vouchers.every((v) => v.minus)) refuse('Diese Belegart ordne ich noch nicht zu.');
+    if (vouchers.length > 0 && vouchers.every((v) => v.minus)) refuse('Diese Belegart ordne ich nicht zu. Mach es bitte in Lexware selbst.');
     // Lexware lässt eine Gutschrift erst wählen, wenn eine Rechnung gewählt ist.
     vouchers.sort((a, b) => Number(a.minus) - Number(b.minus));
   }
@@ -205,8 +205,6 @@ const patienceMs = 5 * 60_000;
 /** Erst dicht nachsehen, dann seltener. */
 const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now() - since) / 5)));
 
-/** Bricht es mittendrin ab, ist der Ausgang offen. Hat die Klicksperre den Klick verhindert, ist sicher nichts geschehen. */
-const brokenOff = (error: unknown): Assigned => ({ outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) });
 
 /** Erst ins Logbuch, dann klicken. Ob es geklappt hat, sagt die Public API und nicht die Seite. */
 export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger, reason, waitMs, paidBy, leftCents }: { trigger: Trigger; reason: string; waitMs: number; leftCents?: number; /** Der Umsatz auf dem Konto. Bei Barem gibt es keinen. */ paidBy?: string }, click: () => Promise<void>): Promise<Assigned> {

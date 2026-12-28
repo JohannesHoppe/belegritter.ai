@@ -75,7 +75,7 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
-  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), tariff = new OwnStore(path, 'tariff'), license = new OwnStore(path, 'license'), about = new AboutStore(business);
+  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), tariff = new OwnStore(path, 'tariff'), license = new OwnStore(path, 'license'), ports = new OwnStore(path, 'port'), about = new AboutStore(business);
   const usualInbox = settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox(), inboxNow = () => env.BELEGRITTER_ORDNER ?? folders.own ?? usualInbox;
   const subscription = new Subscription({ store: license, shop: shopFrom(env), today });
   const thinker = new Thinker({
@@ -153,11 +153,13 @@ try {
   void connection.open();
   void postbox.open();
   void thinker.open();
-  const { url, close } = await serve({ speech, connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, about: () => practice?.about ?? about, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
+  // Der Browser merkt sich Einstellungen der Oberfläche je Port. Deshalb nimmt er möglichst immer denselben.
+  const { url, port, close } = await serve({ port: Number(ports.own ?? 0), speech, connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, about: () => practice?.about ?? about, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
     remark: (remark) => { recording.note('remark', { ...remark }); },
     // Ein Bild der eigenen Oberfläche kann nur die Desktop-Hülle machen.
     seen: (seen) => { const nr = recording.ui({ ...seen }); if (seen.did === 'text') shell?.postMessage({ picture: nr }); },
   } : {}) });
+  ports.own = String(port);
   if (recording) shell?.on('message', ({ data }) => { if (data !== 'end' && 'jpeg' in data) recording.picture(data.picture, data.jpeg); });
   if (recording) console.log(`Mitschnitt für die Entwicklung läuft, mit allen Daten im Klartext: ${recording.folder}`);
   if (shell) shell.postMessage({ url });
@@ -180,6 +182,7 @@ try {
     company.close();
     tariff.close();
     license.close();
+    ports.close();
     folders.close();
     for (const store of Object.values(stores)) store.close();
     lock.close();

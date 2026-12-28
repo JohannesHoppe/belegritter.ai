@@ -1,4 +1,4 @@
-<app-load-error [source]="books.mail" what="Dein Postfach" />
+<app-load-error [source]="books.mail" what="Die Angaben zu deinem Postfach" />
 @if (mail(); as m) {
   <section class="card" aria-labelledby="mail-title" data-testid="mail">
     <h2 id="mail-title" class="box-title">Dein Postfach</h2>
@@ -27,7 +27,7 @@
       @case ('waiting') {
         <p class="muted" data-testid="mail-state">
           In deinem Browser geht es bei Google weiter. Melde dich dort an und erlaube das Lesen
-          deiner Mails. Dein Passwort sehe ich dabei nicht.
+          deiner Mails.
         </p>
         <div class="cluster">
           <a

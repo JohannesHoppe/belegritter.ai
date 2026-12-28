@@ -36,7 +36,7 @@ import { Component, input } from '@angular/core';
       width: 18px;
       height: 12px;
       border-radius: 2px;
-      box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15);
+      box-shadow: 0 0 0 1px var(--mat-sys-outline-variant);
     }
   `,
 })

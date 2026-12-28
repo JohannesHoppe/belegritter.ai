@@ -42,7 +42,7 @@ function setUp(next: Fake = {}) {
     return { voucherStatus: done ? 'open' : 'draft', version: pressed.length > 0 ? 3 : seen.version, ...(done ? { voucherNumber: 'RE-7' } : {}), address: { name: 'Schmiede Amboss' }, lineItems: [{ type: 'custom', name: 'Beratung', quantity: 2, unitName: 'Stunde', lineItemAmount: 100 }], totalPrice: { totalGrossAmount: pressed.length > 0 ? fake.gross ?? 119 : 119 } };
   } } as unknown as Parameters<typeof viewDraft>[0];
   const view = () => viewDraft(api, { id: 'r-7', kind: 'invoice' });
-  return { logbook, seen, view, go: async (despite: Lack[] = [], shown = view()) => finishDraft(page, api, logbook, await shown, despite, { kind: 'user', device: 'desktop' }, { waitMs: 1500, settleMs: 900 }) };
+  return { logbook, seen, view, go: async (despite: Lack[] = [], shown = view(), own = { saved: false }) => finishDraft(page, api, logbook, await shown, despite, { kind: 'user', device: 'desktop' }, { waitMs: 1500, settleMs: 900, own }) };
 }
 
 test('schließt den Entwurf ab, auch wenn der große Knopf etwas anderes täte, und verschickt nie etwas', async () => {
@@ -76,6 +76,16 @@ test('hat sich der Entwurf geändert, wird nichts abgeschlossen', async () => {
   await assert.rejects(go([], shown), /inzwischen geändert/);
   await assert.rejects(setUp({ gross: 120 }).go(), /inzwischen geändert/, 'die Vorschau rechnet anders');
   assert.ok(!pressed.includes(save));
+});
+
+test('nach Stopp und Weiter hält er das eigene Speichern nicht für eine fremde Änderung', async () => {
+  const { go, view } = setUp(), shown = view(), own = { saved: false };
+  await shown;
+  // So steht es, wenn der Nutzer angehalten hat, während die Vorschau lud.
+  pressed.push('Vorschau');
+  await assert.rejects(go([], shown), /inzwischen geändert/, 'ohne dieses Wissen');
+  own.saved = true;
+  assert.equal((await go([], shown, own)).outcome, 'done');
 });
 
 test('bleibt es bei Lexware ein Entwurf, meldet er das', async () => {

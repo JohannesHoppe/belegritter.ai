@@ -144,6 +144,11 @@ export class ChatPageView {
     });
   }
 
+  /** Während der Suche stehen nur Treffer da, der eigene Satz und die Antwort fehlten. */
+  showNewest(): void {
+    if (this.searching()) this.toggleSearch();
+  }
+
   toggleSearch(): void {
     this.searching.update((on) => !on);
     if (!this.searching()) void this.talk.find('');

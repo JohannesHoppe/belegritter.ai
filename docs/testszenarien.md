@@ -132,9 +132,8 @@ Im Testkonto gilt:
 
 Im Testkonto beobachtet (25.12.2026):
 
-- Ob ein Beleg festgeschrieben ist, sagt die Public API nicht. Eine Änderung daran beantwortet sie mit 500 ohne Text, und der Beleg bleibt unverändert. Belegritter sieht kurz danach nach und meldet das als abgelehnt.
-- Beim Auflösen einer festgeschriebenen Zuordnung fragt Lexware: „Festgeschriebene Zuordnung stornieren?“ Belegritter bricht dort ab, denn ein Storno bleibt in den Büchern.
-- Eine neue Zahlung lässt sich mit einem festgeschriebenen Beleg verknüpfen, und ein ungeprüfter Beleg aus einem festgeschriebenen Zeitraum lässt sich noch buchen.
+- Scheitert die Änderung an einem festgeschriebenen Beleg, sieht Belegritter kurz danach nach und meldet sie als abgelehnt.
+- Will Lexware beim Auflösen eine festgeschriebene Zuordnung stornieren, bricht Belegritter ab, denn ein Storno bleibt in den Büchern.
 
 F3 beginnt im Gespräch mit *Diese Regel war falsch* oder *Die Regel für Turmfunk war falsch, richtig ist Internet*. Belegritter zeigt, was die Regel gebucht hat, ändert sie nach dem Ja und legt jede Buchung, die nicht mehr passt, einzeln als Rückfrage vor. Eine berichtigte Regel fragt wieder vor jeder Buchung. Die Buchungen berichtigt `npm run test:berichtigen` im Testkonto.
 

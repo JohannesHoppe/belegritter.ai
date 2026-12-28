@@ -1,5 +1,6 @@
 import {
   Component,
+  InjectionToken,
   DestroyRef,
   ElementRef,
   effect,
@@ -10,13 +11,26 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist';
 import { openPdf } from './open-pdf';
 
 /** Mehr Bildpunkte je Seite bringen am Bildschirm nichts und kosten viel Speicher. */
 const MAX_PIXELS = 12_000_000;
 
-/** Alle Seiten eines PDFs untereinander, so breit wie der Platz mal `zoom`. Gezeichnet wird in dieser Oberfläche, Programme und Links im PDF bleiben wirkungslos. */
+/** Öffnet ein PDF; Tests setzen hier eine Attrappe ein. */
+export const OPEN_PDF = new InjectionToken<typeof openPdf>('OPEN_PDF', {
+  providedIn: 'root',
+  factory: () => openPdf,
+});
+
+/** Eine Seite samt Zeichnung, solange sie in der Nähe ist. */
+interface Sheet {
+  page: PDFPageProxy;
+  viewport: PageViewport;
+  drawing?: RenderTask;
+}
+
+/** Alle Seiten eines PDFs untereinander, so breit wie der Platz mal `zoom`. Gezeichnet wird in dieser Oberfläche, Programme und Links im PDF bleiben wirkungslos. Eine gezeichnete Seite belegt bis zu 48 MB, deshalb gibt es nur die in der Nähe des Sichtbaren. */
 @Component({
   selector: 'app-pdf-pages',
   imports: [MatProgressBarModule],
@@ -47,8 +61,11 @@ export class PdfPages {
   private readonly pages = viewChild.required<ElementRef<HTMLElement>>('pages');
   readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
   private task: PDFDocumentLoadingTask | undefined;
+  private readonly open = inject(OPEN_PDF);
   private turn = 0;
-  /** Dieses Blatt ist gewünscht, aber noch nicht gezeichnet. */
+  private readonly sheets = new Map<Element, Sheet>();
+  private near: IntersectionObserver | undefined;
+  /** Dieses Blatt ist gewünscht, aber noch nicht da. */
   private awaited = -1;
   /** Nach dem Blättern gilt das gewünschte Blatt, auch wenn das letzte zu kurz ist, um ganz nach oben zu rücken. */
   private turned = false;
@@ -92,8 +109,36 @@ export class PdfPages {
 
   private stop(): void {
     this.turn++;
+    this.near?.disconnect();
+    this.sheets.clear();
     void this.task?.destroy();
     this.task = undefined;
+  }
+
+  /** Zeichnet, was in die Nähe kommt, und gibt frei, was sich entfernt. Der Platz bleibt, sonst spränge die Ansicht. */
+  private look(entries: IntersectionObserverEntry[]): void {
+    for (const { target, isIntersecting } of entries) {
+      const sheet = this.sheets.get(target);
+      if (!sheet || !(target instanceof HTMLCanvasElement)) continue;
+      if (!isIntersecting) {
+        sheet.drawing?.cancel();
+        delete sheet.drawing;
+        target.width = 0;
+        target.height = 0;
+      } else if (!sheet.drawing) {
+        target.width = Math.floor(sheet.viewport.width);
+        target.height = Math.floor(sheet.viewport.height);
+        const drawing = sheet.page.render({ canvas: target, viewport: sheet.viewport });
+        sheet.drawing = drawing;
+        drawing.promise.then(
+          () => sheet.page.cleanup(),
+          () => {
+            // Abgebrochen hat er selbst, dann ist die Seite schon weg oder wird neu gezeichnet.
+            if (sheet.drawing === drawing) this.state.set('failed');
+          },
+        );
+      }
+    }
   }
 
   private async draw(file: Blob, host: HTMLElement): Promise<void> {
@@ -105,13 +150,17 @@ export class PdfPages {
     this.current.set(0);
     this.awaited = -1;
     try {
-      const task = await openPdf(file);
+      const task = await this.open(file);
       if (turn !== this.turn) return void task.destroy();
       this.task = task;
       const pdf = await task.promise;
       if (turn !== this.turn) return;
       this.count.set(pdf.numPages);
       if (this.fromEnd() && pdf.numPages > 1) this.show(pdf.numPages - 1);
+      const near = new IntersectionObserver((entries) => this.look(entries), {
+        rootMargin: '100%',
+      });
+      this.near = near;
       const width = Math.max(host.clientWidth, 320);
       for (let number = 1; number <= pdf.numPages; number++) {
         const page = await pdf.getPage(number);
@@ -121,16 +170,16 @@ export class PdfPages {
         const scale = Math.min(wanted, Math.sqrt(MAX_PIXELS / (plain.width * plain.height)));
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement('canvas');
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
+        canvas.width = 0;
+        canvas.height = 0;
+        canvas.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
         canvas.setAttribute('role', 'img');
         canvas.setAttribute('aria-label', `${this.label()}, Seite ${number} von ${pdf.numPages}`);
-        await page.render({ canvas, viewport }).promise;
-        if (turn !== this.turn) return;
+        this.sheets.set(canvas, { page, viewport });
         host.append(canvas);
+        near.observe(canvas);
         this.state.set('ready');
         if (this.awaited === number - 1) this.show(number - 1);
-        page.cleanup();
       }
     } catch {
       if (turn === this.turn) this.state.set('failed');

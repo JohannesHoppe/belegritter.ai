@@ -39,7 +39,7 @@ export class UiToast {
     opts: { kind?: UiToastKind; action?: string; duration?: number } = {},
   ): MatSnackBarRef<TextOnlySnackBar> {
     const style = TOAST_STYLES[opts.kind ?? 'info'];
-    return this.snack.open(message, opts.action ?? (style.closable ? 'OK' : undefined), {
+    return this.snack.open(message, opts.action ?? (style.closable ? 'Schließen' : undefined), {
       duration: opts.duration ?? style.duration,
       panelClass: style.panelClass ? ['ui-toast', style.panelClass] : ['ui-toast'],
       horizontalPosition: 'center',

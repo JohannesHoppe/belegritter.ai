@@ -33,7 +33,7 @@ export const orderQueries = ({ purpose, date, cents }: BankPayment): string[] =>
 /** Nach der Anmeldung führt Amazon über denselben Namen mit einem eigenen Port zurück. */
 const sameSite = (address: string) => { const { protocol, hostname } = new URL(address); return `${protocol}//${hostname}` === site; };
 
-const changed = (what: string) => new SourceGone(`Die Seite von Amazon sieht anders aus als erwartet (${what}). Ich habe angehalten.`);
+const changed = (what: string) => new SourceGone(`Die Seite von Amazon sieht anders aus als erwartet (${what}). Ich habe angehalten. Lade die Rechnung bitte dort selbst herunter und leg sie in deinen Belegordner.`);
 
 /**
  * Liest in *Meine Bestellungen* im Fenster des Nutzers, in seiner eigenen Anmeldung. Jede Bestellung ist hier, was im Postfach eine Mail ist, ihre Rechnungen sind die Anhänge.

@@ -263,6 +263,21 @@ describe('Gespräch', () => {
     expect(texts()).toEqual(['Nachricht 1', 'Nachricht 2']);
   });
 
+  it('wer während der Suche schreibt, sieht danach wieder das Gespräch', async () => {
+    const { http, fixture } = await open([message(1, {}), message(2, {})]);
+    await search(fixture, 'Belege');
+    http.expectOne(url).flush(page([message(1, {})]));
+    await settle(fixture);
+    const field = get<HTMLTextAreaElement>('chat-text');
+    field.value = 'Buch die Belege';
+    field.dispatchEvent(new Event('input'));
+    get('chat-send').click();
+    http.expectOne((r) => r.method === 'POST' && r.url === '/api/chat').flush(null);
+    await settle(fixture);
+    expect(find('chat-search')).toBeNull();
+    expect(texts()).toEqual(['Nachricht 1', 'Nachricht 2']);
+  });
+
   it('ein Fehlschlag ist als solcher zu hören, nicht nur zu sehen', async () => {
     await open([message(1, { state: 'failed', text: 'Bitte melde dich zuerst an.' })]);
     expect(get('chat-ritter').textContent).toContain('Nicht geklappt:');

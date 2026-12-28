@@ -1,7 +1,6 @@
 import type { Page } from 'playwright-core';
 import { euro } from '../core/decide.ts';
-import { NeverPressed, permitting } from '../core/neverPress.ts';
-import { explain } from '../core/words.ts';
+import { brokenOff, permitting } from '../core/neverPress.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import { itemAmount, itemLines, totalsIn, type FullSales, type PricedItem } from './salesItems.ts';
 import type { PublicApi } from './publicApi.ts';
@@ -36,11 +35,12 @@ const steps = 40_000;
  * Schließt einen Entwurf ab, ohne ihn zu verschicken. Die Public API kann das nur beim Anlegen, deshalb geht es über das Formular und seine Vorschau.
  * Bemängelt Lexware dort etwas, das nicht in `despite` steht, bleibt der Entwurf ein Entwurf.
  */
-export async function finishDraft(page: Page, api: Api, logbook: Logbook, shown: DraftView, despite: Lack[], trigger: Trigger & { kind: 'user' }, { waitMs = 60_000, settleMs = 6000 } = {}): Promise<Finished> {
+export async function finishDraft(page: Page, api: Api, logbook: Logbook, shown: DraftView, despite: Lack[], trigger: Trigger & { kind: 'user' }, { waitMs = 60_000, settleMs = 6000, own = { saved: false } }: { waitMs?: number; settleMs?: number; /** Merkt sich über einen Neuanfang hinweg, dass Belegritter selbst gespeichert hat. */ own?: { saved: boolean } } = {}): Promise<Finished> {
   const same = (now: DraftView) => JSON.stringify([now.customer, now.grossCents, now.lines]) === JSON.stringify([shown.customer, shown.grossCents, shown.lines]);
   const changed = (): never => { throw new Error('Nicht abgeschlossen: Der Entwurf hat sich in Lexware inzwischen geändert. Sag es mir bitte noch einmal, dann zeige ich dir den neuen Stand.'); };
   const before = await viewDraft(api, shown);
-  if (before.version !== shown.version || !same(before)) changed();
+  // Die Vorschau speichert den Entwurf und zählt dabei die Version hoch.
+  if ((!own.saved && before.version !== shown.version) || !same(before)) changed();
 
   await page.goto('about:blank');
   await openLexware(page, `/permalink/${salesPaths[shown.kind]}/edit/${encodeURIComponent(shown.id)}`);
@@ -48,6 +48,7 @@ export async function finishDraft(page: Page, api: Api, logbook: Logbook, shown:
   const next = button(/^weiter zur vorschau$/i), withoutEInvoice = button(/^weiter ohne e-rechnung$/i), later = button(/^mache ich später$/i), others = button(/^select merge strategy$/i);
   await next.waitFor({ timeout: steps }).catch(() => unknown('Knopf „Weiter zur Vorschau“'));
   // Speichert den Entwurf noch einmal so, wie er ist, und zeigt ihn.
+  own.saved = true;
   await permitting('Weiter zur Vorschau', () => next.click({ timeout: 10_000 }));
   const lacks = new Set<Lack>(), refused = () => [...lacks].some((l) => !despite.includes(l));
   await withoutEInvoice.or(others).first().waitFor({ timeout: steps }).catch(() => unknown('Vorschau des Entwurfs'));
@@ -84,7 +85,7 @@ export async function finishDraft(page: Page, api: Api, logbook: Logbook, shown:
       number = now.voucherNumber ?? '';
       return same(viewOf(shown, now)) ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Der Beleg ist abgeschlossen, sieht aber anders aus als vorher. Sieh ihn dir bitte in Lexware an.' };
     });
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   result = await logbook.finish(entry, result);
   return { ...result, ...(number ? { number } : {}) };
 }

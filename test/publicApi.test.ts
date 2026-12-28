@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
-import { PublicApi, type PublicApiOptions } from '../src/lexware/publicApi.ts';
+import { NotSent, PublicApi, type PublicApiOptions } from '../src/lexware/publicApi.ts';
 
 async function start(t: TestContext, handler: (req: IncomingMessage, res: ServerResponse) => void, pace: PublicApiOptions = { pauseMs: 5, backoffMs: 5 }): Promise<PublicApi> {
   const server = createServer(handler);
@@ -45,6 +45,18 @@ test('nach 429 wartet er jedes Mal doppelt so lange und gibt nach vier Versuchen
   await assert.rejects(api.get('/immer'), /überlastet.*429/);
   assert.equal(gaps().length, 3);
   for (const [i, wait] of [40, 80, 160].entries()) assert.ok(gaps()[i]! >= wait - slack, `Versuch ${i + 2} schon nach ${gaps()[i]} ms`);
+});
+
+test('die Angaben zu prüfen rät er nur, wenn Lexware sie ablehnt', async (t) => {
+  let status = 406;
+  const api = await start(t, (_, res) => { res.statusCode = status; res.end('{}'); });
+  await assert.rejects(api.get('/x'), /\(Fehler 406\)\. Prüf bitte die Angaben/);
+  for (status of [401, 404, 500]) await assert.rejects(api.get('/x'), (error: Error) => !/Angaben/.test(error.message));
+});
+
+test('ein Stopp beendet auch die Pause nach 429', async (t) => {
+  const stop = new AbortController(), api = await start(t, (_, res) => { res.statusCode = 429; res.end('{}'); setTimeout(() => { stop.abort(new Error('Angehalten.')); }, 50); }, { pauseMs: 0, backoffMs: 30_000, signal: () => stop.signal });
+  await assert.rejects(api.get('/immer'), NotSent);
 });
 
 test('einer Umleitung folgt er nicht, denn der Schlüssel gehört nur zu Lexware', async (t) => {

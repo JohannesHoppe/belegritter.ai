@@ -1,6 +1,5 @@
 import type { Page } from 'playwright-core';
-import { NeverPressed, permitting } from '../core/neverPress.ts';
-import { explain } from '../core/words.ts';
+import { brokenOff, permitting } from '../core/neverPress.ts';
 import type { DeletedDocument, Logbook } from '../storage/logbook.ts';
 import { LexwareError, type PublicApi } from './publicApi.ts';
 import { salesPaths, type SalesKind } from './sendSales.ts';
@@ -45,6 +44,6 @@ export async function deleteDocument(page: Page, api: Api, logbook: Logbook, wha
   try {
     await ok.click({ timeout: 10_000 });
     result = await lookAgain(waitMs, 'Lexware führt den Beleg bisher noch.', async () => ({ outcome: await isGone(api, what) ? 'done' : 'failed', detail: '' }));
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }

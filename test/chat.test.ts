@@ -33,7 +33,7 @@ import type { ContactCard } from '../src/core/doubledContacts.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import type { Transaction } from '../src/lexware/transactions.ts';
 import { onlyCompanyCar } from '../src/core/decide.ts';
-import { askedAbout, bySupplier, Chat, steady, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
+import { bySupplier, Chat, steady, usualLines, type ChatTask, type Hints } from '../src/server/chat.ts';
 import type { TransferRow } from '../src/flow/transfers.ts';
 import { Live } from '../src/server/live.ts';
 import type { LogRow, MailSetup, NewJob, Stage } from '../src/server/protocol.ts';
@@ -1887,6 +1887,16 @@ test('fällt bei mehreren bestätigten Zahlungen eine aus, nennt er die schon zu
   assert.match(chat.page().messages.map((m) => m.text).join(' | '), /1 von 2 Zahlungen ist schon zugeordnet, die übrigen noch nicht\. \| .*Störung/);
 });
 
+test('was beim gemeinsamen Bestätigen fehlt, sagt er dazu', async (t) => {
+  const { order, last, workbench, finish } = setUp(t, { transactionsRead: true }), row = workbench.transactions().find((r: { confirm?: string }) => r.confirm === 'link')!;
+  workbench.transactions = () => [row, { ...row, id: 'u11', confirm: 'discount' }, { ...row, id: 'u12', confirm: 'partial' }];
+  await carryAndRead({ order, finish } as ReturnType<typeof setUp>, { command: 'confirmPayments' });
+  assert.match(last().text, /^Soll ich diese Zahlung so zuordnen\? 2 Zahlungen brauchen ein eigenes Ja, etwa wegen Skonto/);
+  workbench.transactions = () => [{ ...row, confirm: 'discount' }];
+  await carryAndRead({ order, finish } as ReturnType<typeof setUp>, { command: 'confirmPayments' });
+  assert.match(last().text, /^Eine Zahlung braucht ein eigenes Ja/);
+});
+
 test('spricht etwas gegen Storno oder Gutschrift, fragt er nicht, sondern nennt den Grund', async (t) => {
   for (const wanted of [{ command: 'cancelInvoice', number: 'RE-1008', reason: '' }, { command: 'creditInvoice', number: 'RE-1008' }] as const) {
     const { order, last, did } = setUp(t, { no: 'Es ist schon Geld eingegangen.' });
@@ -2467,13 +2477,15 @@ test('was der Assistent zu einer eben gestellten Frage sagt, gehört über sie, 
   assert.equal(chat.page().messages.at(-1)!.ahead, undefined);
 });
 
-test('fragt der Assistent in eigenen Worten nach einem Beleg, ist der zum Ansehen dabei', () => {
-  const rows = [{ supplier: 'Lichtbild Inc.', number: 'LB-77' }, { supplier: 'Holzhandel', number: 'HH-1001' }, { supplier: 'Holzhandel', number: 'HH-1002' }, { supplier: 'Turmfunk' }];
-  assert.deepEqual(askedAbout('Wofür war der Beleg von Lichtbild Inc.?', rows), [rows[0]]);
-  assert.deepEqual(askedAbout('Wofür war HH-1002 vom Holzhandel?', rows), [rows[2]]);
-  assert.deepEqual(askedAbout('Lichtbild Inc. ist gebucht.', rows), [], 'keine Frage');
-  assert.deepEqual(askedAbout('Wofür waren die beiden vom Holzhandel?', rows), [], 'welche, bleibt offen');
-  assert.deepEqual(askedAbout('Offen sind Lichtbild Inc., Turmfunk und HH-1001. Womit fangen wir an?', rows), []);
+test('stellt der Assistent einen Beleg neben seine Frage, ist genau der zum Ansehen dabei', async (t) => {
+  let ids: number[] = [];
+  const { say, chat, workbench } = setUp(t, { doubts: [{ ...unruled(1, 'Netto'), receipt: 'b1' }, { ...unruled(2, 'Holzhof'), receipt: 'b2' }], assistant: async ({ questions }) => { for (const id of ids) questions.show(id); return 'Netto oder brutto?'; } });
+  const [, second] = workbench.questions();
+  await say('Weiter');
+  assert.equal(chat.page().messages.at(-1)!.show, undefined, 'was im Satz steht, zählt nicht');
+  ids = [second!.id];
+  await say('Weiter');
+  assert.deepEqual(chat.page().messages.at(-1)!.show?.map((v) => v.id), [second!.receipt]);
 });
 
 test('nach der Testzeit antwortet er nur noch mit dem Weg zum Abo, ohne die KI zu fragen', async (t) => {

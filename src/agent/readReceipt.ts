@@ -1,4 +1,6 @@
-import { generateText, NoObjectGeneratedError, Output, type LanguageModel } from 'ai';
+import { generateText, Output, type LanguageModel } from 'ai';
+import { isDay } from '../core/period.ts';
+import { withoutAnswer } from './askModel.ts';
 import { z } from 'zod';
 import type { Receipt } from '../core/decide.ts';
 import { containsName, similarCompany } from '../core/rules.ts';
@@ -38,7 +40,7 @@ export function toReading(answer: Answer, ownName: string, readBy: string): Read
   // Bei Gutschriften ist alles negativ, gleich wie der Lieferant es druckt.
   const flip = credit && answer.positionen.reduce((sum, p) => sum + p.betrag, 0) > 0 ? -1 : 1;
   const total = answer.gesamtbetrag === null ? undefined : credit ? -Math.abs(cents(answer.gesamtbetrag)) : cents(answer.gesamtbetrag);
-  const inEuro = ['', 'EUR', '€'].includes(currency), day = /^\d{4}-\d{2}-\d{2}$/.test(answer.datum) && !Number.isNaN(Date.parse(answer.datum)) ? answer.datum : undefined;
+  const inEuro = ['', 'EUR', '€'].includes(currency), day = isDay(answer.datum) ? answer.datum : undefined;
   return {
     kind: credit ? 'creditNote' : 'invoice', readBy,
     ...(supplier ? { supplier } : {}), ...(number ? { number } : {}), ...(day ? { date: day } : {}),
@@ -53,11 +55,11 @@ export function toReading(answer: Answer, ownName: string, readBy: string): Read
 /** `name` ist der Name des Modells, wie der Nutzer ihn kennt. */
 export function readerWith(model: Exclude<LanguageModel, string>, name: string): Reader {
   return async (pdfs, ownName, signal) => {
-    const { output } = await generateText({
+    const output = await generateText({
       model, maxRetries: 0, maxOutputTokens: 16_000, ...(signal ? { abortSignal: signal } : {}), instructions, output: Output.object({ schema: answerSchema }),
       messages: [{ role: 'user', content: [...pdfs.map((data) => ({ type: 'file' as const, data, mediaType: 'application/pdf' })), { type: 'text', text: 'Lies diesen Beleg.' }] }],
-    }).catch((error: unknown) => {
-      if (NoObjectGeneratedError.isInstance(error)) throw new Error(`Auch ${name} hat diesen Beleg nicht lesen können.`, { cause: error });
+    }).then((answer) => answer.output).catch((error: unknown) => {
+      if (withoutAnswer(error)) throw new Error(`Auch ${name} hat diesen Beleg nicht lesen können.`, { cause: error });
       throw error;
     });
     return toReading(output, ownName, name);

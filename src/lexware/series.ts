@@ -2,10 +2,9 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { NeverPressed } from '../core/neverPress.ts';
+import { brokenOff } from '../core/neverPress.ts';
 import type { SeriesWish } from '../core/series.ts';
 import type { Interval } from '../core/standing.ts';
-import { explain } from '../core/words.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { expectSum } from './downPayment.ts';
 import { itemLines, type LineItem } from './salesItems.ts';
@@ -101,7 +100,7 @@ export async function createSeries(page: Page, api: Api, logbook: Logbook, plan:
         return executionInterval === code && nextExecutionDate === first && (endDate ?? undefined) === last && cents(made.totalPrice.totalGrossAmount) === grossCents ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: 'Die Vorlage sieht in Lexware anders aus als geplant. Sieh sie dir dort bitte an.' };
       });
     }
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }
 
@@ -141,7 +140,7 @@ export async function changeSeries(page: Page, api: Api, logbook: Logbook, shown
     // Die Angaben fehlen der Vorlage schon vorher, an ihren Rechnungen ändert sich damit nichts.
     if (await without.isVisible()) await without.click({ timeout: 10_000 });
     result = await lookAgain(waitMs, 'In Lexware steht bisher noch der alte Termin.', async () => ({ outcome: await seriesStands(api, { id, ...(next ? { next } : {}) }) ? 'done' : 'failed', detail: '' }));
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }
 

@@ -5,7 +5,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { TodoRow } from '@protocol';
 import { firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from '../../data/api';
@@ -46,7 +46,6 @@ const links: Partial<Record<TodoRow['kind'], { to: string; label: string }>> = {
 export class MonthReport {
   private readonly api = inject(Api);
   private readonly toast = inject(UiToast);
-  private readonly router = inject(Router);
   readonly books = inject(Books);
   readonly live = inject(Live);
   readonly euro = euro;
@@ -68,7 +67,7 @@ export class MonthReport {
     Validators.pattern(/^\d*$/),
   ]);
   readonly saving = signal(false);
-  readonly asking = signal(false);
+  readonly asking = this.live.asking;
 
   /** Fehlen die Ladeneinnahmen, wäre jede Schätzung falsch. */
   readonly withoutTakings = computed(() =>
@@ -94,18 +93,15 @@ export class MonthReport {
     });
   }
 
-  /** Im Gespräch steht vor dem Ja, was noch fehlt, und danach, wo die Datei liegt. */
-  async exportMonth(month: string): Promise<void> {
-    if (this.asking()) return;
-    this.asking.set(true);
-    try {
-      await firstValueFrom(this.api.press({ press: 'exportMonth', month }));
-      await this.router.navigateByUrl('/');
-    } catch (error) {
-      this.toast.error(errorMessage(error));
-    } finally {
-      this.asking.set(false);
-    }
+  /** Der gewählte Monat, solange der Bericht noch einen anderen zeigt. */
+  readonly otherMonth = computed(() => {
+    const month = this.month();
+    return month && month !== this.report()?.month ? month : undefined;
+  });
+  readonly vatAmount = computed(() => Math.abs(this.report()?.vatCents ?? 0));
+
+  exportMonth(month: string): Promise<void> {
+    return this.live.askInChat({ press: 'exportMonth', month });
   }
 
   async setPercent(event: Event): Promise<void> {

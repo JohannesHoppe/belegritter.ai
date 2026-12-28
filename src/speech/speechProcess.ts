@@ -62,6 +62,6 @@ const ready = start();
 // Jede Aufnahme wartet auf diese Zusage und meldet den Fehler dann selbst.
 ready.catch(() => {});
 process.on('message', ({ id, sound }: { id: number; sound: Int16Array }) => {
-  void ready.then((listen) => listen(Float32Array.from(sound, (value) => value / 32768)))
-    .then((text) => process.send!({ id, text }), () => process.send!({ id, failed: true }));
+  void ready.then((listen) => listen(Float32Array.from(sound, (value) => value / 32768))
+    .then((text) => process.send!({ id, text }), () => process.send!({ id, failed: true })), () => process.send!({ id, notStarted: true }));
 });

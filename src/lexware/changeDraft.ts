@@ -3,9 +3,9 @@ import type { Locator, Page } from 'playwright-core';
 import { applyItems, type ItemsWish } from '../core/applyItems.ts';
 import { positionsTotal, type Position } from '../core/changeItems.ts';
 import { euro } from '../core/decide.ts';
-import { NeverPressed } from '../core/neverPress.ts';
+import { brokenOff } from '../core/neverPress.ts';
 import { itemCents, type Discount } from '../core/salesDraft.ts';
-import { explain, wishOf } from '../core/words.ts';
+import { wishOf } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import { itemAmount, positionsIn, totalLines, type FullSales } from './salesItems.ts';
 import { expectSum } from './downPayment.ts';
@@ -207,7 +207,7 @@ export async function changeDraft(page: Page, api: Api, logbook: Logbook, shown:
         isDeepStrictEqual(rest(now), rest(draft)) ? '' : 'Dort hat sich noch etwas anderes geändert.'].filter(Boolean);
       return problems.length === 0 ? { outcome: 'done', detail: '' } : { outcome: 'unclear', detail: `Gespeichert, aber: ${problems.join(' ')} Sieh dir den Entwurf bitte in Lexware an.` };
     });
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }
 

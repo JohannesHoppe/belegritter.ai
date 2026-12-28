@@ -2,8 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { FrameLocator, Page } from 'playwright-core';
 import { dayOf, german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { NeverPressed, permitting } from '../core/neverPress.ts';
-import { explain } from '../core/words.ts';
+import { brokenOff, permitting } from '../core/neverPress.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
@@ -142,7 +141,7 @@ export async function sendMail(page: Page, api: Api, logbook: Logbook, preview: 
     result = await lookAgain(waitMs, 'Am Beleg führt Lexware die E-Mail bisher nicht auf.', async () => ({ outcome: (await openDocument(page, preview)).length > sentOn.length ? 'done' : 'failed', detail: '' }));
   } catch (error) {
     // Auch nach einem Fehler kann die E-Mail unterwegs sein. Nur ein Klick, der nie stattfand, ist sicher gescheitert.
-    result = error instanceof NeverPressed ? { outcome: 'failed', detail: explain(error) } : { outcome: 'unclear', detail: explain(error) };
+    result = brokenOff(error);
   }
   return logbook.finish(entry, result);
 }

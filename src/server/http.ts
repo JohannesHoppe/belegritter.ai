@@ -67,6 +67,7 @@ const ruleTrust = z.strictObject({ autonomous: z.boolean() });
 const paypalImport = z.strictObject({ draft: z.string(), account: z.string().min(1).max(200) });
 const settled = z.strictObject({ happened: z.boolean() });
 const chatAnswer = z.strictObject({ yes: z.boolean(), also: z.boolean().default(false) });
+const sentFilter = z.object({ before: z.coerce.number().int().positive().optional() });
 const chatFilter = z.object({ before: z.coerce.number().int().positive().optional(), search: z.string().trim().max(100).optional() });
 const newSentence = z.strictObject({ text: z.string().trim().min(1).max(20_000) });
 const newRemark = z.strictObject({ text: z.string().trim().min(1).max(2000), page: z.string().max(200) });
@@ -78,7 +79,7 @@ class HttpError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url: string; close(): Promise<void> }
+export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url: string; port: number; close(): Promise<void> }
 
 /**
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
@@ -150,7 +151,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'POST prompt': return json(thinker.instruct(newPrompt.parse(await body(req, 100_000)).text));
       case 'GET business': return json(about().info);
       case 'POST business': return json(about().tell(newBusiness.parse(await body(req, 20_000))));
-      case 'GET requests': return json(thinker.requests());
+      case 'GET requests': return json(thinker.requests(sentFilter.parse(Object.fromEntries(url.searchParams)).before));
       case 'GET requests/:id': return json({ text: thinker.sent(number()) });
       case 'GET reports': return json(workbench.reports());
       case 'POST reports': workbench.setTaxShare(taxShare.parse(await body(req)).incomeTaxPercent); return empty();
@@ -176,7 +177,12 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'DELETE rules/:id': workbench.removeRule(number()); return empty();
       case 'GET log': return json(workbench.log());
       case 'POST log/:id': await workbench.settleEntry(number(), settled.parse(await body(req)).happened); return empty();
-      case 'POST jobs': void workbench.begin(newJob.parse(await body(req))); return empty(202);
+      case 'POST jobs': {
+        const job = newJob.parse(await body(req));
+        // Die Antwort ist dann schon unterwegs. Was danach scheitert, steht in der Spalte Live.
+        workbench.begin(job).catch((error: unknown) => { live.note('local', explain(error), 'failed'); });
+        return empty(202);
+      }
       case 'GET speech': return json(speech.state satisfies SpeechState);
       case 'POST speech': {
         const sound = await bytes(req, maxSound);
@@ -202,7 +208,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       case 'POST resume': chat().resume(); return empty();
       case 'POST stop': { const work = url.searchParams.get('work'); if (work === null) chat().discard(); else live.stop(z.coerce.number().int().positive().parse(work)); return empty(); }
       case 'GET events': return events(req, res, live);
-      default: throw new HttpError(404, 'Das gibt es nicht.');
+      default: throw new HttpError(404, 'Das gibt es nicht. Öffne den Belegritter bitte neu.');
     }
   };
 
@@ -218,13 +224,19 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
       res.writeHead(status, { ...headers, 'Content-Type': 'application/json' }).end(JSON.stringify({ code, message } satisfies ApiError));
     });
   });
-  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
+  const listen = (at: number) => new Promise<void>((resolve, reject) => {
+    const failed = (error: Error) => { reject(error); };
+    server.once('error', failed);
+    server.listen(at, '127.0.0.1', () => { server.off('error', failed); resolve(); });
+  });
+  // Ist der gewünschte Port vergeben oder gesperrt, tut es jeder andere.
+  await listen(port).catch((error: unknown) => (port ? listen(0) : Promise.reject(error)));
   const actual = (server.address() as AddressInfo).port;
   origin = `http://127.0.0.1:${actual}`;
   // Cookies gelten für alle Ports eines Rechners. Mit dem Port im Namen stören sich zwei laufende Belegritter nicht.
   cookie = `belegritter-${actual}`;
   return {
-    url: `${origin}/start?key=${secret}`,
+    url: `${origin}/start?key=${secret}`, port: actual,
     close: () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }),
   };
 }

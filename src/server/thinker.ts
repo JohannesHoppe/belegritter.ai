@@ -161,7 +161,7 @@ export class Thinker {
     return this.prompt;
   }
 
-  requests(): SentRow[] { const { requests } = this.#tools; return requests.list().map((r) => ({ ...r, gist: gistOf(requests.sent(r.id) ?? '') })); }
+  requests(before?: number): SentRow[] { const { requests } = this.#tools; return requests.list(before).map((r) => ({ ...r, gist: gistOf(requests.sent(r.id) ?? '') })); }
   sent(id: number): string {
     const text = this.#tools.requests.sent(id);
     if (text === undefined) throw new Refused('unknownRequest', 'Diese Anfrage steht nicht mehr im Protokoll.');

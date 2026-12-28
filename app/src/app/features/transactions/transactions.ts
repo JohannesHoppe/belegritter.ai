@@ -1,9 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { TransactionRow } from '@protocol';
-import { firstValueFrom } from 'rxjs';
-import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { day, euro } from '../../shared/format';
@@ -49,10 +47,8 @@ const CONFIRM: Record<NonNullable<TransactionRow['confirm']>, string> = {
 export class TransactionsPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
-  private readonly api = inject(Api);
-  private readonly router = inject(Router);
   private readonly toast = inject(UiToast);
-  readonly asking = signal(false);
+  readonly asking = this.live.asking;
   readonly euro = euro;
   readonly day = day;
   readonly views: { key: View; label: string }[] = [
@@ -116,18 +112,8 @@ export class TransactionsPage {
       .subscribe(() => void this.askInChat('release', t));
   }
 
-  /** Im Gespräch steht vor dem Ja, was dann geschieht. */
-  async askInChat(press: 'release' | 'fromCash', { id }: TransactionRow): Promise<void> {
-    if (this.asking()) return;
-    this.asking.set(true);
-    try {
-      await firstValueFrom(this.api.press({ press, transaction: id }));
-      await this.router.navigateByUrl('/');
-    } catch (error) {
-      this.toast.error(errorMessage(error));
-    } finally {
-      this.asking.set(false);
-    }
+  askInChat(press: 'release' | 'fromCash', { id }: TransactionRow): Promise<void> {
+    return this.live.askInChat({ press, transaction: id });
   }
 
   chip(t: TransactionRow): { label: string; tone: string } {

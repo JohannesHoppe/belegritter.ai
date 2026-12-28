@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isOffline } from '../core/words.ts';
+import { isOffline, oneOrMany } from '../core/words.ts';
 import { settle, type Settled, type SettleTools } from '../flow/settle.ts';
 import { NotSignedIn } from '../lexware/transactions.ts';
 import { failedAfterMs, type AnyEntry } from '../storage/logbook.ts';
@@ -65,7 +65,7 @@ export class Recovery {
         if (found?.outcome !== 'unclear' || over) return found;
         if (!told && giveUpMs > shortlyMs && Date.now() - began > tellAfterMs) {
           told = true;
-          live.tell(`„${entry.subject}“ sehe ich in Lexware noch nicht. Dort erscheint manches erst nach Minuten, deshalb sehe ich noch bis zu ${Math.max(1, Math.ceil((given - Date.now()) / 60_000))} Minuten lang nach, bevor ich es wiederhole. So entsteht nichts doppelt.`);
+          live.tell(`„${entry.subject}“ sehe ich in Lexware noch nicht. Dort erscheint manches erst nach Minuten, deshalb sehe ich noch bis zu ${oneOrMany(Math.max(1, Math.ceil((given - Date.now()) / 60_000)), 'eine Minute', 'Minuten')} lang nach, bevor ich es wiederhole. So entsteht nichts doppelt.`);
         }
       } catch (error) {
         if (!await this.overcome(error)) throw error;

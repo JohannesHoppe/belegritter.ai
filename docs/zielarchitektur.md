@@ -28,7 +28,7 @@ Niemand lässt ein fremdes Programm sofort an die eigene Buchhaltung. Der Nutzer
 
 | Stufe | Womit | Was der Nutzer braucht |
 |---|---|---|
-| **1 Übungsbetrieb** | erfundener Betrieb mit erfundenen Belegen, in der Anwendung enthalten; alles lässt sich ausprobieren, auch Buchen und Rückgängigmachen | nichts, weder Lexware-Konto noch KI |
+| **1 Übungsbetrieb** | erfundener Betrieb mit erfundenen Belegen, in der Anwendung enthalten; alles lässt sich ausprobieren, auch Buchen und Rückgängigmachen | eine KI, kein Lexware-Konto |
 | **2 Nur ansehen** | Vorschläge und Berichte zum verbundenen Lexware-Konto; geschrieben wird nichts | ein Lexware-Konto |
 | **3 Arbeiten** | Hochladen, Buchen und Verknüpfen nach den Regeln aus [architektur.md](architektur.md#6-eindeutiges-selbstständig-bei-zweifeln-fragen) | bewusstes Einschalten |
 

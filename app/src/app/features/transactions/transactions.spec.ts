@@ -41,7 +41,7 @@ describe('Umsätze', () => {
     await settle(fixture);
     expect(list()).toContain('Ladenmiete');
     expect(list()).not.toContain('Turmfunk');
-    expect(get('missing-hint').textContent).toContain('keinen passenden Beleg');
+    expect(get('missing-hint').textContent).toContain('fehlt in Lexware der Beleg');
   });
 
   it('bucht Privates auf Knopfdruck und nur einmal zugleich', async () => {

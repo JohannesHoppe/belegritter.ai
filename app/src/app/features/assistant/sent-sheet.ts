@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { firstValueFrom } from 'rxjs';
@@ -6,8 +6,6 @@ import type { SentRow } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { dollars, moment } from '../../shared/format';
 import { UiSheetFrame } from '../../ui/sheet/ui-sheet-frame';
-
-const PAGE = 20;
 
 /** Zum Nachlesen: jede Anfrage an den KI-Anbieter im Wortlaut. */
 @Component({
@@ -21,18 +19,26 @@ export class SentSheet {
 
   readonly rows = signal<SentRow[] | undefined>(undefined);
   readonly error = signal('');
-  readonly shown = signal(PAGE);
-  readonly visible = computed(() => this.rows()?.slice(0, this.shown()) ?? []);
+  /** Erst wenn der Server nichts mehr liefert, steht fest, dass es nichts Älteres gibt. */
+  readonly more = signal(true);
+  readonly loading = signal(false);
   readonly open = signal<{ id: number; text: string } | undefined>(undefined);
   readonly moment = moment;
   readonly dollars = dollars;
 
   constructor() {
-    void this.load(async () => this.rows.set(await firstValueFrom(this.api.sentRequests())));
+    void this.older();
   }
 
-  older(): void {
-    this.shown.update((n) => n + PAGE);
+  async older(): Promise<void> {
+    this.loading.set(true);
+    await this.load(async () => {
+      const known = this.rows() ?? [];
+      const next = await firstValueFrom(this.api.sentRequests(known.at(-1)?.id));
+      this.more.set(next.length > 0);
+      this.rows.set([...known, ...next]);
+    });
+    this.loading.set(false);
   }
 
   async toggle(id: number): Promise<void> {

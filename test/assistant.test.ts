@@ -34,7 +34,7 @@ function played(replies: Reply[]) {
 function turn(text: string, over: Partial<Turn> = {}): Turn {
   const aliases = new Aliases();
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
-  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, relearn: async () => {}, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), pitfalls: () => [], categories: async () => ['Porto', 'Telekommunikation'], rules: () => [], search: () => [], questions: { left: () => [], list: () => [], book: async () => [], bookUsual: async () => [], tell: async () => [], askAgain: () => 0, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
+  return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, relearn: async () => {}, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), pitfalls: () => [], categories: async () => ['Porto', 'Telekommunikation'], rules: () => [], search: () => [], questions: { left: () => [], list: () => [], book: async () => [], bookUsual: async () => [], tell: async () => [], askAgain: () => 0, show: () => {}, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
 const send = { tool: 'beleg_verschicken', input: { art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
 
@@ -206,6 +206,13 @@ test('wartet eine Frage auf den Nutzer, läuft kein weiteres Kommando daran vorb
   assert.match(seen[1]!, /"choice":\{"type":"none"\}/);
 });
 
+test('ruft ein Modell trotz Verbots noch ein Werkzeug auf, bleibt die Frage stehen und nichts Englisches erscheint', async () => {
+  let ran = 0;
+  const { assistant } = played([send, send]);
+  assert.equal(await assistant(turn('Angebot an Zita Amboss verschicken', { run: async () => { ran++; return [{ text: 'Soll ich?', waiting: true }]; } })), '');
+  assert.equal(ran, 1);
+});
+
 test('ein Angebot mit Agenda kommt Feld für Feld an, Unvollständiges geht zurück', async () => {
   const wishes: SalesWish[] = [], input = { art: 'angebot', kunde: 'Burg Zinne GmbH', positionen: [{ bezeichnung: 'Workshop', beschreibung: 'Tag 1: Grundlagen\nTag 2: Übungen', menge: 2, einheit: 'Tag', preisJeEinheit: 1500, steuersatz: '7' }], leistungstag: null, leistungsende: null, zahlungsziel: 14, skonto: { prozent: 2, tage: 7 }, preise: 'netto', rabattProzent: 0, einleitung: 'Guten Tag, [Person 1],', schluss: '' };
   const { seen, assistant } = played([{ tool: 'entwurf', input: { ...input, positionen: [{ ...input.positionen[0]!, preisJeEinheit: 0 }] } }, { tool: 'entwurf', input }, 'Passt es so?']);
@@ -263,10 +270,10 @@ test('zurückgenommen wird genau das, was der Nutzer meint', async () => {
 
 test('eine Rückfrage geht er mit dem Nutzer durch: Die Namen bleiben hier, und nach dem Vorlegen wartet er', async () => {
   const booked: unknown[] = [], left: unknown[] = [];
-  const { seen, assistant } = played([{ tool: 'rueckfragen', input: {} }, { tool: 'rueckfrage_lassen', input: { nummern: [3, 3], erledigt: true } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', aufteilung: [], anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich', keinDoppelter: false } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', aufteilung: [{ nummer: 2, kategorie: 'Miete' }], anlass: '', teilnehmer: '', keinDoppelter: true } }], 'Passt das so?']);
+  const { seen, assistant } = played([{ tool: 'rueckfragen', input: { beleg: 0 } }, { tool: 'rueckfrage_lassen', input: { nummern: [3, 3], erledigt: true } }, [{ tool: 'rueckfrage_buchen', input: { nummer: 4, kategorie: '', aufteilung: [], anlass: 'Angebot für [Person 1]', teilnehmer: '[Person 1], ich', keinDoppelter: false } }, { tool: 'rueckfrage_buchen', input: { nummer: 5, kategorie: 'Porto', aufteilung: [{ nummer: 2, kategorie: 'Miete' }], anlass: '', teilnehmer: '', keinDoppelter: true } }], 'Passt das so?']);
   const questions: Turn['questions'] = {
     left: () => [{ question: 2, supplier: 'Trockenbau Mauerwerk', number: 'TM-77', reason: 'Das machst du selbst.' }], list: () => [{ id: 3, supplier: 'Rabenpost', number: 'RP-1', date: '2026-12-02', grossCents: 1249, doubts: ['Dafür steht „Zita Amboss“ auf dem Beleg.'], remarks: ['2 % Skonto, vereinbart mit Zita Amboss'], proposal: [{ category: 'Porto', grossCents: 1249, taxPercent: 19 }] }, { id: 4, supplier: 'Gasthof Fallgitter', doubts: ['Es fehlt der Anlass.'], needsMeal: true }],
-    book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], tell: async () => [], askAgain: () => 0, leave: async (ids, finished) => { left.push(ids, finished); return 1; }, bookUsual: async () => [],
+    book: async (id, answer) => { booked.push([id, answer]); return [{ text: 'Soll ich diesen Beleg so buchen?', waiting: true }]; }, send: async () => [], tell: async () => [], askAgain: () => 0, show: () => {}, leave: async (ids, finished) => { left.push(ids, finished); return 1; }, bookUsual: async () => [],
   };
   assert.equal(await assistant(turn('Lass uns die Belege durchgehen', { questions })), 'Passt das so?');
   assert.match(seen[1]!, /12,49 €.*\[Person 1\].*2 % Skonto, vereinbart mit \[Person 1\].*Porto, 12,49 € mit 19 % Umsatzsteuer.*Anlass und Teilnehmer/);

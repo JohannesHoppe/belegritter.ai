@@ -1,6 +1,11 @@
 /* Landingpage von Belegritter. Farben, Schrift, Rundungen und Markerzüge kommen aus ds/marke.css. Die
    Bausteine zeigt das Handbuch (design-system/bausteine.html); beides ändert sich zusammen. */
 
+/* Ausgeblendetes bleibt weg, auch wenn ein Baustein selbst `display` setzt. */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--farbe-papier);

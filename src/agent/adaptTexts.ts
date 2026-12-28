@@ -116,10 +116,10 @@ async function adaptItems(items: ItemText[], adaption: Adaption, model: Exclude<
   const texts = [...new Set(swapped.flatMap((i) => [i.name, ...(i.description ? [i.description] : [])]))];
   if (texts.length === 0) return { items };
   try {
-    const { output } = await askModel(() => generateText({
+    const output = await askModel(() => generateText({
       model, temperature: 0, maxRetries: 1, abortSignal: within(signal), output: Output.object({ schema: itemsSchema }), instructions: itemInstructions,
       prompt: JSON.stringify({ alterKunde: hide(from), alterOrt: fromCity ?? '', neuerKunde: hide(to), neuerOrt: toCity ?? '', positionen: texts.map(hide) }),
-    }));
+    }).then((a) => a.output));
     // Verrutschte Zeilen stünden bei der falschen Leistung.
     if (output.positionen.length !== texts.length) return { items: swapped };
     const now = new Map(texts.map((t, n) => { const said = show(output.positionen[n]!).trim(); return [t, allowedChange(said, t, adaption) ? said : t]; }));
@@ -138,12 +138,12 @@ export async function adaptTexts(adaption: Adaption, model: Exclude<LanguageMode
   }));
   let open = (['introduction', 'remark'] as const).filter((k) => old[k].trim() !== ''), hint = '', trouble: string | undefined;
   for (let round = 0; round < 2 && open.length > 0 && !trouble; round++) {
-    const answer = await askModel(() => generateText({
+    const output = await askModel(() => generateText({
       model, temperature: 0, maxRetries: 1, abortSignal: within(signal), output: Output.object({ schema: answerSchema }), instructions,
       prompt: JSON.stringify({ art: kind === 'invoice' ? 'Rechnung' : 'Angebot', alterKunde: hide(from), neuerKunde: hide(to), neuerOrt: toCity ?? '', positionen: lines.map(hide), einleitung: hide(old.introduction), schluss: hide(old.remark) }) + hide(hint),
-    })).catch((error: unknown) => { signal?.throwIfAborted(); trouble = (error as Error).message; });
-    if (!answer) break;
-    const { output } = answer, said = { introduction: show(output.einleitung).trim(), remark: show(output.schluss).trim() }, hints: string[] = [];
+    }).then((a) => a.output)).catch((error: unknown) => { signal?.throwIfAborted(); trouble = (error as Error).message; });
+    if (!output) break;
+    const said = { introduction: show(output.einleitung).trim(), remark: show(output.schluss).trim() }, hints: string[] = [];
     open = open.filter((k) => {
       const wrong = wrongWith(said[k], old[k], adaption), lost = wrong ? undefined : missing(said[k], old[k], adaption);
       // Fehlt auch beim zweiten Mal derselbe Satz, passt er wohl nicht zum neuen Kunden.

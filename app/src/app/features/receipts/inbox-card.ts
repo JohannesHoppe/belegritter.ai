@@ -42,9 +42,8 @@ import { LoadError } from '../shared/load-error';
               }
             </ul>
             <p class="muted">
-              Beim Hochladen kommt jeder Beleg einmal zu Lexware. Danach verschiebe ich die Datei in
-              den Unterordner „erledigt“. Gelöscht wird nichts, und was nicht ankommt, bleibt hier
-              liegen.
+              Beim Hochladen kommt jeder Beleg einmal zu Lexware, danach liegt er im Unterordner
+              „erledigt“.
               @if (books.stage() === 'work') {
                 Sehe ich regelmäßig nach, lade ich neue Dateien auch von selbst hoch.
               }

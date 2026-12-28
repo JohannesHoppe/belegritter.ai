@@ -4,6 +4,7 @@ import type { Reports } from '@protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connect, find, get, settle } from '../../testing';
 import { UiToast } from '../../ui/toast/ui-toast';
+import { Binder } from './binder';
 import { ReportsPage } from './reports';
 
 const base: Reports = {
@@ -238,5 +239,23 @@ describe('Berichte', () => {
     await settle(fixture);
     expect(find('invoice-remind')).toBeNull();
     expect(get('invoices').textContent).toContain('schon ein Schreiben angelegt');
+  });
+
+  it('eine halbe Kategorie hält die Mappe mit Einnahmen nicht auf, denn dort gibt es keine', async () => {
+    const { http, events } = connect('read');
+    events.send({ type: 'changed', what: ['reports'] });
+    http.expectOne({ method: 'GET', url: '/api/reports' }).flush(base);
+    const fixture = TestBed.createComponent(Binder);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    const { form, kind } = fixture.componentInstance;
+    form.controls.category.setValue('a');
+    get('job-collectBinder').click();
+    http.expectNone('/api/jobs');
+    kind.set('income');
+    await settle(fixture);
+    get('job-collectBinder').click();
+    const { binder } = http.expectOne('/api/jobs').request.body;
+    expect(binder).toEqual({ from: '2026-10', to: '2026-11', kind: 'income' });
   });
 });

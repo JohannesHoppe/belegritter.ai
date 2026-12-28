@@ -59,6 +59,16 @@ test('F3: Nach einer geänderten Regel wird jede betroffene Buchung zur Rückfra
   assert.deepEqual(flow.questions.open().map((q) => q.receipt.id), ['b1'], 'was wieder stimmt, wird nicht mehr gefragt');
 });
 
+test('F3: einem Kleinunternehmer schlägt er keine Kategorie nach § 13b vor, ohne zu sagen, dass sie nicht passt', async () => {
+  const { flow, replace } = await setUp(), { get } = flow.api;
+  flow.api.get = async <T>(path: string) => (path === '/profile' ? { companyName: 'Elektro Ritterberg', smallBusiness: true } as T : get<T>(path));
+  for (const n of [1, 2]) flow.texts.putReading(`b${n}`, [`${n}`], { kind: 'invoice', supplier: 'Turmfunk GmbH', number: `T-${n}`, date: `2026-12-0${n}`, grossCents: 3990, ibans: [], positions: [{ text: 'Montage', taxPercent: 0, netCents: 3990 }] });
+  replace(rule('Fremdleistungen §13b'));
+  await reviewBookings(flow);
+  assert.equal(flow.questions.open().length, 2);
+  for (const { decision } of flow.questions.open()) assert.deepEqual(decision.shares, []);
+});
+
 test('F3: Zahlungen, die nur eine frühere Regel als privat gebucht hat, nennt er, solange sie nicht gelöst sind', async () => {
   const { flow } = await setUp();
   const line = { id: 'u1', date: '2026-12-03', name: 'Turmfunk GmbH', purpose: 'Kino', cents: -1850 };

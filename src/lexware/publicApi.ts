@@ -47,12 +47,15 @@ export function troubleIn(error: unknown): Exclude<Trouble, 'cloud'> | undefined
 function inWords(status: number): string {
   const what = status === 401 ? 'Lexware nimmt deinen Schlüssel nicht mehr an. Erstelle in Lexware bitte einen neuen'
     : status === 403 ? 'Deinem Schlüssel fehlt dafür vermutlich die Berechtigung. Sie lässt sich nur mit einem neuen Schlüssel erteilen'
-    : status === 404 ? 'Das gibt es in Lexware nicht mehr'
+    : status === 404 ? 'Das gibt es in Lexware nicht mehr. Hol bitte den neuen Stand und sieh nach'
     : status === 429 ? 'Lexware ist gerade überlastet. Versuch es bitte in ein paar Minuten noch einmal'
     : status >= 500 ? 'Lexware hat gerade selbst eine Störung. Versuch es bitte in ein paar Minuten noch einmal'
     : 'Lexware nimmt das so nicht an';
   return `${what} (Fehler ${status}).`;
 }
+
+/** Abgelehnt ist, was in der Anfrage steht. Bei allem anderen hilft es nicht, die Angaben zu ändern. */
+const refusesContent = (status: number) => status >= 400 && status < 500 && ![401, 403, 404, 429].includes(status);
 
 /** Lexware nennt bei einer Ablehnung die Felder, an denen es lag. */
 async function rejectedFields(response: Response): Promise<string> {
@@ -124,8 +127,9 @@ export class PublicApi {
       if (response.ok) return await read(response);
       const issues = await rejectedFields(response);
       // 429 heißt: nicht bearbeitet. Nur dann ist ein zweiter Versuch auch beim Schreiben gefahrlos.
-      if (response.status !== 429 || attempt === 3) throw new LexwareError(`${inWords(response.status)}${issues}`, response.status);
-      await sleep(this.#backoffMs * 2 ** attempt);
+      if (response.status !== 429 || attempt === 3) throw new LexwareError(`${inWords(response.status)}${issues}${refusesContent(response.status) ? ' Prüf bitte die Angaben und versuch es noch einmal.' : ''}`, response.status);
+      // Ein Stopp beendet die Pause sofort, oben wird daraus `NotSent`.
+      await sleep(this.#backoffMs * 2 ** attempt, undefined, stop ? { signal: stop } : {}).catch((error: unknown) => { if (!stop?.aborted) throw error; });
     }
   }
 }

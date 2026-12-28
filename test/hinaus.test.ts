@@ -32,6 +32,7 @@ function sample(schema: Schema, key = ''): unknown {
 /** Wo Angaben zueinander passen müssen. */
 const address = { strasse: 'Am Wall 3', plz: '12345', ort: 'Musterstadt', email: '[Mail 1]', telefon: '[Telefon 1]' };
 const fitting: Record<string, object> = {
+  rueckfragen: { beleg: 0 },
   entwurf_wie_letztes_mal: address, kontakt_anlegen: address, kontakt_aendern: address,
   entwurf: { zahlungsziel: 14, skonto: { prozent: 2, tage: 7 } }, beleg_weiterfuehren: { zu: 'rechnung', zahlungsziel: 14, skonto: null },
   abschlag_berechnen: { prozent: null }, zahlungserinnerung: { gebuehr: 0 }, regel_anlegen: { regeln: [{ art: 'vorlegen', satz: 'Immer zeigen', titel: 'Zeigen', lieferanten: ['Turmfunk'], tankstellen: false, woerter: [], abEuro: null, bisEuro: null, vorTag: null, kategorie: '', ohneRueckfrage: false, tagImMonat: null, verwendungszweck: '', ersetzt: '', iban: '' }] }, entwurf_aendern: { kennung: 'invoice/x/1' }, steuernummer_merken: { nummer: '1234567890' }, regeln: { suche: '' },

@@ -30,6 +30,12 @@ test('der neue Entwurf hat dieselben Positionen und Bedingungen, aber weder den 
   assert.doesNotMatch(JSON.stringify(body), /Schmiede|Gruß/);
 });
 
+test('eine englische Rechnung bleibt englisch', async () => {
+  const { api, sent, logbook } = lexware({ ...quote(), language: 'en', title: 'Quote' }), shown = await viewTemplate(api, order);
+  await copySales(api, logbook, shown, zinne, {}, '2026-12-26', user);
+  assert.deepEqual([sent[0]![1].language, sent[0]![1].title], ['en', 'Quote']);
+});
+
 test('Änderungen landen im neuen Beleg, die Summe rechnet er vorher aus', async () => {
   const priced = { ...quote(), lineItems: [{ type: 'service', id: 'a1', name: 'Beratung', quantity: 2, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 50, grossAmount: 59.5, taxRatePercentage: 19 }, lineItemAmount: 100 }, { type: 'text', name: 'Hinweis' }] };
   const { api, sent, logbook } = lexware(priced), shown = await viewTemplate(api, order, { change: [{ item: 'Beratung', quantity: 5, unitCents: 4000 }], remove: [], add: [] });

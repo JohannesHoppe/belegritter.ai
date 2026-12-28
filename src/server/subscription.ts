@@ -47,8 +47,10 @@ export class Subscription {
   async refresh(): Promise<void> {
     const license = this.#license();
     if (!this.#shop || !mustAsk(license, this.#today())) return;
-    const answer = await this.#fetch(this.#address('stand', license.id), { signal: AbortSignal.timeout(10_000) });
-    if (!answer.ok) throw new Error('Ich konnte gerade nicht nachsehen, ob dein Abo bezahlt ist. Ich versuche es später noch einmal.');
+    const failed = (cause: unknown): never => { throw new Error('Ich konnte gerade nicht nachsehen, ob dein Abo bezahlt ist. Ich versuche es später noch einmal.', { cause }); };
+    // Ohne diesen Satz hieße es, Lexware sei nicht erreichbar.
+    const answer = await this.#fetch(this.#address('stand', license.id), { signal: AbortSignal.timeout(10_000) }).catch(failed);
+    if (!answer.ok) failed(answer.status);
     const { paidUntil } = await answer.json() as { paidUntil?: unknown };
     if (typeof paidUntil === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(paidUntil)) this.#keep({ ...this.#license(), paidUntil });
   }

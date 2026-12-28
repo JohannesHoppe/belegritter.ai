@@ -11,7 +11,7 @@
     <p class="muted" data-testid="sent-empty">Bisher ging nichts hinaus.</p>
   }
   <ul class="plain-list">
-    @for (r of visible(); track r.id) {
+    @for (r of rows(); track r.id) {
       <li>
         <button
           type="button"
@@ -34,8 +34,14 @@
       </li>
     }
   </ul>
-  @if ((rows()?.length ?? 0) > shown()) {
-    <button type="button" matButton data-testid="sent-older" (click)="older()">
+  @if (rows()?.length && more()) {
+    <button
+      type="button"
+      matButton
+      data-testid="sent-older"
+      [disabled]="loading()"
+      (click)="older()"
+    >
       Ältere zeigen
     </button>
   }

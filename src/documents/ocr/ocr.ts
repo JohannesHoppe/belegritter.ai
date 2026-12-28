@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import type { Recognized } from '../lines.ts';
 import { runSandboxed } from '../sandbox.ts';
 import type { Image } from './image.ts';
+import { dropDamaged } from './loadModels.ts';
 import { maxPixels } from '../limits.ts';
 
 export const ocrReadable = (modelDirectory: string) =>
@@ -17,7 +18,10 @@ export async function readImage({ width, height, rgb }: Image, modelDirectory: s
   const size = Buffer.alloc(8);
   size.writeUInt32LE(width, 0);
   size.writeUInt32LE(height, 4);
-  return runSandboxed(new URL('./ocrProcess.ts', import.meta.url), Buffer.concat([size, rgb]), {
+  return runSandboxed<OcrLine[]>(new URL('./ocrProcess.ts', import.meta.url), Buffer.concat([size, rgb]), {
     readable: ocrReadable(modelDirectory), args: [modelDirectory], timeoutMs, signal, tooLong: 'Das Lesen des Bildes dauerte zu lange.', failed: 'Das Bild ließ sich nicht lesen.',
+  }).catch(async (error: unknown) => {
+    if (!signal?.aborted && await dropDamaged(modelDirectory)) throw new Error('Die Texterkennung auf deinem Rechner ist unvollständig oder beschädigt. Lade sie bitte in der Übersicht neu.', { cause: error });
+    throw error;
   });
 }

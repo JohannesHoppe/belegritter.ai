@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core';
 import { dayOf, german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { NeverPressed, permitting } from '../core/neverPress.ts';
+import { brokenOff, permitting } from '../core/neverPress.ts';
 import { explain } from '../core/words.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { itemLines, type LineItem } from './salesItems.ts';
@@ -87,7 +87,7 @@ export async function cancelInvoice(page: Page, api: Pick<PublicApi, 'get'>, log
     result = await refused.isVisible() && !await voided()
       ? { outcome: 'failed', detail: `Lexware lehnt es ab: ${(await refused.innerText()).replace(/\s+/g, ' ').trim()}` }
       : await lookAgain(waitMs, 'Lexware führt die Rechnung bisher nicht als storniert.', async () => ({ outcome: await voided() ? 'done' : 'failed', detail: '' }));
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }
 

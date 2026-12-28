@@ -42,8 +42,8 @@ const STAGES: Record<Stage, { name: string; text: string; icon: string }> = {
           type="button"
           matButton
           data-testid="practice-leave"
-          [title]="live.busy() ? 'Warte, bis die Aufgabe fertig ist, oder halte sie an.' : ''"
-          [disabled]="live.busy() || connection.pending()"
+          [title]="live.blockedFor(false)"
+          [disabled]="!!live.blockedFor(false) || connection.pending()"
           (click)="connection.leavePractice()"
         >
           Übung beenden
@@ -53,8 +53,8 @@ const STAGES: Record<Stage, { name: string; text: string; icon: string }> = {
           type="button"
           matButton="outlined"
           data-testid="mode-switch"
-          [title]="live.busy() ? 'Warte, bis die Aufgabe fertig ist, oder halte sie an.' : ''"
-          [disabled]="live.busy() || pending()"
+          [title]="live.blockedFor(false)"
+          [disabled]="!!live.blockedFor(false) || pending()"
           (click)="switch()"
         >
           {{ stage() === 'read' ? 'Arbeiten lassen' : 'Nur ansehen' }}

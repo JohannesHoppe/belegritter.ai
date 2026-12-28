@@ -1,3 +1,6 @@
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LimitReached } from '../src/agent/ledger.ts';
@@ -137,6 +140,22 @@ test('Protokoll: nach 30 Tagen verschwindet der Wortlaut', (t) => {
   now = new Date('2026-12-02T10:00:00Z');
   requests.begin('2026-12-02', entry);
   assert.deepEqual(requests.list().map((r) => r.at.slice(0, 10)), ['2026-12-02']);
+  for (let n = 0; n < 150; n++) requests.begin('2026-12-02', entry);
+  const first = requests.list(), rest = requests.list(first.at(-1)!.id);
+  assert.deepEqual([first.length, rest.length, requests.list(rest.at(-1)!.id).length], [100, 51, 0], 'Älteres kommt seitenweise');
+});
+
+test('Protokoll: Altes verschwindet auch beim Öffnen, und Sicherungen davon nach 30 Tagen', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), path = join(dir, 'b.db');
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const old = new RequestStore(path, () => new Date('2026-11-01T10:00:00Z'));
+  old.begin('2026-11-01', { host: 'h', model: 'm', purpose: 'Gespräch', sent: 'x' });
+  old.close();
+  for (const [name, days] of [['b.db.stand-3', 40], ['b.db.stand-4', 5], ['anderes.stand-3', 40]] as const) { await writeFile(join(dir, name), ''); const at = Date.now() / 1000 - days * 86_400; await utimes(join(dir, name), at, at); }
+  const now = new RequestStore(path, () => new Date('2026-12-02T10:00:00Z'));
+  assert.deepEqual(now.list(), []);
+  now.close();
+  assert.deepEqual((await readdir(dir)).filter((n) => n.includes('.stand-')).sort(), ['anderes.stand-3', 'b.db.stand-4']);
 });
 
 test('die KI lässt sich vor Lexware einrichten und bleibt gemerkt', async (t) => {

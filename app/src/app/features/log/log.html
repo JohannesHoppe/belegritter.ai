@@ -64,7 +64,8 @@
           type="button"
           matButton
           data-testid="log-arrived"
-          [disabled]="live.busy()"
+          [title]="live.blockedFor(false)"
+          [disabled]="!!live.blockedFor(false)"
           (click)="settle(e, true)"
         >
           Ist angekommen
@@ -73,7 +74,8 @@
           type="button"
           matButton
           data-testid="log-missing"
-          [disabled]="live.busy()"
+          [title]="live.blockedFor(false)"
+          [disabled]="!!live.blockedFor(false)"
           (click)="settle(e, false)"
         >
           Ist nicht angekommen

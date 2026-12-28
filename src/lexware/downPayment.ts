@@ -5,8 +5,7 @@ import type { Entry } from '../core/books.ts';
 import { euro } from '../core/decide.ts';
 import type { DownPaymentWish } from '../core/downPayment.ts';
 import { salesTotals, type SalesTax, type SalesTotals } from '../core/salesDraft.ts';
-import { explain } from '../core/words.ts';
-import { NeverPressed } from '../core/neverPress.ts';
+import { brokenOff } from '../core/neverPress.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { itemLines, type LineItem } from './salesItems.ts';
 import type { PublicApi } from './publicApi.ts';
@@ -152,7 +151,7 @@ async function store(page: Page, logbook: Logbook, { salesKind, contactId, name,
   try {
     await page.getByRole('button', { name: save }).click({ timeout: 10_000 });
     result = await lookAgain(waitMs, 'In Lexware ist der Entwurf bisher nicht zu sehen. Sieh bitte dort nach, bevor du es noch einmal versuchst.', look);
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }
 function mustBeSettled(logbook: Logbook, salesKind: SalesKind, contactId: string, now = Date.now()): void {

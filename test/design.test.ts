@@ -41,6 +41,10 @@ test('Text ist überall lesbar', () => {
   assert.ok(contrast('rahmen', 'papier') >= 3);
 });
 
+test('das Fenster öffnet sich im Seitengrund der Marke', () => {
+  assert.equal(/backgroundColor: '(#[0-9a-f]{6})'/.exec(read('desktop/main.ts'))?.[1], colours.get('papier'));
+});
+
 test('feste Farbwerte stehen nur in marke.css', () => {
   for (const path of [...globSync('landing/**/*.css'), ...globSync('app/src/**/*.{css,scss}')]) {
     if (path === normalize('landing/ds/marke.css')) continue;

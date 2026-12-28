@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -73,13 +73,21 @@ export class Binder {
   );
   readonly form = new FormGroup({ category: word(), supplier: word() });
 
+  constructor() {
+    // Einnahmen aus Lexware haben keine Kategorie. Ausgeblendet darf das Feld auch nichts aufhalten.
+    effect(() => {
+      const { category } = this.form.controls;
+      if (this.kind() === 'expenses') category.enable();
+      else category.disable();
+    });
+  }
+
   collect(event: Event): void {
     event.preventDefault();
     const from = this.from();
     const to = this.to();
     if (!from || !to || this.blocked() || this.form.invalid) return;
     const kind = this.kind();
-    // Einnahmen aus Lexware haben keine Kategorie, das Feld ist dort ausgeblendet.
     const category = kind === 'expenses' ? this.form.controls.category.value.trim() : '';
     const supplier = this.form.controls.supplier.value.trim();
     void this.live.start('collectBinder', {

@@ -5,7 +5,6 @@ import { RUNNING, connect } from '../../testing';
 import { ShowButton } from './show-button';
 import { DRAW_THUMB, Thumbs } from './thumbs';
 
-const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
 const picture = new Blob(['x'], { type: 'image/jpeg' });
 
 describe('Vorschaubilder', () => {
@@ -23,10 +22,9 @@ describe('Vorschaubilder', () => {
     thumbs.want('b');
     http.expectNone(path('b'));
     http.expectOne(path('a')).flush(picture);
-    await wait();
-    expect(thumbs.of('a')().state).toBe('ready');
+    await vi.waitFor(() => expect(thumbs.of('a')().state).toBe('ready'));
     http.expectOne(path('b')).flush(picture);
-    await wait();
+    await vi.waitFor(() => expect(thumbs.of('b')().state).toBe('ready'));
     thumbs.want('a');
     http.expectNone(path('a'));
     expect(draw).toHaveBeenCalledTimes(2);
@@ -39,9 +37,8 @@ describe('Vorschaubilder', () => {
     thumbs.want('c');
     thumbs.drop('b');
     http.expectOne(path('a')).flush(picture);
-    await wait();
+    await vi.waitFor(() => http.expectOne(path('c')));
     http.expectNone(path('b'));
-    http.expectOne(path('c'));
   });
 
   it('wartet, solange eine Aufgabe läuft', async () => {
@@ -60,8 +57,7 @@ describe('Vorschaubilder', () => {
     thumbs.want('a');
     thumbs.want('b');
     http.expectOne(path('a')).flush(new Blob(['{}']), { status: 409, statusText: 'Conflict' });
-    await wait();
-    expect(thumbs.of('a')().state).toBe('none');
+    await vi.waitFor(() => expect(thumbs.of('a')().state).toBe('none'));
     http.expectOne(path('b'));
     thumbs.want('a');
     http.expectNone(path('a'));
@@ -96,10 +92,10 @@ describe('Bild an einer Zeile', () => {
     http.expectNone('/api/documents/b1?file=0');
     appear();
     http.expectOne('/api/documents/b1?file=0').flush(picture);
-    await wait();
-    await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[data-testid=thumb-image]')).not.toBeNull();
+    await vi.waitFor(() =>
+      expect(element.querySelector('[data-testid=thumb-image]')).not.toBeNull(),
+    );
     const button = element.querySelector<HTMLButtonElement>('[data-testid=show]');
     expect(button?.getAttribute('aria-label')).toBe('Ansehen: Turmfunk');
     button?.click();

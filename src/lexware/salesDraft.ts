@@ -121,7 +121,7 @@ export const viewTemplate = async (api: Pick<PublicApi, 'get'>, order: Pick<Temp
  * Derselbe Beleg für einen anderen Kunden oder noch einmal, mit heutigem Datum. `texts` sind Einleitung und Schlusstext, wie der Nutzer sie gesehen hat. Fehlt einer, setzt Lexware seine Vorgabe ein.
  */
 export async function copySales(api: Pick<PublicApi, 'get' | 'post'>, logbook: Logbook, shown: Template, contact: { id: string; name: string }, { introduction, remark, items, serviceDay, serviceUntil }: SalesTexts & Performed, today: string, trigger: Trigger, now = Date.now()): Promise<Booked & { id?: string }> {
-  const { sales: { lineItems, taxConditions: { taxType }, paymentConditions, totalPrice: { totalDiscountPercentage, totalDiscountAbsolute } }, template } = await readTemplate(api, shown), { kind, grossCents } = shown;
+  const { sales: { language = 'de', title, lineItems, taxConditions: { taxType }, paymentConditions, totalPrice: { totalDiscountPercentage, totalDiscountAbsolute } }, template } = await readTemplate(api, shown), { kind, grossCents } = shown;
   if (JSON.stringify(template) !== JSON.stringify(shown)) throw new Error('Die Vorlage hat sich in Lexware inzwischen geändert. Sag es mir bitte noch einmal, dann zeige ich dir den neuen Stand.');
   const country = (await api.get<ListedContact>(`/contacts/${encodeURIComponent(contact.id)}`)).addresses?.billing?.[0]?.countryCode;
   if (country !== 'DE') throw new Error(country ? abroad(contact.name) : noAddress(contact.name));
@@ -129,7 +129,7 @@ export async function copySales(api: Pick<PublicApi, 'get' | 'post'>, logbook: L
   return storeDraft(api, logbook, {
     kind, contact, grossCents, reason: `Wie ${kind === 'invoice' ? 'die Rechnung' : 'das Angebot'} ${shown.number} an ${shown.customer}.${shown.changes ? ` Geändert: ${shown.changes.said.join('; ')}.` : ''}`,
     body: {
-      voucherDate: noon(today), address: { contactId: contact.id }, title: names[kind], taxConditions: { taxType }, ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}), lineItems: items ? lineItems.map((i, n) => ({ ...i, ...items[n]! })) : lineItems, ...(paymentConditions ? { paymentConditions } : {}),
+      voucherDate: noon(today), address: { contactId: contact.id }, ...(language === 'de' ? { title: names[kind] } : { language, ...(title ? { title } : {}) }), taxConditions: { taxType }, ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}), lineItems: items ? lineItems.map((i, n) => ({ ...i, ...items[n]! })) : lineItems, ...(paymentConditions ? { paymentConditions } : {}),
       totalPrice: { currency: 'EUR', ...(totalDiscountPercentage ? { totalDiscountPercentage } : totalDiscountAbsolute ? { totalDiscountAbsolute } : {}) },
       ...(kind === 'quotation' ? { expirationDate: noon(expiry(today)) } : { shippingConditions: serviceAt(serviceDay ?? today, serviceUntil) }),
     },

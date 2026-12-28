@@ -1,3 +1,4 @@
+import { isDay } from './period.ts';
 /** Worauf eine Regel passt. Alle genannten Bedingungen müssen zutreffen. */
 export interface Condition {
   /** Einer dieser Namen steht als ganzes Wort im Namen des Lieferanten: „Telekom“ passt auf „Telekom Deutschland GmbH“. */
@@ -70,7 +71,6 @@ export function validIban(iban: string): boolean {
   return BigInt(digits) % 97n === 1n;
 }
 
-const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 
 /** Eine Regel kommt vom Nutzer oder von einem Modell. Was unklar ist, wird abgelehnt, denn eine halb verstandene Regel bucht falsch. */
 export function checkRule(value: unknown): Rule {

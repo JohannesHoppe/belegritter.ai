@@ -388,6 +388,8 @@ export class Chat {
     const said = () => this.#cause ?? '';
     const { mind } = this.#tools;
     let found: string | undefined;
+    /** Rückfragen, deren Beleg neben der Antwort stehen soll. */
+    const beside = new Set<number>();
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
@@ -434,6 +436,10 @@ export class Chat {
               });
               return workbench.questions().length;
             },
+            show: (id) => {
+              if (!workbench.questions().some((q) => q.id === id)) throw new Error('Diese Rückfrage gibt es nicht mehr. Hol die offenen neu.');
+              beside.add(id);
+            },
             askAgain: (id) => { workbench.askAgain(id); return workbench.questions().length; },
           },
           drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), pitfalls: () => workbench.pitfalls(), said,
@@ -447,7 +453,7 @@ export class Chat {
         if (silent && produced.length === 0 && forHim) this.#say({ text: forHim.text, ...(forHim.items ? { items: forHim.items } : {}) });
         else if (answer && !(silent && (pickUp || produced.length > 0))) {
           const asked = store.waiting().find((m) => produced.includes(m.id));
-          const about = produced.length > 0 ? [] : questionsToShow(askedAbout(answer, workbench.questions()));
+          const about = produced.length > 0 ? [] : questionsToShow(workbench.questions().filter((q) => beside.has(q.id)));
           this.#say({ ...withSources(answer, found), ...(asked ? { ahead: asked.id } : {}), ...(about.length > 0 ? { show: about } : {}) });
         }
     } catch (error) {
@@ -818,7 +824,7 @@ export class Chat {
       case 'searchMail': {
         // Nach dem Postfach fragt er erst, wenn es jemand braucht.
         const mail = workbench.mailState;
-        if (mail === 'unavailable') return this.#say({ text: 'In dieser Fassung kann ich noch kein Postfach durchsuchen. Leg den Beleg bitte in deinen Belegordner.', page: 'receipts' });
+        if (mail === 'unavailable') return this.#say({ text: 'Leg den Beleg bitte in deinen Belegordner, dann nehme ich ihn von dort.', page: 'receipts' });
         if (mail === 'off' || mail === 'waiting') return this.#say({ text: 'Dafür brauche ich einmal Zugang zu deinem Postfach. Ich lese nur und verschicke nichts.', page: 'mail' });
         return this.#begin({ job: 'searchMail' }, 'Ich suche in deinem Postfach.');
       }
@@ -1543,11 +1549,12 @@ export class Chat {
     const { workbench } = this.#tools;
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
     if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
-    const fits = meant(given({ name })), all = workbench.transactions().filter((l) => ['link', 'private'].includes(l.confirm ?? '') && fits(l)), now = all.slice(0, atOnce);
-    if (now.length === 0) return this.#lack('none', { text: `Es gibt keine Zahlung${name ? ` von oder an „${name}“` : ''}, bei der nur noch dein Ja fehlt.`, page: 'transactions' });
+    const fits = meant(given({ name })), waiting = workbench.transactions().filter((l) => l.confirm && fits(l)), all = waiting.filter((l) => ['link', 'private'].includes(l.confirm!)), now = all.slice(0, atOnce);
+    const single = waiting.length - all.length, apart = single > 0 ? `${oneOrMany(single, 'Eine Zahlung braucht', 'Zahlungen brauchen')} ein eigenes Ja, etwa wegen Skonto oder einer Teilzahlung. Du findest sie unter „Umsätze“.` : '';
+    if (now.length === 0) return this.#lack('none', { text: apart || `Es gibt keine Zahlung${name ? ` von oder an „${name}“` : ''}, bei der nur noch dein Ja fehlt.`, page: 'transactions' });
     const label = (l: TransactionRow) => `${l.name}, ${german(l.date)}, ${euro(l.cents)}`;
     this.#ask({
-      text: `Soll ich ${now.length === 1 ? 'diese Zahlung' : `diese ${now.length} Zahlungen`} so zuordnen?${all.length > now.length ? ` Die übrigen ${all.length - now.length} kommen danach.` : ''}`,
+      text: `Soll ich ${now.length === 1 ? 'diese Zahlung' : `diese ${now.length} Zahlungen`} so zuordnen?${all.length > now.length ? ` Die übrigen ${all.length - now.length} kommen danach.` : ''}${apart && ` ${apart}`}`,
       items: now.map((l) => `${label(l)}: ${l.match!.message.replace(/ Stimmt das\?$/, '')}`), yes: now.length === 1 ? 'Zahlung zuordnen' : 'Alle zuordnen',
     }, { kind: 'confirmPayments', payments: now.map((l) => ({ id: l.id, shown: l.match!.message, label: label(l) })) });
   }
@@ -1950,7 +1957,7 @@ export class Chat {
     const { plan: { first, back, voucher, feeCents, twice }, was, onlyBack } = found;
     const over = voucher ? Math.abs(first.cents) - voucher.openCents! : 0;
     // Quelle: https://help.lexware.de/de-form/articles/548924
-    if (back && !onlyBack && (twice || voucher) && first.date.slice(0, 4) !== back.date.slice(0, 4)) return this.#say({ text: `Zwischen Zahlung und Rückzahlung liegt ein Jahreswechsel. Dann gehört der Ausgleich in Lexware nicht auf Durchlaufende Posten, sondern auf einen Beleg vom Typ ${first.cents < 0 ? 'Ausgabenminderung' : 'Einnahmenminderung'}. Den lege ich noch nicht an. Erfass ihn bitte in Lexware, am besten nach Rücksprache mit deiner Steuerberatung.`, items: [first, back].map(describeLine), page: 'transactions' });
+    if (back && !onlyBack && (twice || voucher) && first.date.slice(0, 4) !== back.date.slice(0, 4)) return this.#say({ text: `Zwischen Zahlung und Rückzahlung liegt ein Jahreswechsel. Dann gehört der Ausgleich in Lexware nicht auf Durchlaufende Posten, sondern auf einen Beleg vom Typ ${first.cents < 0 ? 'Ausgabenminderung' : 'Einnahmenminderung'}. Erfass ihn bitte in Lexware, am besten nach Rücksprache mit deiner Steuerberatung.`, items: [first, back].map(describeLine), page: 'transactions' });
     const passing = 'Durchlaufende Posten. Dort heben sie sich auf und zählen weder als Einnahme noch als Ausgabe.';
     const steps = [
       was.length > 0 ? `Ich löse die Zahlung zuerst von: ${was.join('; ')}. Der Beleg gilt danach wieder als offen.` : '',
@@ -2239,7 +2246,7 @@ export class Chat {
     // Sonst hat der Kunde leicht zwei gültige Angebote über dasselbe.
     const other = preview.kind === 'quotation' ? workbench.documentsLike((e) => e.type === 'quotation' && ['draft', 'open'].includes(e.status) && bothWays(e.name).some((n) => plain(n) === plain(preview.customer))).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] : undefined;
     const already = other ? ` Es gibt schon ${other.status === 'draft' ? 'einen Entwurf' : 'ein offenes Angebot'} an diesen Kunden: ${[other.number, other.date && `vom ${german(other.date)}`, `über ${euro(other.grossCents)}`].filter(Boolean).join(' ')}.` : '';
-    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen?${already}${preview.taxFrom ? ` ${preview.taxes[0]?.percent} % Umsatzsteuer habe ich aus der Rechnung ${preview.taxFrom} übernommen.` : ''} Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
+    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen?${already}${preview.taxFrom ? ` ${preview.taxFrom.percent} % Umsatzsteuer habe ich aus der Rechnung ${preview.taxFrom.number} übernommen.` : ''} Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
   }
 
   async #carryOut(task: ChatTask): Promise<void> {
@@ -2654,13 +2661,6 @@ export function usualLines(rows: QuestionRow[]): string[] {
     return `${q!.supplier}, ${all.length} Belege, zusammen ${euro(sum)}: ${usualAs(q!)}${numbers.length > 0 ? ` (Nr. ${numbers.join(', ')})` : ''}`;
   });
 }
-/** Zu welchen Rückfragen der Assistent gerade etwas fragt. Ohne den Beleg vor Augen lässt sich das oft nicht beantworten. Nennt er viele, ist es eine Übersicht. */
-export function askedAbout<Row extends { supplier: string; number?: string | undefined }>(answer: string, rows: readonly Row[]): Row[] {
-  if (!answer.includes('?')) return [];
-  const named = rows.filter((q) => (q.number && q.number.length > 3 ? answer.includes(q.number) : false) || (q.supplier.length > 3 && answer.includes(q.supplier) && rows.filter((r) => r.supplier === q.supplier).length === 1));
-  return named.length > 2 ? [] : named;
-}
-
 /** Nach einer langen Pause schreckt die bloße Zahl der Rückfragen ab. Meist sind es wenige Lieferanten, und zu jedem genügt eine Antwort. */
 export function bySupplier(rows: readonly { supplier: string }[]): string | undefined {
   const groups = [...Map.groupBy(rows, (q) => q.supplier)].map(([name, all]) => ({ name, count: all.length })).sort((a, b) => b.count - a.count);

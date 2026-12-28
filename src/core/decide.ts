@@ -49,6 +49,12 @@ export function toldReceipt({ id: _, positions: _positions, foreignNames: _names
 export const debitedReceipt = ({ id: _, positions: _positions, ...read }: Receipt & { foreign: Foreign }, { cents, date }: { cents: number; date: string }): Omit<Receipt, 'id'> =>
   ({ ...read, grossCents: cents, debitedOn: date, positions: [{ text: foreignAmount(read.foreign), netCents: cents, taxPercent: 0 }] });
 
+/** Dasselbe mit dem Betrag, den der Nutzer nennt. Wann er abgebucht wurde, weiß er selten. */
+export const toldDebit = ({ id: _, positions: _positions, debitedOn: _on, ...read }: Receipt & { foreign: Foreign }, cents: number): Omit<Receipt, 'id'> => {
+  const signed = read.kind === 'creditNote' ? -Math.abs(cents) : cents;
+  return { ...read, grossCents: signed, told: true, positions: [{ text: foreignAmount(read.foreign), netCents: signed, taxPercent: 0 }] };
+};
+
 /** Ein früherer Beleg. Mit seinen Kategorien und IBANs zählt er als Vergleich, ohne sie nur als mögliche Dublette. */
 export interface Booked extends Receipt { categories: string[] }
 
@@ -119,6 +125,7 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
 
   if (receipt.foreign) ask('currency', receipt.debitedOn && grossCents !== undefined
     ? `Der Beleg lautet über ${foreignAmount(receipt.foreign)}. Abgebucht wurden dafür am ${german(receipt.debitedOn)} ${euro(grossCents)}, dieser Betrag gilt.`
+    : grossCents !== undefined && receipt.told ? `Der Beleg lautet über ${foreignAmount(receipt.foreign)}. Du hast mir dafür ${euro(grossCents)} genannt, dieser Betrag gilt.`
     : `Der Beleg lautet über ${foreignAmount(receipt.foreign)}, gebucht wird in Euro. Es gilt der Betrag, der wirklich abgebucht wurde.`);
 
   const others = booked.filter((b) => b.id !== receipt.id);
@@ -152,7 +159,7 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
   const owed = taxFree ? `${owedAmount} ${owedByTaxFree}` : ` ${owedByMost(grossCents)}`;
   if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
   else if (receipt.taxOnMe) ask('noTax', `${taxFree ? 'Auf dem Beleg steht, dass du die Umsatzsteuer schuldest und nicht der Lieferant.' : 'Diese Rechnung kommt ohne Umsatzsteuer, denn die meldest du selbst.'}${owed}`);
-  else if (receipt.debitedOn) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, ${taxFree ? 'schuldest' : 'meldest'} du sie meist selbst.${owed}`);
+  else if (receipt.debitedOn || (receipt.foreign && receipt.told)) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, ${taxFree ? 'schuldest' : 'meldest'} du sie meist selbst.${owed}`);
   // Ob ein deutscher Lieferant Umsatzsteuer berechnet, ändert für einen Kleinunternehmer nichts. Bei einem ausländischen schuldet auch er sie selbst.
   else if (!(taxFree && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', positions.some((p) => /versicherungsteuer/i.test(p.text)) ? 'Auf dem Beleg steht Versicherungsteuer. Die ist keine Vorsteuer, es zählt der volle Betrag ohne Umsatzsteuer.' : 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 

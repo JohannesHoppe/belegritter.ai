@@ -51,7 +51,7 @@ function startServer(): Promise<string> {
     });
     child.once('exit', () => {
       server = undefined;
-      reject(new Error('Der Belegritter konnte nicht starten.'));
+      reject(new Error('Der Belegritter konnte nicht starten. Öffne ihn bitte noch einmal. Hilft das nicht, starte deinen Rechner neu.'));
       if (window && !ending) void open();
     });
   });
@@ -63,7 +63,7 @@ async function open(): Promise<void> {
     const { origin } = new URL(url);
     if (!window) {
       window = new BrowserWindow({
-        width: 1440, height: 900, minWidth: 380, minHeight: 500, title: 'belegritter.ai', show: false, backgroundColor: '#f7f7ea',
+        width: 1440, height: 900, minWidth: 380, minHeight: 500, title: 'belegritter.ai', show: false, backgroundColor: '#ffffff',
         webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false },
       });
       window.once('closed', () => { window = undefined; });
@@ -86,7 +86,7 @@ async function open(): Promise<void> {
       });
     }
     await window.loadURL(url);
-    if (new URL(window.webContents.getURL()).origin !== origin) throw new Error('Die Oberfläche ließ sich nicht öffnen.');
+    if (new URL(window.webContents.getURL()).origin !== origin) throw new Error('Die Oberfläche ließ sich nicht öffnen. Starte den Belegritter bitte noch einmal.');
   } catch (error) {
     if (ending) return;
     dialog.showErrorBox('belegritter.ai', (error as Error).message);
@@ -96,7 +96,15 @@ async function open(): Promise<void> {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { window?.show(); window?.focus(); });
+  let again = false;
+  /** Das Beenden wartet auf den angefangenen Schritt. Wer in dieser Zeit neu startet, bekommt danach ein neues Fenster. */
+  const reopen = () => {
+    if (!ending) { window?.show(); window?.focus(); return; }
+    if (!again) { again = true; app.relaunch(); }
+  };
+  app.on('second-instance', reopen);
+  // Auf dem Mac meldet sich so ein Klick auf das Symbol im Dock.
+  app.on('activate', reopen);
   app.on('window-all-closed', () => app.quit());
   // Der Server beendet erst den angefangenen Schritt und schließt das Lexware-Fenster.
   app.on('before-quit', (event) => {

@@ -30,6 +30,7 @@ const reading: Reading = toReading(answer, 'Elektro Ritterberg', 'Claude Sonnet 
 test('was ein Modell abliest, wird geprüft übernommen, und Unlesbares bleibt leer', () => {
   assert.deepEqual(reading, { kind: 'invoice', readBy: 'Claude Sonnet 5.6', supplier: 'Turmfunk Telekom GmbH', number: 'TF-1', date: '2026-12-01', grossCents: 3990, ibans: ['DE80123456780000001001'], positions: [{ text: 'Büroanschluss', taxPercent: 19, netCents: 3353 }] });
   const empty = toReading({ ...answer, lieferant: ' ', belegnummer: '', datum: '1.12.26', gesamtbetrag: null, ibans: [], positionen: [] }, 'Elektro Ritterberg', 'Claude Sonnet 5.6');
+  assert.equal(toReading({ ...answer, datum: '2026-02-30' }, '', 'm').date, undefined, 'diesen Tag gibt es nicht');
   assert.deepEqual(empty, { kind: 'invoice', readBy: 'Claude Sonnet 5.6', ibans: [], positions: [] });
   assert.deepEqual(toReading({ ...answer, empfaenger: 'Burg Zinne GmbH' }, 'Elektro Ritterberg', 'm').foreignNames, ['Burg Zinne GmbH']);
   assert.equal(toReading({ ...answer, empfaengerSchuldetSteuer: true }, '', 'm').taxOnMe, true);
@@ -127,6 +128,19 @@ test('nennt der Nutzer die Angaben selbst, geht nichts hinaus, und er sieht, das
   // Eine andere Datei ist ein anderer Beleg.
   state.files = ['d2'];
   assert.equal((await look()).poor, true);
+});
+
+test('lautet der Beleg auf eine fremde Währung, genügt der abgebuchte Betrag', async (t) => {
+  const { workbench, look, state, stores } = await setUp(t, { withReader: false });
+  state.text = 'Turmfunk Telekom GmbH\nInvoice\nInvoice number: TF-1\nInvoice date: 2026-12-01\nService  $100.00\nTotal  $100.00';
+  const { id, poor } = await look();
+  stores.questions.ask({ ...stores.questions.open().find((q) => q.id === id)!.receipt, foreign: { currency: 'USD', cents: 10_000 } }, { action: 'ask', shares: [], questions: [{ reason: 'currency', message: 'Es gilt der abgebuchte Betrag.' }] });
+  const [asked] = workbench.questions();
+  assert.deepEqual([poor === true && asked!.poor, asked!.foreign?.replace(/\s/g, ' ')], [undefined, '100,00 USD']);
+  await workbench.tellReceipt(asked!.id, { grossCents: 9240, taxPercent: 0, what: 'Dienst' });
+  const [row] = workbench.questions();
+  assert.equal(row!.grossCents, 9240);
+  assert.match(row!.doubts.join(' ').replace(/\s/g, ' '), /lautet über 100,00 USD. Du hast mir dafür 92,40 € genannt/);
 });
 
 test('scheitert das Ablesen oder ist kein Anbieter eingerichtet, bleibt die Rückfrage, wie sie ist', async (t) => {

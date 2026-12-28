@@ -208,7 +208,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
         const invoice = this.#invoices.find((i) => i.id === id);
         if (invoice) return { openAmount: invoice.paid ? 0 : this.#open(invoice.number, invoice.grossCents) / 100 };
         const { voucher } = this.#voucher(id);
-        return { paymentItems: this.#privately.has(id) ? [{ paymentItemType: 'manualPayment', postingDate: `${this.#privately.get(id)}T00:00:00.000+01:00`, amount: voucher.totalGrossAmount }] : [], openAmount: voucher.voucherStatus === 'open' ? this.#open(voucher.voucherNumber ?? '', Math.round(voucher.totalGrossAmount * 100)) / 100 : 0 };
+        return { paymentItems: this.#privately.has(id) ? [{ paymentItemType: 'manualPayment', postingDate: `${this.#privately.get(id)}T00:00:00.000+01:00`, amount: this.#open(voucher.voucherNumber ?? '', Math.round(voucher.totalGrossAmount * 100)) / 100 }] : [], openAmount: voucher.voucherStatus === 'open' ? this.#open(voucher.voucherNumber ?? '', Math.round(voucher.totalGrossAmount * 100)) / 100 : 0 };
       }
       case 'dunnings': {
         const letter = this.#invoices.flatMap((i) => i.letters ?? []).find((l) => l.id === id);
@@ -334,7 +334,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     const invoice = this.#invoices.find((i) => i.id === id);
     if (invoice) return { number: invoice.number, cents: this.#open(invoice.number, invoice.grossCents), open: !invoice.paid, sold: true };
     const { voucher } = this.#voucher(id);
-    return { number: voucher.voucherNumber ?? '', cents: Math.round(voucher.totalGrossAmount * 100), open: voucher.voucherStatus === 'open', ...(this.#privately.has(id) ? { paidOn: this.#privately.get(id)! } : {}) };
+    return { number: voucher.voucherNumber ?? '', cents: this.#open(voucher.voucherNumber ?? '', Math.round(voucher.totalGrossAmount * 100)), open: voucher.voucherStatus === 'open', ...(this.#privately.has(id) ? { paidOn: this.#privately.get(id)! } : {}) };
   }
   /** Was der Knopf „Zahlung erfassen“ dort tut. */
   payPrivately(id: string, day: string): void { this.#voucher(id).voucher.voucherStatus = 'paid'; this.#privately.set(id, day); }

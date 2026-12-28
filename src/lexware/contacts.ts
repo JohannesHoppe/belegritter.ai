@@ -1,8 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import type { ContactCard } from '../core/doubledContacts.ts';
-import { NeverPressed } from '../core/neverPress.ts';
-import { explain } from '../core/words.ts';
+import { brokenOff } from '../core/neverPress.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import { all, contactName, type ListedContact, type Reader } from './readBooks.ts';
 import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
@@ -57,6 +56,6 @@ export async function archiveContact(page: Page, api: Reader, logbook: Logbook, 
   try {
     await button.click({ timeout: 10_000 });
     result = await lookAgain(waitMs, back ? 'Der Kontakt liegt bisher noch im Archiv.' : 'Der Kontakt liegt bisher nicht im Archiv.', async () => ({ outcome: (await isArchived()).archived === back ? 'failed' : 'done', detail: '' }));
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }

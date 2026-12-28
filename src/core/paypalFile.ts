@@ -35,9 +35,12 @@ export const isPaypalFile = (text: string): boolean => {
   return first.includes('Transaktionscode') && first.includes('Guthaben');
 };
 
+/** Eine Tabellenkalkulation schreibt beim Speichern Beträge und Tage um. */
+const again = 'Lade den Bericht bitte bei PayPal neu herunter und nimm ihn so, wie er ankommt.';
+
 function cents(text: string): number {
   const m = /^(-?)((?:\d{1,3}(?:\.\d{3})+|\d+)),(\d{2})$/.exec(text.replace(/\s/g, ''));
-  if (!m) throw new Error(`„${text}“ in der PayPal-Datei ist kein Betrag, den ich lesen kann.`);
+  if (!m) throw new Error(`„${text}“ in der PayPal-Datei ist kein Betrag, den ich lesen kann. ${again}`);
   const value = Number(m[2]!.replaceAll('.', '')) * 100 + Number(m[3]);
   return m[1] && value ? -value : value;
 }
@@ -58,13 +61,13 @@ export function parsePaypal(text: string): PaypalFile {
     // Vorgemerktes hat kein Geld bewegt.
     if (get('Auswirkung auf Guthaben') === 'Memo') return [];
     const day = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(get('Datum'));
-    if (!day || !/^\d{2}:\d{2}:\d{2}$/.test(get('Uhrzeit'))) throw new Error(`„${get('Datum')} ${get('Uhrzeit')}“ in der PayPal-Datei ist kein Zeitpunkt, den ich lesen kann.`);
+    if (!day || !/^\d{2}:\d{2}:\d{2}$/.test(get('Uhrzeit'))) throw new Error(`„${get('Datum')} ${get('Uhrzeit')}“ in der PayPal-Datei ist kein Zeitpunkt, den ich lesen kann. ${again}`);
     const date = `${day[3]}-${day[2]}-${day[1]}`;
     const row = {
       date, at: `${date} ${get('Uhrzeit')}`, kind: get(...kindColumns), currency: get('Währung'), gross: cents(get('Brutto')), fee: cents(get(...feeColumns)), net: cents(get('Netto')), balance: cents(get('Guthaben')),
       code: get('Transaktionscode'), related: get('Zugehöriger Transaktionscode'), name: get('Name'), invoice: get('Rechnungsnummer'),
     };
-    if (row.gross + row.fee !== row.net) throw new Error(`Bei der PayPal-Zahlung ${row.code} ergeben Brutto und Entgelt nicht den Nettobetrag.`);
+    if (row.gross + row.fee !== row.net) throw new Error(`Bei der PayPal-Zahlung ${row.code} ergeben Brutto und Entgelt nicht den Nettobetrag. ${again}`);
     return [row];
   });
   const own = rows.filter((r) => r.currency === 'EUR').sort((a, b) => a.at.localeCompare(b.at));

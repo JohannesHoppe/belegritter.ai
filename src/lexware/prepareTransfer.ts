@@ -3,9 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { FrameLocator, Locator, Page } from 'playwright-core';
 import { dayOf, german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { NeverPressed } from '../core/neverPress.ts';
+import { brokenOff } from '../core/neverPress.ts';
 import type { Transfer } from '../core/transfer.ts';
-import { explain } from '../core/words.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { openLexware, unknown, type Assigned } from './transactions.ts';
@@ -104,7 +103,7 @@ export async function prepareTransfer(page: Page, api: Pick<PublicApi, 'get'>, l
     const saved = form.getByRole('button', { name: 'Fertig' }).or(existing(form)).first(), failed = form.getByText('Die Überweisungsvorlage konnte nicht gespeichert werden').first();
     await saved.or(failed).first().waitFor({ timeout: 30_000 });
     result = await failed.isVisible() ? { outcome: 'failed', detail: 'Lexware konnte die Überweisung nicht speichern.' } : await readTransfer(page, voucherId, transfer);
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }
 

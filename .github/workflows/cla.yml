@@ -85,7 +85,8 @@ jobs:
                 if (!own) return true;
                 const { data: history } = await github.rest.repos.listCommits({ owner: where.owner, repo: where.repo, sha: where.ref, path, per_page: 1 });
                 return history[0]?.author?.login?.toLowerCase() === login.toLowerCase() && byAuthor(history[0]);
-              } catch {
+              } catch (error) {
+                if (error.status !== 404) throw error;
                 return false;
               }
             }

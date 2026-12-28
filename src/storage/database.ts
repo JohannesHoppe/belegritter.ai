@@ -1,4 +1,5 @@
-import { rmSync } from 'node:fs';
+import { readdirSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 /** Verbietet Ändern, Löschen und Ersetzen. `INSERT OR REPLACE` löst in SQLite keinen DELETE-Trigger aus, deshalb der dritte. */
@@ -76,9 +77,11 @@ export const mainMigrations = [`
   CREATE TABLE license (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- Beginn der Testzeit, Nummer der Installation und der letzte bezahlte Tag, als JSON
 `, `
   CREATE TABLE people (name TEXT PRIMARY KEY, also TEXT NOT NULL) STRICT; -- Personen aus dem Gespräch, deren Namen an keinen KI-Anbieter gehen, mit ihren Kurzformen als JSON
+`, `
+  CREATE TABLE port (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- unter welcher Nummer die Oberfläche zuletzt zu erreichen war
 `];
 
-/** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie. */
+/** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie, die nach 30 Tagen verschwindet, denn auch darin steht, was an die KI ging. */
 export function openDatabase(path: string, migrations: string[]): DatabaseSync {
   const db = new DatabaseSync(path, { timeout: 5000 });
   const version = () => (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
@@ -89,6 +92,7 @@ export function openDatabase(path: string, migrations: string[]): DatabaseSync {
       rmSync(copy, { force: true });
       db.prepare('VACUUM INTO ?').run(copy);
     }
+    if (path !== ':memory:') removeOldCopies(path);
     db.exec('BEGIN IMMEDIATE');
     const user_version = version();
     if (user_version > migrations.length) throw new Error('Deine Daten stammen von einer neueren Fassung des Belegritters. Lade bitte die neueste herunter.');
@@ -99,5 +103,14 @@ export function openDatabase(path: string, migrations: string[]): DatabaseSync {
     if (db.isTransaction) db.exec('ROLLBACK');
     db.close();
     throw error;
+  }
+}
+
+function removeOldCopies(path: string): void {
+  const folder = dirname(path), before = Date.now() - 30 * 86_400_000;
+  for (const name of readdirSync(folder)) {
+    if (!name.startsWith(`${basename(path)}.stand-`)) continue;
+    const copy = join(folder, name);
+    if (statSync(copy).mtimeMs < before) rmSync(copy, { force: true });
   }
 }

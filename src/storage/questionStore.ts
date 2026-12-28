@@ -33,7 +33,8 @@ export class QuestionStore {
       }
       this.#db.exec('COMMIT');
     } catch (error) {
-      this.#db.exec('ROLLBACK');
+      // Bei voller Festplatte hat SQLite schon selbst zurückgerollt.
+      if (this.#db.isTransaction) this.#db.exec('ROLLBACK');
       throw error;
     }
     return this.open().find((q) => q.receipt.id === receipt.id)!;

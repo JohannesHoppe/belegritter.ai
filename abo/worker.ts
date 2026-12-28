@@ -13,7 +13,7 @@ export interface Env {
   PORTAL: string;
 }
 
-interface Found { data: { status: string; items: { data: { current_period_start: number; current_period_end: number }[] } }[] }
+interface Found { data: { status: string; latest_invoice?: { status: string } | null; items: { data: { current_period_start: number; current_period_end: number }[] } }[] }
 
 const installation = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const day = (seconds: number) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date(seconds * 1000));
@@ -29,10 +29,13 @@ async function stripe(path: string, env: Env, get: typeof fetch, form?: Record<s
   return answer.json();
 }
 
-/** Der letzte bezahlte Tag. Scheitert die Verlängerung, läuft der neue Zeitraum bei Stripe schon, bezahlt ist aber nur der alte. */
+/** So lange braucht eine Lastschrift höchstens, bis feststeht, ob sie geklappt hat. */
+const debitSeconds = 21 * 86_400;
+
+/** Der letzte bezahlte Tag. Scheitert die Verlängerung, läuft der neue Zeitraum bei Stripe schon, bezahlt ist aber nur der alte. Ist die letzte Rechnung noch offen, gilt das Abo nur, bis die Lastschrift entschieden ist. */
 export function paidUntil({ data }: Found): string | undefined {
-  const ends = data.flatMap(({ status, items }) => items.data.flatMap((item) =>
-    status === 'active' || status === 'trialing' ? [item.current_period_end] : status === 'past_due' ? [item.current_period_start] : []));
+  const ends = data.flatMap(({ status, items, latest_invoice: invoice }) => items.data.flatMap((item) =>
+    status === 'active' || status === 'trialing' ? [invoice?.status === 'open' ? Math.min(item.current_period_end, item.current_period_start + debitSeconds) : item.current_period_end] : status === 'past_due' ? [item.current_period_start] : []));
   return ends.length > 0 ? day(Math.max(...ends)) : undefined;
 }
 
@@ -46,7 +49,7 @@ export async function answer(request: Request, env: Env, get: typeof fetch = fet
   // Die Nummer kommt in eine Suchanfrage. Nur die genaue Form einer Nummer darf dort hinein.
   if (!installation.test(id)) return says('Bitte öffne diese Seite aus dem Belegritter heraus.', 400);
   try {
-    const found = await stripe(`subscriptions/search?${new URLSearchParams({ query: `metadata['installation']:'${id}'` })}`, env, get) as Found;
+    const found = await stripe(`subscriptions/search?${new URLSearchParams({ query: `metadata['installation']:'${id}'`, 'expand[]': 'data.latest_invoice' })}`, env, get) as Found;
     if (!price) return Response.json({ paidUntil: paidUntil(found) }, { headers });
     // Läuft schon ein Abo oder wartet eines auf die Zahlung, käme sonst ein zweites dazu. Im Kundenportal lässt es sich bezahlen und fortsetzen.
     if (found.data.some(({ status }) => ['active', 'trialing', 'past_due', 'unpaid'].includes(status))) return Response.redirect(env.PORTAL, 303);

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { models, type ModelFile } from './models.ts';
 
@@ -33,6 +33,18 @@ export async function loadModels(directory: string, { files = Object.values(mode
       await rename(`${target}.neu`, target);
     });
   }
+}
+
+/** Löscht, was nicht den geprüften Stand hat, etwa nach einem Fehler der Festplatte. Danach gilt es als fehlend und lässt sich neu laden. Das Ergebnis sagt, ob etwas beschädigt war. */
+export async function dropDamaged(directory: string, files: ModelFile[] = Object.values(models)): Promise<boolean> {
+  let damaged = false;
+  for (const { sha256, file } of files) {
+    const target = join(directory, file), present = await readFile(target).catch(() => undefined);
+    if (present && digest(present) === sha256) continue;
+    damaged = true;
+    await rm(target, { force: true });
+  }
+  return damaged;
 }
 
 async function download(url: string, mayContinue: () => void, what: string, received: (bytes: number) => void): Promise<Uint8Array> {

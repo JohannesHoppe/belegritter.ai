@@ -1,5 +1,5 @@
 import { commands, onlyReal } from '../core/commands.ts';
-import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
+import { generateText, isStepCount, tool, ToolChoiceViolationError, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
 import type { Aliases } from '../core/aliases.ts';
 import { explain } from '../core/words.ts';
 import { openAreas, opener } from './areas.ts';
@@ -194,7 +194,9 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     /** Bis zum letzten Ergebnis. Was danach kommt, ist die Antwort, und die steht im Gespräch. */
     const stepsOf = (all: ModelMessage[]) => all.slice(0, all.findLastIndex((m) => m.role === 'tool') + 1);
     let talk = said;
-    let result = await think(said).catch((error: unknown) => {
+    const attempt = await think(said).catch((error: unknown) => {
+      // Manche Modelle rufen trotz Verbots noch ein Werkzeug auf. Ausgeführt ist es nicht, und die Frage steht schon da.
+      if (waiting && ToolChoiceViolationError.isInstance(error)) return undefined;
       // Ist das Gespräch der KI zu lang, vergisst sie lieber den Anfang, als gar nicht zu antworten. Hat sie schon etwas getan, fängt sie nicht von vorn an.
       const shorter = newerHalf(said);
       if (!(error instanceof TooLong) || used || shorter.length === said.length) throw error;
@@ -202,6 +204,8 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       // Gelesen ist ein Zuruf schon, noch einmal kommt er nicht.
       return think([...shorter, ...asUser(called)]);
     });
+    if (!attempt) return '';
+    let result = attempt;
     // Manche Modelle hören mitten im Satz oder ganz ohne Antwort auf. Einmal macht er dann von selbst weiter, mit allem, was er schon weiß. Zwei halbe Antworten passen selten aneinander, deshalb schreibt er sie neu.
     const cut = result.finishReason === 'length', silent = result.text.trim() === '' && result.finishReason !== 'tool-calls';
     if (!waiting && (cut || silent)) {

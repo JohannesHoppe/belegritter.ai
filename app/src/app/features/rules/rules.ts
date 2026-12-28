@@ -84,7 +84,7 @@ export class RulesPage {
   private async remove(rule: RuleRow): Promise<void> {
     const yes = await this.ask.confirm({
       title: 'Regel löschen?',
-      message: `„${rule.text}“\n\nDer Belegritter richtet sich ab dann nicht mehr danach. Schon gebuchte Belege bleiben, wie sie sind.`,
+      message: `„${rule.text}“\n\nDer Belegritter richtet sich ab dann nicht mehr danach. Schon gebuchte Belege bleiben, wie sie sind. Zurücknehmen lässt sich das nicht.`,
       confirmText: 'Regel löschen',
       type: 'danger',
     });
@@ -110,7 +110,7 @@ export class RulesPage {
   async forget(note: NoteRow): Promise<void> {
     const yes = await this.ask.confirm({
       title: 'Vom Merkzettel löschen?',
-      message: `„${note.text}“\n\nIm Gespräch bleibt dein Satz stehen.`,
+      message: `„${note.text}“\n\nIm Gespräch bleibt dein Satz stehen. Zurücknehmen lässt sich das nicht.`,
       confirmText: 'Löschen',
       type: 'danger',
     });

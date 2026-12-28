@@ -1,3 +1,4 @@
+import { explain } from './words.ts';
 /** Was auf einem Knopf steht, den Belegritter in Lexware nie drückt: Es löscht, schließt ab, verschickt oder übermittelt etwas und lässt sich nicht zurücknehmen. */
 const buttons = [
   // Setzt die Seite einen Knopf in Großbuchstaben, wird aus ß ein SS.
@@ -15,6 +16,9 @@ const forbidden = { button: buttons, switch: switches, link: links };
 
 /** Der Klick fand nicht statt. In Lexware ist nichts geschehen. */
 export class NeverPressed extends Error {}
+
+/** Wie ein abgebrochener Schritt ausging: Ohne Klick ist sicher nichts geschehen, sonst bleibt es offen. */
+export const brokenOff = (error: unknown): { outcome: 'failed' | 'unclear'; detail: string } => ({ outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) });
 
 const folded = (words: string) => words.toLowerCase().replaceAll('ß', 'ss');
 let permitted: string | undefined;

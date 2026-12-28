@@ -1,3 +1,4 @@
+import { isTaxFree, type TaxSettings } from '../core/taxFree.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { decide, type Share } from '../core/decide.ts';
 import { isBusinessMeal, mealMissing, mealOnReceipt } from '../core/businessMeal.ts';
@@ -31,7 +32,7 @@ const names = (items: Lines) => [...new Set(items.map((i) => i.category))].join(
  * Was der Nutzer inzwischen selbst umgebucht hat, bleibt unberührt.
  */
 export async function reviewBookings({ api, rules, questions, logbook, texts, today }: Omit<Flow, 'readFile'>, mayContinue: () => void = () => {}): Promise<Review> {
-  const { companyName } = await api.get<{ companyName: string }>('/profile');
+  const profile = await api.get<{ companyName: string } & TaxSettings>('/profile'), { companyName } = profile;
   const entries = new Map((await readEntries(api)).map((e): [string, Entry] => [e.id, e]));
   const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
   const review: Review = { asked: 0, locked: [], payments: nowWrong(logbook, rules.list()), unread: 0 };
@@ -43,7 +44,7 @@ export async function reviewBookings({ api, rules, questions, logbook, texts, to
     const text = texts.ofVoucher(entry.id);
     if (text === undefined) { review.unread++; continue; }
     const receipt = withReading(receiptFrom(entry, text, companyName), texts.reading(entry.id));
-    const { shares, contact } = decide(receipt, { rules: rules.list().map((r) => r.rule), booked: [], today });
+    const { shares, contact } = decide(receipt, { rules: rules.list().map((r) => r.rule), booked: [], today, taxFree: isTaxFree(profile) });
     if (same(shares, booking.after.items)) continue;
     // Was der Nutzer ohne Regel selbst entschieden hat, stellt keine Regel infrage.
     if (shares.length === 0 && booking.trigger.kind === 'user') continue;
@@ -66,7 +67,6 @@ export async function reviewBookings({ api, rules, questions, logbook, texts, to
 }
 
 /** Je Beleg die letzte gelungene Buchung auf Kategorien. Verknüpfte Zahlungen ändern keine Kategorie und zählen nicht. */
-/** Je Beleg die jüngste Buchung, die geklappt hat. */
 export function latestBookings(log: ReturnType<Flow['logbook']['list']>): LogEntry[] {
   const latest = new Map<string, LogEntry>();
   for (const e of log) if ('voucherId' in e && e.outcome === 'done' && !isDeepStrictEqual(e.before.items, e.after.items)) latest.set(e.voucherId, e);

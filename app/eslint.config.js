@@ -46,6 +46,7 @@ export default tseslint.config(
         'error',
         { allowNgStyle: false, allowBindToStyle: true },
       ],
+      '@angular-eslint/template/no-non-null-assertion': 'error',
       '@angular-eslint/template/alt-text': 'error',
       '@angular-eslint/template/button-has-type': 'error',
       '@angular-eslint/template/label-has-associated-control': 'error',

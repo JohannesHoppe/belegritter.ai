@@ -1,9 +1,9 @@
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
-import { NeverPressed, permitting } from '../core/neverPress.ts';
+import { brokenOff, permitting } from '../core/neverPress.ts';
 import { shortDay } from '../core/cash.ts';
-import { explain, isClosed } from '../core/words.ts';
+import { isClosed } from '../core/words.ts';
 import type { BankLine } from '../core/bankFile.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import { isStop } from './publicApi.ts';
@@ -35,6 +35,6 @@ export async function cancelCash(page: Page, logbook: Logbook, shown: CashLine, 
     const closed = await dialog.waitFor({ state: 'hidden', timeout: 30_000 }).then(() => true, (error: unknown) => { if (isStop(error) || isClosed(error)) throw error; return false; });
     const said = closed ? '' : (await page.getByRole('alert').allInnerTexts()).map((t) => t.trim()).filter(Boolean).join(' ');
     result = await lookAgain(waitMs, `${said ? `Lexware schreibt: „${said}“ ` : ''}Der Eintrag steht bisher noch im Kassenbuch.`, async () => ({ outcome: (await readCash(page)).some((r) => r.id === shown.id) ? 'failed' : 'done', detail: '' }));
-  } catch (error) { result = { outcome: error instanceof NeverPressed ? 'failed' : 'unclear', detail: explain(error) }; }
+  } catch (error) { result = brokenOff(error); }
   return logbook.finish(entry, result);
 }

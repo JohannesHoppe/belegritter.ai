@@ -1,3 +1,4 @@
+import { isDay } from './period.ts';
 import type { Position, Receipt } from './decide.ts';
 import { containsName } from './rules.ts';
 import { all, parseXml, textAt, type Element } from './xml.ts';
@@ -127,4 +128,3 @@ function finish(raw: Raw, ownName: string | undefined): InvoiceData {
   };
 }
 
-const isDay = (iso: string) => /^\d{4}-\d{2}-\d{2}$/.test(iso) && !Number.isNaN(Date.parse(iso)) && new Date(iso).toISOString().startsWith(iso);

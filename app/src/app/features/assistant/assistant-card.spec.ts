@@ -262,6 +262,10 @@ describe('Dein Assistent', () => {
     http.expectOne('/api/requests/7').flush({ text: 'Du und Belegritter: Was liegt an?' });
     await settle();
     expect(get('sent-text').textContent).toContain('Was liegt an?');
+    get('sent-older').click();
+    http.expectOne('/api/requests?before=7').flush([]);
+    await settle();
+    expect(find('sent-older')).toBeNull();
   });
 
   it('füllt den Startprompt vor, setzt ihn zurück und speichert ihn, auch vor dem Einrichten', async () => {

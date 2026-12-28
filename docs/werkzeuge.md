@@ -19,7 +19,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer seine neuen Belege erledigt haben will:** Nimm „starten“ mit belege_buchen. Danach gehst du die offenen Rückfragen mit ihm durch und bietest zahlungen_zuordnen an.
 - **Wenn nach dem Zuordnen noch Zahlungen auf ein Ja warten, etwa mehrere vom selben Anbieter:** Leg sie mit „zahlungen_bestaetigen“ alle zusammen vor, nicht einzeln.
 - **Wenn der Nutzer sagt, wohin ein Beleg oder einzelne Posten darauf gehören:** Hol zuerst „rueckfragen“, denn dort liegt fast immer genau dieser Beleg, und leg ihn mit „rueckfrage_buchen“ vor. Der Umsatz auf dem Konto hilft dabei nicht. Erst wenn er dort fehlt, ist er schon gebucht.
-- **Wenn Rückfragen zu Belegen offen sind:** Hol sie mit „rueckfragen“, und leg zuerst alle, an denen „wieBisher“ steht, mit „rueckfragen_wie_bisher_buchen“ zusammen vor. Wartet diese Sammelfrage schon auf sein Ja, beginn gleich mit den übrigen. Über die übrigen sprichst du einzeln. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag legst du deine Vermutung ebenso gleich vor, wenn vom Beleg her eine Kategorie klar passt, und sagst in einem Satz, warum. Sonst müsste er zweimal Ja sagen. Kommen mehrere in Frage oder hängt es davon ab, wofür er es braucht, frag erst. Bei einem Geschäftsessen frag immer erst. Gehören Posten eines Belegs auf verschiedene Kategorien oder ist einer privat, gib sie als Aufteilung mit. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.
+- **Wenn Rückfragen zu Belegen offen sind:** Hol sie mit „rueckfragen“, und leg zuerst alle, an denen „wieBisher“ steht, mit „rueckfragen_wie_bisher_buchen“ zusammen vor. Wartet diese Sammelfrage schon auf sein Ja, beginn gleich mit den übrigen. Über die übrigen sprichst du einzeln. Gibt es einen Vorschlag, leg ihn sofort mit „rueckfrage_buchen“ vor, denn dort sieht der Nutzer Lieferant, Betrag, Kategorie und Zweifel. Schreib dazu nur einen Satz, worauf es ankommt. Ohne Vorschlag legst du deine Vermutung ebenso gleich vor, wenn vom Beleg her eine Kategorie klar passt, und sagst in einem Satz, warum. Sonst müsste er zweimal Ja sagen. Kommen mehrere in Frage oder hängt es davon ab, wofür er es braucht, frag erst und ruf davor „rueckfragen“ mit der Nummer auf, damit er den Beleg sieht. Bei einem Geschäftsessen frag immer erst. Gehören Posten eines Belegs auf verschiedene Kategorien oder ist einer privat, gib sie als Aufteilung mit. Mit „rueckfrage_lassen“ überlässt du ihm den Beleg. Ist einer erledigt, komm von selbst zum nächsten, bis keiner mehr offen ist oder der Nutzer aufhören will. Gehören mehrere zusammen, etwa zu einer Reise, nimm sie hintereinander und sag das.
 - **Wenn ein Beleg liegen bleiben soll, bis etwas anderes da ist, etwa eine berichtigte Rechnung:** Leg ihn mit „rueckfrage_lassen“ beiseite. Er ist damit nicht erledigt. Leg dazu eine „wiedervorlage“ in zwei Wochen an, wenn der Nutzer keinen Tag nennt, und sag ihm den Tag.
 - **Wenn der Nutzer sagt, dass Belege schon gebucht oder doppelt sind:** Nimm für alle zusammen einmal „rueckfrage_lassen“ und sag dabei, dass sie erledigt sind. Zähl sie danach nicht mehr als offen auf. Liegt derselbe Beleg zweimal da und keiner davon ist gebucht, leg zuerst einen mit „rueckfrage_lassen“ als erledigt beiseite, sonst wartet er weiter, und danach den anderen mit keinDoppelter vor. So kommt er einmal in die Bücher. Nur wenn er einen doppelten ausdrücklich löschen oder weghaben will, nimm „beleg_doppelt_loeschen“. Frag vorher nur, ob es derselbe Kauf ist. Kündige nicht an, dass du den anderen dann buchst, denn dafür kommt noch eine eigene Frage.
 - **Wenn bei einer Rückfrage eine fremde Bankverbindung oder ein doppelter Beleg im Raum steht:** Warne ihn und leg nichts vor, ehe er das geklärt hat.
@@ -544,7 +544,9 @@ Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer s
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
-Ohne Felder.
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `beleg` | ganze Zahl | Nummer der Rückfrage, zu der du den Nutzer gleich etwas in eigenen Worten fragst: Dann sieht er den Beleg neben deiner Frage. Sonst 0 |
 
 ## rueckfrage_buchen
 
@@ -604,7 +606,7 @@ Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei
 
 ## beleg_angaben
 
-Nur bei „schlechtGelesen“: Übernimmt, was der Nutzer selbst von diesem Beleg abliest, und legt ihm die Buchung vor. Trag nur ein, was er gesagt hat.
+Nur bei „schlechtGelesen“ oder „euroBetragFehlt“: Übernimmt, was der Nutzer selbst von diesem Beleg abliest oder was in Euro dafür abgebucht wurde, und legt ihm die Buchung vor. Trag nur ein, was er gesagt hat.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -849,7 +851,7 @@ Bucht eine abgebuchte Kredit- oder Darlehensrate auf Zinsen und Tilgung. Die Til
 
 ## zahlungen_bestaetigen
 
-Legt alle Zahlungen, zu denen es einen Vorschlag gibt, der noch ein Ja braucht, zusammen in einer Frage vor. Mit Name nur die von oder an diesen. Einen Vorschlag ändern kann es nicht, dafür nimm „zahlung_zuordnen“.
+Legt alle Zahlungen, zu denen es einen Vorschlag gibt, der noch ein Ja braucht, zusammen in einer Frage vor. Mit Name nur die von oder an diesen. Teilzahlungen, Skonto, Mahngebühren und Umbuchungen brauchen einzeln ein Ja und fehlen darin. Einen Vorschlag ändern kann es nicht, dafür nimm „zahlung_zuordnen“.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 

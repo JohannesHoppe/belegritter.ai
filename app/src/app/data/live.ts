@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { firstValueFrom, map, type Observable } from 'rxjs';
 import type {
   Activity,
@@ -13,7 +14,7 @@ import type {
   Work,
 } from '@protocol';
 import { UiToast } from '../ui/toast/ui-toast';
-import { Api, EVENT_SOURCE, errorMessage } from './api';
+import { Api, EVENTS_URL, EVENT_SOURCE, errorMessage } from './api';
 import { Books } from './books';
 import { JOBS } from './jobs';
 
@@ -41,6 +42,7 @@ export class Live {
   private readonly books = inject(Books);
   private readonly toast = inject(UiToast);
   private readonly open = inject(EVENT_SOURCE);
+  private readonly router = inject(Router);
 
   private source: EventSource | null = null;
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -89,6 +91,9 @@ export class Live {
     return this.answering() ? ANSWERING : '';
   });
 
+  /** Ein Druck auf einen Knopf ist auf dem Weg ins Gespräch. */
+  readonly asking = signal(false);
+
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.retry);
@@ -96,9 +101,23 @@ export class Live {
     });
   }
 
+  /** Bringt etwas ins Gespräch. Dort steht vor dem Ja, was dann geschieht. */
+  async askInChat(press: Parameters<Api['press']>[0]): Promise<void> {
+    if (this.asking()) return;
+    this.asking.set(true);
+    try {
+      await firstValueFrom(this.api.press(press));
+      await this.router.navigateByUrl('/');
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.asking.set(false);
+    }
+  }
+
   connect(): void {
     this.source?.close();
-    const source = this.open('/api/events');
+    const source = this.open(EVENTS_URL);
     this.source = source;
     // Was während einer Unterbrechung geschah, hat niemand gemeldet: nach jedem Verbinden neu laden.
     source.onopen = () => {

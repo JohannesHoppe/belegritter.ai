@@ -1,9 +1,8 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadModels } from '../documents/ocr/loadModels.ts';
+import { dropDamaged, loadModels } from '../documents/ocr/loadModels.ts';
 import { sandboxEnv } from '../documents/sandbox.ts';
 import { hasSpeech, speechBytes, speechModels } from './models.ts';
-
 
 /** So lange bleibt das Modell nach dem letzten Satz im Speicher. Es braucht rund 1,6 GB. */
 const idleMs = 3 * 60_000;
@@ -72,8 +71,8 @@ export class Speech {
     const child = fork(fileURLToPath(new URL('./speechProcess.ts', import.meta.url)), [this.#directory], { env: sandboxEnv, execArgv: [], serialization: 'advanced', stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
     this.#process = child;
     child.on('message', (message) => {
-      const { id, text } = message as { id: number; text?: string }, waiting = this.#waiting.get(id);
-      if (text === undefined) waiting?.reject(new Error(failed)); else waiting?.resolve(text);
+      const { id, text, notStarted } = message as { id: number; text?: string; notStarted?: true }, waiting = this.#waiting.get(id);
+      if (notStarted) void this.#repair(child).then((problem) => waiting?.reject(problem)); else if (text === undefined) waiting?.reject(new Error(failed)); else waiting?.resolve(text);
     });
     const gone = () => {
       if (this.#process !== child) return;
@@ -83,6 +82,14 @@ export class Speech {
     child.once('error', gone);
     child.once('exit', gone);
     return child;
+  }
+
+  /** Ohne diesen Schritt endete jede weitere Aufnahme genauso. */
+  async #repair(child: ChildProcess): Promise<Error> {
+    if (this.#process === child) this.#process = undefined;
+    child.kill();
+    const damaged = await dropDamaged(this.#directory, Object.values(speechModels)).catch(() => false);
+    return new Error(damaged ? 'Die Spracherkennung auf deinem Rechner ist beschädigt. Klick bitte noch einmal auf das Mikrofon, dann lade ich sie neu.' : 'Die Spracherkennung ließ sich nicht starten. Schließ bitte andere Programme und versuch es noch einmal.');
   }
 
   #rest(): void {

@@ -61,6 +61,9 @@ test('eine gescheiterte Verlängerung zählt nicht als bezahlt, und der Tag gilt
   const one = (status: Status, from: string, to: string) => ({ status, items: { data: [{ current_period_start: at(from), current_period_end: at(to) }] } });
   assert.equal(paidUntil({ data: [one('past_due', '2027-03-01T10:00:00Z', '2027-04-01T10:00:00Z')] }), '2027-03-01');
   assert.equal(paidUntil({ data: [one('active', '2027-01-31T23:30:00Z', '2027-02-28T23:30:00Z')] }), '2027-03-01');
+  const debit = { ...one('active', '2027-02-01T10:00:00Z', '2028-02-01T10:00:00Z'), latest_invoice: { status: 'open' } };
+  assert.equal(paidUntil({ data: [debit] }), '2027-02-22', 'die Lastschrift ist noch nicht entschieden');
+  assert.equal(paidUntil({ data: [{ ...debit, latest_invoice: { status: 'paid' } }] }), '2028-02-01');
   assert.equal(paidUntil({ data: [one('incomplete', '2027-03-01T10:00:00Z', '2027-04-01T10:00:00Z')] }), undefined);
   assert.equal(paidUntil({ data: [one('canceled', '2026-03-01T10:00:00Z', '2027-03-01T10:00:00Z'), one('active', '2027-03-05T10:00:00Z', '2028-03-05T10:00:00Z')] }), '2028-03-05');
 });

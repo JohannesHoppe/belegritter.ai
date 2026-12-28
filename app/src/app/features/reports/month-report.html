@@ -15,9 +15,9 @@
 }
 
 @if (report(); as r) {
-  @if (month() && month() !== r.month) {
+  @if (otherMonth(); as chosen) {
     <p class="intro" data-testid="other-month">
-      Hier steht noch der Bericht für {{ monthName(r.month) }}. Für {{ monthName(month()!) }} drück
+      Hier steht noch der Bericht für {{ monthName(r.month) }}. Für {{ monthName(chosen) }} drück
       oben auf den Knopf.
     </p>
   }
@@ -61,7 +61,7 @@
             }}
             <span class="muted small">Geschätzt</span>
           </dt>
-          <dd>{{ euro(r.vatCents < 0 ? -r.vatCents : r.vatCents) }}</dd>
+          <dd>{{ euro(vatAmount()) }}</dd>
         </div>
         @if (r.reserveCents !== undefined) {
           <div class="result" data-testid="reserve">

@@ -33,13 +33,14 @@ test('schreibt den Namen der Buchhaltung richtig, andere Büroprogramme bleiben'
   assert.equal(withProductName('Die Rechnung von Microsoft Office und dem Home-Office'), 'Die Rechnung von Microsoft Office und dem Home-Office');
 });
 
-test('ohne Modell hört er nicht zu, und ein beschädigtes meldet sich als Fehler', async (t) => {
+test('ohne Modell hört er nicht zu, und ein beschädigtes gilt danach als fehlend', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'sprache-')), speech = new Speech(directory);
   t.after(async () => { speech.close(); await rm(directory, { recursive: true, force: true }); });
   assert.deepEqual(speech.state, { state: 'missing' });
   await assert.rejects(speech.listen(new Int16Array(16_000)), /noch nicht geladen/);
   for (const { file } of Object.values(speechModels)) await writeFile(join(directory, file), 'kaputt');
-  await assert.rejects(speech.listen(new Int16Array(16_000)), /nicht verstanden/);
+  await assert.rejects(speech.listen(new Int16Array(16_000)), /beschädigt. Klick bitte noch einmal/);
+  assert.deepEqual(speech.state, { state: 'missing' });
 });
 
 // Das Modell ist zu groß, um es bei jedem Lauf zu laden. Die Aufnahme bleibt deshalb ebenfalls außerhalb des Repos.

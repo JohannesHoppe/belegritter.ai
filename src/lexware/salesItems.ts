@@ -6,7 +6,7 @@ import { itemCents, salesTotals, taxShares, type Discount } from '../core/salesD
 export interface LineItem { type: string; name: string; description?: string; id?: string; quantity?: number; unitName?: string; lineItemAmount?: number; optional?: boolean; alternative?: boolean }
 export interface PricedItem extends LineItem { unitPrice?: { currency: string; netAmount?: number; grossAmount?: number; taxRatePercentage: number }; discountPercentage?: number }
 export interface FullSales {
-  voucherStatus: string; voucherNumber?: string; voucherDate: string; address: { name?: string; city?: string }; lineItems: PricedItem[]; taxConditions: { taxType: string }; paymentConditions?: object; closingInvoice?: boolean; introduction?: string; remark?: string; shippingConditions?: { shippingType?: string };
+  voucherStatus: string; voucherNumber?: string; voucherDate: string; language?: string; title?: string; address: { name?: string; city?: string }; lineItems: PricedItem[]; taxConditions: { taxType: string }; paymentConditions?: object; closingInvoice?: boolean; introduction?: string; remark?: string; shippingConditions?: { shippingType?: string };
   totalPrice: { currency: string; totalGrossAmount: number; totalDiscountAbsolute?: number; totalDiscountPercentage?: number };
 }
 

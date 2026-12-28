@@ -26,8 +26,7 @@ describe('Nur ansehen und Arbeiten', () => {
     );
     http.expectNone('/api/mode');
     await click('confirm-ok');
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const request = http.expectOne('/api/mode');
+    const request = await vi.waitFor(() => http.expectOne('/api/mode'));
     expect(request.request.body).toEqual({ mode: 'work' });
     request.flush(null);
     await settle(fixture);
@@ -51,6 +50,10 @@ describe('Nur ansehen und Arbeiten', () => {
     events.activity({ running: { job: 'bookReceipts', startedAt: '', stopping: false } });
     await settle(fixture);
     expect(get<HTMLButtonElement>('mode-switch').disabled).toBe(true);
+    expect(get('mode-switch').title).toContain('Es läuft schon etwas');
+    events.activity({ paused: true });
+    await settle(fixture);
+    expect(get('mode-switch').title).toContain('Drück auf Weiter');
     events.activity({});
     await settle(fixture);
     await click('mode-switch');

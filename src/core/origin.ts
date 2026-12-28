@@ -1,15 +1,17 @@
 import { euro } from './decide.ts';
+import { count } from './words.ts';
 
 const german = (value: number | string) => String(value).replace('.', ',');
 const money = (value: number | string) => euro(Math.round(Number(value) * 100));
 const percent = (value: number | string) => `${german(value)} %`;
+const days = (value: number | string) => count(Number(value), 'Tag', 'Tage');
 /** Angaben, bei denen eine erfundene Zahl Geld kostet oder einen Fremden erreicht. */
 const watched: Record<string, [label: string, show: (value: number | string) => string]> = {
   mit7Prozent: ['Einnahmen mit 7 %', money], mit19Prozent: ['Einnahmen mit 19 %', money], ohneSteuersatz: ['Einnahmen', money], trinkgeldMitarbeiter: ['Trinkgeld', money],
   betrag: ['Betrag', money], preisJeEinheit: ['Preis', money], gebuehr: ['Gebühr', money], privat: ['Privater Anteil', money], zinsen: ['Zinsen', money], abEuro: ['Grenze', money], bisEuro: ['Grenze', money],
   prozent: ['Anteil', percent], rabattProzent: ['Rabatt', percent], steuerProzent: ['Steuersatz', percent], wert: ['Rabatt', german],
-  zahlungsziel: ['Zahlungsziel', (v) => `${german(v)} Tage`],
-  tage: ['Frist für Skonto', (v) => `${german(v)} Tage`],
+  zahlungsziel: ['Zahlungsziel', days],
+  tage: ['Frist für Skonto', days],
   kilometer: ['Strecke', (v) => `${german(v)} km`], menge: ['Menge', german],
   email: ['E-Mail-Adresse', String], telefon: ['Telefon', String], iban: ['IBAN', String], plz: ['Postleitzahl', String],
 };

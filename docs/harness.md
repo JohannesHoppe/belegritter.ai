@@ -97,12 +97,12 @@ Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgabe
 **Was mit einem Auftrag geschieht** (`src/server/chat.ts`, Seite *Gespräch*), gleich ob er vom Assistenten oder von einem Knopf kommt:
 
 1. Was nur liest, beginnt sofort. Was in Lexware etwas ändert, eine Regel anlegt oder einen Entwurf schreibt, wartet auf ein Ja, das genau einmal wirkt.
-2. Für Löschen, Überweisen und das Übermitteln an Behörden gibt es kein Werkzeug, ebenso wenig für Post an andere als die eigenen Kunden und Lieferanten. Eine Überweisung vorbereiten darf er, übermitteln nicht.
+2. Für Überweisen und das Übermitteln an Behörden gibt es kein Werkzeug, ebenso wenig für Post an andere als die eigenen Kunden und Lieferanten. Eine Überweisung vorbereiten darf er, übermitteln nicht.
 3. Entwürfe von Regeln und Rechnungen liegen im Arbeitsspeicher. Kommt das Ja erst nach einem Neustart, entstehen sie aus denselben Feldern neu. Käme bei einer Rechnung etwas anderes heraus als das Gezeigte, fragt er noch einmal.
 
 Nachrichten gehen als JSON über dieselbe Schnittstelle wie alles andere. AG-UI kommt dazu, sobald ein Modell Antworten im Fluss schreibt.
 
-Im Gespräch fallen Namen von Kunden und Lieferanten. Bis geklärt ist, wie sich das mit dem Versprechen zu Personennamen verträgt ([datenschutz.md](datenschutz.md)), läuft das Gespräch nur mit einem lokalen Modell.
+Namen von Personen gehen als Platzhalter an einen Anbieter in der Cloud, Firmennamen im Klartext. Was genau hinausgeht, steht in [datenschutz.md](datenschutz.md).
 
 ## Voreinstellungen, die wir abschalten müssen
 
@@ -117,26 +117,12 @@ Im Gespräch fallen Namen von Kunden und Lieferanten. Bis geklärt ist, wie sich
 
 ## Eigenheiten der KI-Anbieter
 
-Was die Anbieter annehmen und ablehnen, steht nicht immer in ihrer Anleitung. Andere offene Projekte haben es mit echten Schlüsseln herausgefunden. Gelesen am 2026-12-27, übernommen ist nur das Wissen, kein Code.
+Was der Belegritter deshalb tut (`src/agent/providers.ts`, `src/signIn/`):
 
-| Anbieter | Eigenheit | Quelle | Bei uns |
-|---|---|---|---|
-| Mistral | Die Kennung eines Werkzeugaufrufs besteht aus genau neun Buchstaben und Ziffern | [opencode](https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/protocols/utils/mistral-tool-id.ts), [Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/main/agent/transports/chat_completions.py) | `asMistralLikes` rechnet Kennungen anderer Anbieter um |
-| Mistral | Folgt auf ein Werkzeugergebnis direkt eine Nachricht des Nutzers, lehnten frühere Fassungen das ab. Ob es noch so ist, ist offen | aus Erfahrung, ohne Quelle | `asMistralLikes` setzt vorsorglich eine kurze Antwort dazwischen |
-| Mistral | `mistral-large-latest` und `mistral-5-flash` gibt es auf dem Server für Europa, beide lesen PDF-Dateien und denken immer nach | [models.dev](https://github.com/anomalyco/models.dev/tree/f67334e0d3/providers/mistral/models) | beide stehen zur Wahl |
-| Scaleway | Der Schlüssel ist der *Secret key* | [LiteLLM](https://github.com/BerriAI/litellm/blob/3c5cc10d90/litellm/llms/openai_like/providers.json) | steht im Weg zum Schlüssel |
-| Scaleway | 423 heißt: keine gültige Zahlungsart oder ein Limit von 0 | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/troubleshooting/fixing-common-issues.mdx) | eigene Meldung |
-| Scaleway | 200 000 Token je Minute, mit bestätigter Identität je nach Modell bis zum Zehnfachen | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/organizations-and-projects/organization/organization-quotas.mdx) | bei 429 wartet er, der Weg zum Schlüssel nennt die Identität |
-| Scaleway | Empfohlen sind höchstens sieben Werkzeuge je Gespräch | [Scaleway](https://github.com/scaleway/docs-content/blob/main/pages/generative-apis/model-capabilities/use-function-calling.mdx) | bekommt trotzdem alle: Die Empfehlung gilt allgemein und nennt kein Modell |
-| OpenRouter | Anmeldung im Browser statt Schlüssel, die Rückadresse darf `localhost` mit beliebigem Port sein. Nach einem Nein kommt das Losungswort nicht zurück | [OpenRouter](https://openrouter.ai/docs/guides/overview/auth/oauth) | `askInBrowser`, gemeinsam mit der Anmeldung bei Google |
-| OpenRouter | Die Modelliste sieht jeder, ob der Schlüssel gilt, sagt nur `/key` | selbst beobachtet am 2026-12-27 | `keyAt` |
-| OpenRouter | Kostenlose Modelle: 20 Anfragen je Minute und 50 am Tag, ab 10 gekauften Credits 1000 am Tag. Beim Tageslimit steht der Zeitpunkt in `X-RateLimit-Reset`, `Retry-After` fehlt | [Limits](https://openrouter.ai/docs/api/reference/limits), [Fehler](https://openrouter.ai/docs/api/reference/errors-and-debugging) | wartet nicht bis morgen, sondern sagt es gleich |
-| OpenRouter | Ein neues Konto kommt ohne Zahlungsmittel aus. Training mit den Anfragen ist ab Werk bei kostenlosen Modellen erlaubt und bei bezahlten gesperrt (`data_policy` in `/key`). Kostenlose Modelle sind oft überlaufen und antworten dann mit 429 und `limit_source: upstream_provider_shared_pool` | selbst gesehen am 27.12.2026 | nennt in `models` zwei weitere kostenlose, auf die OpenRouter ausweicht ([Model Fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks), höchstens drei zusammen) und sagt sonst, dass sie überlaufen sind |
-| OpenRouter | Scheitert eine Anfrage erst, nachdem das Modell begonnen hat, kommt trotzdem 200, mit `error` statt `choices` | [Fehler](https://openrouter.ai/docs/api/reference/errors-and-debugging) | liest den Fehler aus dem Text und behandelt ihn wie den Status, der darin steht |
-| OpenRouter | Wie die Antwort aussieht, wenn das Konto Training verbietet, ist offen | | mit einem echten Konto ausprobieren |
-| Google | Fehlt einem früheren Aufruf die Signatur, braucht er einen festen Ersatzwert | [opencode](https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/protocols/gemini.ts) | macht `@ai-sdk/google` |
-| OpenAI | Ein erreichtes Ausgabenlimit kommt als 429, daneben kann `insufficient_quota` stehen | [OpenAI](https://developers.openai.com/api/docs/guides/error-codes) | `overLimit` prüft zuerst den genauen Grund |
-| Anthropic | Ein erreichtes Ausgabenlimit kommt als 400 oder 429 | [Anthropic](https://platform.claude.com/docs/en/api/rate-limits) | `overLimit` |
+- **Mistral:** `asMistralLikes` rechnet Kennungen fremder Werkzeugaufrufe in das Format von Mistral um und setzt zwischen ein Werkzeugergebnis und eine Nachricht des Nutzers eine kurze Antwort.
+- **Scaleway:** Der Weg zum Schlüssel nennt den *Secret key* und die Bestätigung der Identität. Fehlt eine Zahlungsart, sagt eine eigene Meldung das.
+- **OpenRouter:** Die Anmeldung läuft im Browser (`askInBrowser`), ohne Schlüssel. Ob ein Schlüssel gilt, fragt `keyAt`. Ist das kostenlose Modell überlaufen, springt ein anderes kostenloses ein, nie ein bezahltes. Ist das Tageslimit erreicht, wartet er nicht bis morgen und sagt es gleich. Einen Fehler liest er auch aus einer Antwort mit Status 200.
+- **Ausgabenlimit:** `overLimit` prüft zuerst den genauen Grund und unterscheidet so ein erreichtes Limit von zu vielen Anfragen.
 
 ### Zwischenspeicher, lange Gespräche und Wartezeiten
 
@@ -232,8 +218,7 @@ Regeln für jedes Modell: nur vom verifizierten Konto des Herstellers und weit v
 2. **Ausgehende Verbindungen:** Im Prototyp beobachten, dass nur der gewählte Anbieter angesprochen wird.
 3. **CopilotKit oder eigene Chat-Bausteine** auf `@ag-ui/client`?
 4. **Lokales Modell:** welche offenen Modelle Zuordnung und Werkzeug-Aufrufe zuverlässig genug beherrschen; Test mit erfundenen Belegen.
-5. **Gespräch mit Cloud-Anbieter:** Wie bleiben Personennamen auf dem Rechner, wenn der Nutzer sie selbst schreibt?
-6. **Texterkennung:** Wie gut liest PP-OCRv6 echte, zerknitterte Kassenbons?
+5. **Texterkennung:** Wie gut liest PP-OCRv6 echte, zerknitterte Kassenbons?
 
 [agui]: https://github.com/ag-ui-protocol/ag-ui
 [agui-ver]: https://github.com/ag-ui-protocol/ag-ui/blob/main/docs/spec/1.0/basic/versioning.mdx

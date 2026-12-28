@@ -94,7 +94,7 @@ Der Code steht in `src/core/rules.ts`, `decide.ts`, `learn.ts`, `expected.ts` un
 | Ausreißer, etwa ein ungewöhnlich hoher Betrag | immer fragen |
 | Festschreiben | immer fragen, auch gesammelt; festgeschriebene Buchungen sind nach GoBD nicht rücknehmbar |
 
-Ob gefragt wird, entscheidet der Code des Werkzeugs, nicht das Modell. Offene Rückfragen liegen in der eigenen Datenbank und überstehen jeden Neustart (`src/storage/questionStore.ts`). Je Beleg gibt es höchstens eine, und nur die erste Antwort wirkt, gleich von welchem Gerät. Ändert sich der Beleg oder der Vorschlag, ist die alte Frage überholt: Eine späte Antwort darauf löst nichts aus. Überweisen, Mails verschicken und Belege löschen kann Belegritter nicht; dafür gibt es keine Werkzeuge.
+Ob gefragt wird, entscheidet der Code des Werkzeugs, nicht das Modell. Offene Rückfragen liegen in der eigenen Datenbank und überstehen jeden Neustart (`src/storage/questionStore.ts`). Je Beleg gibt es höchstens eine, und nur die erste Antwort wirkt, gleich von welchem Gerät. Ändert sich der Beleg oder der Vorschlag, ist die alte Frage überholt: Eine späte Antwort darauf löst nichts aus. Verschicken, Stornieren und Löschen geht nur einzeln und nach einem Ja für genau diesen Fall. Für das Überweisen und das Übermitteln an Behörden gibt es keine Werkzeuge.
 
 ## 7. Logbuch: jede Aktion bleibt nachvollziehbar
 
@@ -120,7 +120,7 @@ Regeln:
 - **Grundlage für Korrekturen.** Weil der Wert vorher gespeichert ist, lassen sich alle Aktionen einer fehlerhaften Regel finden und Korrekturen vorschlagen, soweit Lexware die Änderung noch zulässt. *Buchungen abgleichen* (`src/flow/reviewBookings.ts`) entscheidet jeden gebuchten Beleg nach den heutigen Regeln neu. Kommt etwas anderes heraus, entsteht eine Rückfrage; berichtigt wird erst nach dem Ja. Was der Nutzer inzwischen selbst umgebucht hat, bleibt stehen. Bezahlte Belege sperrt Lexware, sie werden nur gemeldet.
 - **Lokal.** Das Logbuch liegt in einer Datenbank auf dem Rechner des Nutzers und gehört in die Datensicherung. Fragt der Nutzer den Agenten danach, gelten für die gelesenen Einträge dieselben Regeln wie für jede KI-Anfrage ([datenschutz.md](datenschutz.md)).
 
-**Stand:** Das Logbuch steht in `src/storage/logbook.ts`, gebucht wird nur in `src/lexware/bookVoucher.ts`. Sie bucht Eingangsbelege und Gutschriften von Lieferanten auf Kategorien, liest das Ergebnis zurück und wiederholt nie. Den ganzen Weg eines Belegs beschreibt [zielarchitektur.md](zielarchitektur.md#der-weg-einer-aktion).
+**Stand:** Das Logbuch steht in `src/storage/logbook.ts`, Belege aus dem Eingang bucht `src/lexware/bookVoucher.ts`. Es bucht Eingangsbelege und Gutschriften von Lieferanten auf Kategorien, liest das Ergebnis zurück und wiederholt nie. Den ganzen Weg eines Belegs beschreibt [zielarchitektur.md](zielarchitektur.md#der-weg-einer-aktion).
 
 Grenze: Das Logbuch kennt nur, was Belegritter tut. Was der Nutzer oder die Lexware-Automatik direkt in Lexware ändert, steht nicht darin.
 

@@ -45,6 +45,7 @@ import type {
   TransactionRow,
 } from '@protocol';
 
+export const EVENTS_URL = '/api/events';
 /** Öffnet den Strom der Ereignisse; Tests setzen hier eine Attrappe ein. */
 export const EVENT_SOURCE = new InjectionToken<(url: string) => EventSource>('EVENT_SOURCE', {
   providedIn: 'root',
@@ -83,7 +84,8 @@ export class Api {
     this.http.post<BusinessInfo>('/api/business', business);
   readonly prompt = () => this.http.get<Prompt>('/api/prompt');
   readonly savePrompt = (text: string) => this.http.post<Prompt>('/api/prompt', { text });
-  readonly sentRequests = () => this.http.get<SentRow[]>('/api/requests');
+  readonly sentRequests = (before?: number) =>
+    this.http.get<SentRow[]>('/api/requests', { params: before === undefined ? {} : { before } });
   readonly sentText = (id: number) => this.http.get<SentText>(`/api/requests/${id}`);
   readonly inbox = () => this.http.get<Inbox>('/api/inbox');
   readonly moveInbox = () => this.http.post<Inbox>('/api/inbox/folder', {});

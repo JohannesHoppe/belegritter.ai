@@ -22,7 +22,8 @@ export class InboxFiles {
       try {
         await firstValueFrom(this.api.addToInbox(file));
       } catch (error) {
-        problems.push(errorMessage(error));
+        const problem = errorMessage(error);
+        problems.push(problem.includes(file.name) ? problem : `${file.name}: ${problem}`);
       }
     }
     this.books.inbox.reload();
