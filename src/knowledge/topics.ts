@@ -1,5 +1,8 @@
 /** Ein Thema zum Nachschlagen. `sources` nennt die Quellen, in denen jede Aussage des Textes steht (`sources.ts`). Ohne Quelle kommt nichts hierher. `words` sind Wörter, mit denen Nutzer danach fragen und die im Text nicht vorkommen. */
-export interface Topic { title: string; text: string; sources: readonly string[]; words?: string }
+/** Eine Quelle, wie sie unter der Antwort steht. Ohne `address` ist es unsere eigene Recherche. `form`: keine Quelle, sondern die Seite, auf der der Nutzer etwas beantragt oder meldet. */
+export interface Reference { label: string; address?: string; read: string; form?: true }
+/** `form`: die amtliche Seite, auf der der Nutzer es gleich selbst erledigt. */
+export interface Topic { title: string; text: string; sources: readonly string[]; words?: string; form?: Reference }
 
 const invoicesAbroad = '548215-wie-erfasse-ich-fremdleistungen-13b-in-der-eu-als-ausgabe';
 const payout = '548916-auszahlungen-von-zahlungsdienstleistern-verbuchen-stripe-ebay-etsy-mollie-amazon-etc';
@@ -147,9 +150,10 @@ export const topics = {
   },
   reise_ausland: {
     title: 'Arbeiten im EU-Ausland: die A1-Bescheinigung',
+    form: { label: 'Zum SV-Meldeportal', address: 'https://app.sv-meldeportal.de/', read: '2026-12-28', form: true },
     words: 'A1 Entsendung Geschäftsreise Dienstreise Messe Montage Kundentermin Österreich Schweiz Frankreich Sozialversicherung Krankenkasse',
-    text: 'Wer beruflich in ein anderes EU-Land, in die Schweiz, nach Liechtenstein, Norwegen oder Island fährt, braucht eine A1-Bescheinigung. Das gilt für Angestellte und für Selbstständige. Sie bestätigt, dass man weiter in Deutschland sozialversichert ist. Für Angestellte beantragt sie der Betrieb elektronisch, etwa mit dem Lohnprogramm. Man beantragt sie am besten vor der Reise und nimmt sie mit. Für Länder mit eigenem Sozialversicherungsabkommen gibt es andere Bescheinigungen. Wer zuständig ist, sagen Krankenkasse und Rentenversicherung.',
-    sources: ['https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Ausland/Arbeiten-im-Ausland/arbeiten-im-ausland_node.html', 'sgb_4/__106'],
+    text: 'Wer beruflich in ein anderes EU-Land, in die Schweiz, nach Liechtenstein, Norwegen oder Island fährt, braucht eine A1-Bescheinigung. Das gilt für Angestellte und für Selbstständige, auch wenn sie nichts in die Rentenversicherung einzahlen. Sie zeigt, dass für einen die deutschen Regeln zur Sozialversicherung gelten. Selbstständige beantragen sie online im SV-Meldeportal, das den Antrag an die richtige Stelle weiterleitet. Für Angestellte beantragt sie der Betrieb, dort oder mit dem Lohnprogramm. Am besten macht man das vor der Reise und nimmt sie mit, denn ohne sie drohen bei einer Kontrolle Bußgelder. Bei kurzfristigen Reisen und bei Reisen bis zu sieben Tagen geht es im Bedarfsfall auch nachträglich.',
+    sources: ['https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Ausland/Arbeiten-im-Ausland/arbeiten-im-ausland_node.html', 'https://www.deutsche-rentenversicherung.de/SharedDocs/FAQ/a1_bescheinigung/a1_bescheinigung_faq_dienstreise', 'https://www.ihk-muenchen.de/magazin/solo-selbststaendige/international/', 'sgb_4/__106'],
   },
   kleidung: {
     title: 'Kleidung: was als Berufskleidung zählt',

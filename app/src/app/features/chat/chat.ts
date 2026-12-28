@@ -86,6 +86,12 @@ export class ChatPageView {
   readonly day = day;
   /** Mehr Quellen auf einmal erschlagen den Leser, die übrigen klappt er auf. */
   readonly shownSources = 2;
+  /** Wo der Nutzer etwas gleich beantragt, steht als Knopf über den Quellen. */
+  readonly formsOf = (m: ChatMessage) => (m.sources ?? []).filter((s) => s.form);
+  readonly sourcesOf = (m: ChatMessage) => {
+    const list = (m.sources ?? []).filter((s) => !s.form);
+    return list.length > 0 ? list : undefined;
+  };
   /** In einer Vorlage kennt Angular den Typ der übergebenen Liste nicht. */
   readonly asSources = (list: NonNullable<ChatMessage['sources']>) => list;
   readonly glued = glued;

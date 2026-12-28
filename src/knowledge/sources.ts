@@ -1,10 +1,8 @@
 import { searchTopics } from './search.ts';
-import { topics, type Topic } from './topics.ts';
+import { topics, type Reference, type Topic } from './topics.ts';
 
 /** Woher ein Thema stammt. `read` ist der Tag, an dem die Quelle zuletzt gelesen und mit dem Text verglichen wurde: Gesetze und Hilfeseiten ändern sich, deshalb steht er bei jeder Antwort dabei. `npm run quellen` meldet, was alt oder verschwunden ist. */
 export interface Source { read: string; title?: string }
-/** Eine Quelle, wie sie unter der Antwort steht. Ohne `address` ist es unsere eigene Recherche. */
-export interface Reference { label: string; address?: string; read: string }
 
 /** Gesetze stehen mit ihrem Pfad bei gesetze-im-internet.de da, Artikel der Lexware-Hilfe mit ihrer Nummer. `intern/A36` verweist auf unsere eigene Wissensdatenbank, wenn es dazu nichts Öffentliches gibt. */
 export const sources: Readonly<Record<string, Source>> = {
@@ -25,6 +23,8 @@ export const sources: Readonly<Record<string, Source>> = {
   'ao_1977/__141': { read: '2026-12-27' },
   'https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Ausland/Arbeiten-im-Ausland/arbeiten-im-ausland_node.html': { read: '2026-12-28', title: 'Deutsche Rentenversicherung: Arbeiten im Ausland' },
   'https://www.bundesfinanzhof.de/de/presse/pressemeldungen/detail/kein-betriebsausgabenabzug-fuer-buergerliche-kleidung/': { read: '2026-12-28', title: 'Bundesfinanzhof: Kein Betriebsausgabenabzug für bürgerliche Kleidung' },
+  'https://www.deutsche-rentenversicherung.de/SharedDocs/FAQ/a1_bescheinigung/a1_bescheinigung_faq_dienstreise': { read: '2026-12-28', title: 'Deutsche Rentenversicherung: A1-Bescheinigung bei Dienstreisen' },
+  'https://www.ihk-muenchen.de/magazin/solo-selbststaendige/international/': { read: '2026-12-28', title: 'IHK München: A1-Bescheinigung' },
   'sgb_4/__106': { read: '2026-12-28' },
   'ao_1977/__146a': { read: '2026-12-28' },
   'ao_1977/__146': { read: '2026-12-27' },
@@ -162,10 +162,11 @@ export function referenceTo(id: string): Reference {
   }
 }
 
-/** Die Quellen dieser Themen, jede einmal, die wichtigsten zuerst. */
+/** Die Quellen dieser Themen, jede einmal, die wichtigsten zuerst. Davor steht, wo man etwas gleich beantragt. */
 export function referencesOf(names: readonly string[]): Reference[] {
-  const all = new Set(names.flatMap((name) => Object.hasOwn(topics, name) ? (topics as Record<string, Topic>)[name]!.sources : []));
-  return [...all].sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))).map(referenceTo);
+  const known = [...new Set(names)].flatMap((name) => Object.hasOwn(topics, name) ? [(topics as Record<string, Topic>)[name]!] : []);
+  const all = new Set(known.flatMap((t) => t.sources));
+  return [...known.flatMap((t) => t.form ?? []), ...[...all].sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))).map(referenceTo)];
 }
 
 /** Der Assistent nennt am Ende seiner Antwort nur die Kennungen der Themen, etwa `[Quelle: bewirtung]`. Welche Adressen dazugehören, weiß allein der Code, denn Modelle erfinden sie. Vergisst er es, gilt `found`, das beste Ergebnis seiner Suche, aber nur, wenn die Antwort davon handelt. Fremde Quellen unter einer Antwort verunsichern mehr als keine. */

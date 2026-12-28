@@ -261,7 +261,8 @@ export interface BinderRow { folder: string; count: number; expenseCents?: numbe
 export type Task = Job | 'answer' | 'round';
 
 /** Worauf sich eine Aussage stützt. Ohne `address` ist es unsere eigene Recherche. `read`: Tag, an dem die Quelle zuletzt gelesen wurde. */
-export interface Reference { label: string; address?: string; read: string }
+/** `form`: keine Quelle, sondern die Seite, auf der der Nutzer etwas beantragt oder meldet. */
+export interface Reference { label: string; address?: string; read: string; form?: true }
 /** Eine Nachricht im Gespräch. `items` sind einzelne Zeilen darunter, `page` führt zu den Einzelheiten. */
 export interface ChatMessage {
   id: number; at: string; by: 'user' | 'ritter'; text: string; items?: string[]; page?: ChatTarget; /** Knöpfe, die Belege und Umsätze öffnen. */ show?: Viewable[];

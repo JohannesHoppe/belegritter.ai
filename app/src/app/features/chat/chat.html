@@ -65,7 +65,18 @@
             }
           </ul>
         }
-        @if (m.sources; as sources) {
+        @for (form of formsOf(m); track form.address) {
+          <a
+            class="form"
+            matButton="outlined"
+            [href]="form.address"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="chat-form"
+            >{{ form.label }}</a
+          >
+        }
+        @if (sourcesOf(m); as sources) {
           <div class="sources muted small" data-testid="chat-sources">
             {{ sources.length === 1 ? 'Quelle:' : 'Quellen:' }}
             <ng-container

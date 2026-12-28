@@ -34,6 +34,7 @@ test('jede Quelle hat einen Namen, einen Stand und eine Adresse oder eine Nummer
   }
   assert.equal(referenceTo('548227-was-sind-bewirtungskosten').address, 'https://help.lexware.de/de-form/articles/548227-was-sind-bewirtungskosten');
   assert.deepEqual(referenceTo('ustg_1980/__12'), { label: '§ 12 UStG', address: 'https://www.gesetze-im-internet.de/ustg_1980/__12.html', read: sources['ustg_1980/__12']!.read });
+  assert.deepEqual(referencesOf(['reise_ausland']).filter((r) => r.form).map((r) => r.address), ['https://app.sv-meldeportal.de/']);
   assert.deepEqual(referencesOf(['anlage_buchung', 'anlage_buchung', 'gibt-es-nicht']).map((r) => r.label.slice(0, 13)), ['Lexware-Hilfe', 'Lexware-Hilfe', 'Interne Reche']);
 });
 

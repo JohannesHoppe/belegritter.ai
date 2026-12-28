@@ -78,6 +78,30 @@ describe('Gespräch', () => {
     expect(links.map((a) => [a.href, a.target])).toEqual([['https://example.com/ustg', '_blank']]);
   });
 
+  it('führt mit einem Knopf zur Seite für den Antrag, getrennt von den Quellen', async () => {
+    await open([
+      message(1, {
+        sources: [
+          {
+            label: 'Zum Antrag',
+            address: 'https://example.com/antrag',
+            read: '2026-12-28',
+            form: true,
+          },
+          { label: '§ 106 SGB IV', address: 'https://example.com/sgb', read: '2026-12-28' },
+        ],
+      }),
+    ]);
+    const form = get('chat-form') as HTMLAnchorElement;
+    expect([form.textContent?.trim(), form.href, form.target]).toEqual([
+      'Zum Antrag',
+      'https://example.com/antrag',
+      '_blank',
+    ]);
+    expect(get('chat-sources').textContent).toContain('Quelle:');
+    expect(get('chat-sources').textContent).not.toContain('Zum Antrag');
+  });
+
   it('klappt mehr als zwei Quellen ein', async () => {
     const source = (n: number) => ({ label: `Quelle ${n}`, read: '2026-12-27' });
     await open([message(1, { sources: [source(1), source(2), source(3), source(4)] })]);
