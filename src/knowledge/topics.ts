@@ -212,6 +212,24 @@ export const topics = {
     text: 'Gibt der Betrieb Angestellten ein Handy, ein Tablet oder einen Laptop, dürfen sie es auch privat nutzen, ohne dass Lohnsteuer anfällt. Das Gerät muss dem Betrieb gehören. Verschenkt er es, gilt das nicht. Kauf und Vertrag laufen auf den Betrieb und sind Betriebsausgaben. Nutzt du als Inhaber dein Handy selbst auch privat, zählt nur der betriebliche Teil. Wie hoch der ist, besprich mit einer Steuerberatung.',
     sources: ['estg/__3', 'estg/__4'],
   },
+  kuenstlersozialabgabe: {
+    title: 'Künstlersozialabgabe für Grafik, Fotos und Texte',
+    words: 'KSK Künstlersozialkasse Grafiker Fotograf Webdesigner Texter Influencer Logo Flyer Website Werbung selbstständig melden',
+    text: 'Wer für die eigene Werbung Selbstständige mit Grafik, Fotos, Texten oder einer Website beauftragt, zahlt darauf eine Abgabe an die Künstlersozialkasse, sobald es im Kalenderjahr zusammen mehr als 1.000 € ohne Umsatzsteuer sind. Das gilt für jeden Betrieb, auch für Friseur oder Imbiss, und auch dann, wenn die beauftragte Person selbst gar nicht dort versichert ist. Rechnungen von GmbH, UG, KG und OHG zählen nicht mit, reine Druckkosten auch nicht. Gemeldet wird die Summe eines Jahres bis zum 31. März des nächsten Jahres. Den Prozentsatz legt der Staat jedes Jahr neu fest. Ob ein Auftrag dazugehört, klärt die Künstlersozialkasse oder die Steuerberatung.',
+    sources: ['ksvg/__24', 'ksvg/__25', 'ksvg/__27', 'https://www.kuenstlersozialkasse.de/unternehmen-und-verwerter/faq-unternehmen-und-verwerter'],
+  },
+  krank_erstattung: {
+    title: 'Geld zurück, wenn Angestellte krank sind',
+    words: 'Umlage U1 Lohnfortzahlung Entgeltfortzahlung Krankheit Krankmeldung Mutterschutz Minijob Knappschaft Erstattung',
+    text: 'Betriebe mit in der Regel höchstens 30 Angestellten bekommen einen Teil des Lohns zurück, den sie bei Krankheit weiterzahlen. Das Gesetz nennt 80 %, die Krankenkasse kann in ihrer Satzung weniger festlegen, aber nicht unter 40 %. Auszubildende zählen bei den 30 nicht mit, ihr Lohn wird aber auch erstattet. Der Zuschuss zum Mutterschaftsgeld kommt ganz zurück, unabhängig von der Größe des Betriebs. Das Geld gibt es nur auf Antrag, bei der Krankenkasse der erkrankten Person, bei Minijobs bei der Knappschaft-Bahn-See. Wer die Löhne abrechnet, weiß, ob der Antrag gestellt ist.',
+    sources: ['aufag/__1', 'aufag/__2', 'aufag/__9'],
+  },
+  extras_angestellte: {
+    title: 'Extras für Angestellte: Urlaub und Kindergarten',
+    words: 'Erholungsbeihilfe Urlaubsgeld Urlaubszuschuss Kita Kindergartenzuschuss Gehaltserhöhung Benefit steuerfrei',
+    text: 'Zum Urlaub kann der Betrieb eine Erholungsbeihilfe zahlen, im Jahr bis zu 156 € für die angestellte Person, 104 € für den Ehepartner und 52 € für jedes Kind. Er übernimmt dafür pauschal 25 % Lohnsteuer und achtet darauf, dass das Geld wirklich für die Erholung ausgegeben wird. Kosten für den Kindergarten oder eine ähnliche Einrichtung darf er steuerfrei übernehmen, solange das Kind noch nicht schulpflichtig ist. Das muss zusätzlich zum vereinbarten Lohn kommen. Eine Umwandlung von Lohn zählt nicht. Wie beides in die Lohnabrechnung kommt, weiß die Steuerberatung.',
+    sources: ['estg/__40', 'estg/__3'],
+  },
   zuschlaege: {
     title: 'Zuschläge für Nacht, Sonntag und Feiertag',
     words: 'Nachtarbeit Sonntagsarbeit Weihnachten Silvester Feiertagszuschlag Lohn steuerfrei Angestellte',

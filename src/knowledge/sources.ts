@@ -11,6 +11,13 @@ export const sources: Readonly<Record<string, Source>> = {
   'ao_1977/__89': { read: '2026-12-28' },
   'estg/__10': { read: '2026-12-28' },
   'estg/__19': { read: '2026-12-28' },
+  'ksvg/__24': { read: '2026-12-28' },
+  'ksvg/__25': { read: '2026-12-28' },
+  'ksvg/__27': { read: '2026-12-28' },
+  'aufag/__1': { read: '2026-12-28' },
+  'aufag/__2': { read: '2026-12-28' },
+  'aufag/__9': { read: '2026-12-28' },
+  'https://www.kuenstlersozialkasse.de/unternehmen-und-verwerter/faq-unternehmen-und-verwerter': { read: '2026-12-28', title: 'Künstlersozialkasse: Fragen von Unternehmen' },
   'estg/__3b': { read: '2026-12-28' },
   'estg/__40': { read: '2026-12-28' },
   'ustdv_1980/__33': { read: '2026-12-28' },
@@ -136,7 +143,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', estg: 'EStG', gewstg: 'GewStG', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', estg: 'EStG', gewstg: 'GewStG', ksvg: 'KSVG', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];

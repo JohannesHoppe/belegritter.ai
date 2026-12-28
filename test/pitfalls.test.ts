@@ -92,6 +92,14 @@ test('was an Silvester verfällt, kommt zuerst, damit er es bei einem Hinweis am
   assert.ok(!keys({ today: '2026-12-28', entries: [entry('invoice', 400000, '2026-05-01')] }).includes('geraet'), 'über 200.000 € Gewinn gibt es keinen Investitionsabzugsbetrag');
 });
 
+test('mit Angestellten erinnert er im Winter an die Erstattung bei Krankheit und vor dem Sommer an Extras zum Urlaub', () => {
+  const at = (day: string, more: Partial<PitfallFacts> = {}) => keys({ today: day, company: true, transactions: [paid('Knappe Kuno', 'Gehalt', 1800, `${day.slice(0, 8)}01`)], ...more });
+  assert.deepEqual(at('2026-02-10'), ['krank']);
+  assert.deepEqual(at('2026-06-10'), ['urlaub']);
+  assert.deepEqual(at('2026-09-10'), []);
+  for (const day of ['2026-02-10', '2026-06-10']) assert.deepEqual(at(day, { transactions: [] }), [], 'ohne Angestellte nützt beides nichts');
+});
+
 test('mit Angestellten denkt er an Weihnachtsfeier und Zuschläge, auch bei einer GmbH', () => {
   const pay = [paid('Knappe Kuno', 'Gehalt November', 1800, '2026-11-30')];
   assert.deepEqual(keys({ today: '2026-12-02', transactions: pay, company: true }), ['zuschlaege', 'feier']);

@@ -50,6 +50,7 @@ test('die Suche findet Themen auch mit Tippfehlern und in Alltagsworten, und erf
   for (const [question, topic] of asked) assert.equal(searchTopics(question)[0], topic, question);
   for (const nonsense of ['Wie wird das Wetter morgen?', 'Rezept für Apfelkuchen', 'warum ist das so', '?']) assert.deepEqual(searchTopics(nonsense), [], nonsense);
   assert.ok(tips.every((t) => t.topic in topics));
+  assert.equal(tips.find((t) => t.when.test('Werbung 1.200,00 €'))?.topic, 'kuenstlersozialabgabe');
 });
 
 test('zu Kurtaxe und Bettensteuer findet er den Ort, auch in einem ganzen Satz', () => {
