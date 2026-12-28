@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { german } from '../core/day.ts';
 import { shiftDay } from '../core/period.ts';
 import { euro } from '../core/decide.ts';
-import { correctionNumber, difference, partCents, smallCategory, takingsCategory, takingsItems, takingsNumber, type Side, type Takings, type TakingsItem } from '../core/takings.ts';
+import { correctionNumber, difference, partCents, smallCategory, takingsCategory, takingsItems, takingsName, takingsNumber, type Side, type Takings, type TakingsItem } from '../core/takings.ts';
 import { explain } from '../core/words.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { certainlyNot, LexwareError, noon, type PublicApi } from './publicApi.ts';
@@ -92,7 +92,7 @@ async function correct(api: Pick<PublicApi, 'get' | 'put'>, id: string, { cents,
 
 /** Legt die Belege des Plans an, soweit sie fehlen, berichtigt die mit falschem Betrag und gibt sie mit ihrer Kennung zurück. Ins Kassenbuch kommt der bare erst danach. */
 export async function createTakings(api: Pick<PublicApi, 'get' | 'post' | 'put'>, logbook: Logbook, { plan, today, trigger, settleMs = 3000 }: { plan: TakingsPlan; today: string; trigger: Trigger; settleMs?: number }): Promise<Assigned & { vouchers: TakingsVoucher[] }> {
-  const { takings: { date, note } } = plan, about = note ? `: ${note}` : '', remark = (v: TakingsVoucher) => `${v.correction ? 'Korrektur der ' : ''}Tageseinnahmen ${v.side === 'card' ? 'mit Karte' : 'bar'}${about}`.slice(0, 255), fresh = await planTakings(api, plan.takings, today);
+  const { takings: { date, note, pooled, provider } } = plan, about = note ? `: ${note}` : '', remark = (v: TakingsVoucher) => `${v.correction ? 'Korrektur der ' : ''}${pooled ? `Einnahmen aus der Abrechnung von ${provider}` : `Tageseinnahmen ${v.side === 'card' ? 'mit Karte' : 'bar'}`}${about}`.slice(0, 255), fresh = await planTakings(api, plan.takings, today);
   if (!isDeepStrictEqual(fresh, plan)) throw new Error('Nicht gebucht: In Lexware hat sich inzwischen etwas geändert. Sag es mir bitte noch einmal.');
   if (plan.vouchers.every((v) => v.id && !v.was)) return { outcome: 'done', detail: '', vouchers: plan.vouchers };
   const earlier = logbook.takings().filter((e) => e.takings.date === date && (e.outcome ?? 'unclear') === 'unclear');
@@ -105,7 +105,7 @@ export async function createTakings(api: Pick<PublicApi, 'get' | 'post' | 'put'>
   };
   const missing = plan.vouchers.filter((v) => !v.id || v.was).map((v) => ({ ...v, body: v.items.map((i) => ({ amount: i.cents / 100, taxAmount: i.taxCents / 100, taxRatePercent: i.taxPercent, categoryId: idOf(i.category) })) }));
 
-  const entry = logbook.intend({ takings: { date, vouchers: missing.map(({ number, cents, was }) => ({ number, cents, ...(was ? { wasCents: was.cents } : {}) })) }, subject: `Tageseinnahmen vom ${german(date)}, ${euro(missing.reduce((sum, v) => sum + v.cents, 0))}${about}`, trigger, reason: 'Du hast die Beträge genannt und zugestimmt.' });
+  const entry = logbook.intend({ takings: { date, vouchers: missing.map(({ number, cents, was }) => ({ number, cents, ...(was ? { wasCents: was.cents } : {}) })) }, subject: `${takingsName(plan.takings)}, ${euro(missing.reduce((sum, v) => sum + v.cents, 0))}${about}`, trigger, reason: 'Du hast die Beträge genannt und zugestimmt.' });
   const made = new Map<string, string>();
   let result: Assigned;
   try {

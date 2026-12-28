@@ -49,7 +49,7 @@ import type { Complaint } from '../lexware/complaint.ts';
 import { rhythm, type RunningSeries, type SeriesPlan } from '../lexware/series.ts';
 import type { TakingsPlan } from '../lexware/takings.ts';
 import type { TripPlan } from '../lexware/trip.ts';
-import { describeItem, partCents, tipsCategory } from '../core/takings.ts';
+import { describeItem, partCents, takingsName, tipsCategory } from '../core/takings.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
 import { isDeposit, shortDay, privateCash } from '../core/cash.ts';
 import { factsLines, factsText } from '../core/companyFacts.ts';
@@ -952,7 +952,7 @@ export class Chat {
   /** Was ein Beleg zu Steuer und Zahlung sagt, für den Assistenten. */
   #printed(name: string, id: string): string[] {
     const remarks = this.#tools.workbench.remarks(id);
-    return remarks.length > 0 ? [`Auf dem Beleg von ${name} steht: ${remarks.map((r) => `„${r}“`).join(' ')}`] : [];
+    return remarks?.length ? [`Auf dem Beleg von ${name} steht: ${remarks.map((r) => `„${r}“`).join(' ')}`] : [];
   }
 
   async #show({ kind, name, number, day, cents: amounts = [], newest, types, drafts, period, quiet, unseen }: OrderOf<'show'>): Promise<void> {
@@ -974,7 +974,7 @@ export class Chat {
       const entries = number ? numbered : workbench.documentsLike((e, alsoCalled) => (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!types || types.includes(e.type)) && (!drafts || e.status === 'draft') && inTime(e.date) && (amounts.length === 0 || amounts.includes(e.grossCents)));
       found = entries.map((e) => ({ kind: 'document', id: e.id, label: documentLabel(e) }));
       known = entries.map((e) => [documentLabel(e), ...(e.date ? [german(e.date)] : []), storedAmount(e), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
-      if (entries.length <= fewFound) known.push(...entries.flatMap((e) => this.#printed(e.name, e.id)));
+      if (entries.length <= fewFound) known.push(...entries.flatMap((e) => (e.status === 'unchecked' && workbench.remarks(e.id) === undefined ? [`Den Beleg von ${e.name} habe ich noch nicht gelesen. Was darauf steht, erfährst du mit „starten“ und belege_ansehen.`] : this.#printed(e.name, e.id))));
     }
     const what = kind === 'transaction' ? 'Umsatz' : 'Beleg';
     if (found.length === 0) return this.#lack('none', { text: `Dazu finde ich keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
@@ -1808,15 +1808,16 @@ export class Chat {
     const { entries: book, balance } = cash || fixes.length > 0 ? await workbench.cashBook() : { entries: [], balance: 0 }, wrong = isCorrected(plan), unpaidSales = workbench.reports().invoices.filter((i) => i.number && !i.receivedCents), before = unpaidSales.filter((i) => !wrong && i.openCents <= (cash?.cents ?? 0)).flatMap((i) => this.#paidBefore(book, i.customer, i.number, workbench.documentsLike((e) => e.id === i.id)[0]?.date));
     const change = plan.vouchers.reduce((sum, v) => sum + (v.side === 'cash' && !v.paid ? v.cents : 0), 0), short = shortDay(book, balance, { date, cents: change });
     if (short) return this.#say({ text: `Dann fehlte Bargeld in der Kasse: Am ${german(short.date)} waren nur ${euro(short.cents)} da, und ${euro(-change)} gingen ab. Fehlt im Kassenbuch noch etwas, das an dem Tag in der Kasse war, etwa Wechselgeld? Dann trag ich das zuerst ein.` });
-    const most = Math.max(cash?.cents ?? 0, card?.cents ?? 0), maybeInside = wrong || before.length > 0 ? '' : unpaidSales.filter((i) => i.openCents <= most).slice(0, 2).map((i) => `${i.number} von ${i.customer} über ${euro(i.openCents)}`).join(' oder ');
+    const { pooled } = takings, what = takingsName(takings), cardWord = pooled ? 'Laut Abrechnung' : 'Karte';
+    const most = Math.max(cash?.cents ?? 0, card?.cents ?? 0), maybeInside = pooled || wrong || before.length > 0 ? '' : unpaidSales.filter((i) => i.openCents <= most).slice(0, 2).map((i) => `${i.number} von ${i.customer} über ${euro(i.openCents)}`).join(' oder ');
     const twins = cash ? book.filter((e) => e.date === date && e.cents > 0 && (e.cents === cash.cents || /einnahme/i.test(`${e.name} ${e.purpose}`))) : [];
     this.#ask({
-      text: wrong ? `Soll ich die Tageseinnahmen vom ${german(date)} berichtigen?${fixes.length > 0 ? ' Der bisherige Eintrag im Kassenbuch bleibt stehen, dazu kommt eine Korrektur über den Unterschied.' : ''}` : `Soll ich die Tageseinnahmen vom ${german(date)} buchen?${cash ? ' Das Bargeld trage ich ins Kassenbuch ein.' : ''}${card && !card.id ? ` Die Kartenzahlungen bleiben offen, bis ${card.name} auszahlt.` : ''}`,
+      text: wrong ? `Soll ich die ${what} berichtigen?${fixes.length > 0 ? ' Der bisherige Eintrag im Kassenbuch bleibt stehen, dazu kommt eine Korrektur über den Unterschied.' : ''}` : `Soll ich die ${what} buchen?${cash ? ' Das Bargeld trage ich ins Kassenbuch ein.' : ''}${card && !card.id ? (pooled ? ' Sie bleiben offen, bis ich ihnen die Auszahlung zuordne.' : ` Die Kartenzahlungen bleiben offen, bis ${card.name} auszahlt.`) : ''}`,
       items: [
         ...(plan.cashBefore === undefined ? [] : [`Bar ${euro(partCents(takings.cash))} statt bisher ${euro(plan.cashBefore)}`]),
         ...fixes.map((v) => `Korrektur ${v.cents > 0 ? '+' : ''}${euro(v.cents)}${v.items.length > 0 ? `: ${v.items.map(describeItem).join(', ')}` : ''}`),
-        ...plan.vouchers.filter((v) => !v.correction).filter((v) => v.was || (v.side === 'cash' ? !v.paid : !v.id)).map((v) => `${v.side === 'cash' ? 'Bar' : 'Karte'} ${euro(v.cents)}${v.was && v.was.cents !== v.cents ? ` statt bisher ${euro(v.was.cents)}` : ''}${v.items.length > 0 ? `: ${v.items.map(describeItem).join(', ')}` : ', noch nicht im Kassenbuch'}`),
-        ...(plan.kept ?? []).map((k) => `${k.side === 'cash' ? 'Bar' : 'Karte'} bleibt bei ${euro(k.cents)}`),
+        ...plan.vouchers.filter((v) => !v.correction).filter((v) => v.was || (v.side === 'cash' ? !v.paid : !v.id)).map((v) => `${v.side === 'cash' ? 'Bar' : cardWord} ${euro(v.cents)}${v.was && v.was.cents !== v.cents ? ` statt bisher ${euro(v.was.cents)}` : ''}${v.items.length > 0 ? `: ${v.items.map(describeItem).join(', ')}` : ', noch nicht im Kassenbuch'}`),
+        ...(plan.kept ?? []).map((k) => `${k.side === 'cash' ? 'Bar' : cardWord} bleibt bei ${euro(k.cents)}`),
         ...(wrong && date.slice(0, 7) < this.#tools.today().slice(0, 7) ? ['Hast du die Umsatzsteuer für diesen Monat schon gemeldet, gib die Voranmeldung danach berichtigt noch einmal ab.'] : []),
         ...(takings.note ? [`Notiz am Beleg: ${takings.note}`] : []),
         ...twins.map((e) => `Achtung, an dem Tag stehen schon ${euro(e.cents)} im Kassenbuch: ${[e.name, e.purpose].filter(Boolean).join(', ')}`),
@@ -2303,10 +2304,10 @@ export class Chat {
       }
       case 'takings': {
         await workbench.bookTakings(task.plan);
-        if (isCorrected(task.plan)) return this.#say({ text: `Die Tageseinnahmen vom ${german(task.plan.takings.date)} sind berichtigt.`, page: 'log' });
+        if (isCorrected(task.plan)) return this.#say({ text: `Die ${takingsName(task.plan.takings)} sind berichtigt.`, page: 'log' });
         const { vouchers, takings } = task.plan, card = vouchers.find((v) => v.side === 'card'), tips = takings.cash.tips + takings.card.tips;
         this.#say({
-          text: `Die Tageseinnahmen vom ${german(takings.date)} sind gebucht. Hast du dazu einen Kassenbericht oder eine Quittung, häng sie bitte in Lexware an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` Kommt das Geld von ${card.name}, sag: Ordne die Auszahlung zu.` : ''}`,
+          text: `Die ${takingsName(takings)} sind gebucht. ${takings.pooled ? 'Häng die Abrechnung bitte in Lexware' : 'Hast du dazu einen Kassenbericht oder eine Quittung, häng sie bitte in Lexware'} an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` ${takings.pooled ? 'Ist' : 'Kommt'} das Geld von ${card.name}${takings.pooled ? ' da' : ''}, sag: Ordne die Auszahlung zu.` : ''}`,
           page: 'log',
         });
         // Bleibt die Auszahlung liegen, stimmt morgen der Kassenbestand nicht.

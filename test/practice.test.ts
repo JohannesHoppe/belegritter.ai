@@ -1117,6 +1117,14 @@ test('eine Praxis mit steuerfreien Leistungen gilt nicht als Kleinunternehmer', 
   const asked = chat.page().waiting.at(-1)!;
   assert.match(asked.items!.join(' '), /Einnahmen 64,15.€/);
   assert.doesNotMatch([asked.text, ...asked.items!].join(' '), /Kleinunternehmer/);
+  await chat.order({ command: 'bookTakings', said: '', takings: { date: '2026-12-23', cash: none, card: { ...none, untaxed: 428000 }, provider: 'Rezeptfix', pooled: true } });
+  const pooled = chat.page().waiting.at(-1)!;
+  assert.match([pooled.text, ...pooled.items!].join(' '), /Einnahmen aus der Abrechnung von Rezeptfix vom 23\.12\.2026 buchen\? Sie bleiben offen.*Laut Abrechnung 4\.280,00.€/);
+  assert.doesNotMatch([pooled.text, ...pooled.items!].join(' '), /Karte|Kasse|Tageseinnahmen/);
+  await chat.answer(pooled.id, true);
+  await chat.settled();
+  assert.match(chat.page().messages.at(-1)!.text, /^Die Einnahmen aus der Abrechnung von Rezeptfix vom 23\.12\.2026 sind gebucht\. Häng die Abrechnung/);
+  assert.match(workbench.log().map((r) => JSON.stringify(r)).join(), /Einnahmen aus der Abrechnung von Rezeptfix/);
   await chat.order({ command: 'prepareVat', said: '' });
   assert.match(chat.page().messages.at(-1)!.text, /^Mit steuerfreien Leistungen gibst du in der Regel keine Voranmeldung ab\./);
   await chat.order({ command: 'invoiceFromQuote', said: '', name: 'Spanplatte', target: 'invoice', from: 'quotation', serviceDay: today });

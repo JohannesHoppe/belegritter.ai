@@ -439,11 +439,11 @@ export class Workbench {
     return this.inbox();
   }
 
-  /** Was der Beleg zu Steuer und Zahlung sagt. Leer, solange er nicht gelesen ist. */
-  remarks(voucherId: string): string[] { return remarksOf(this.#tools.texts.ofVoucher(voucherId) ?? ''); }
+  /** Was der Beleg zu Steuer und Zahlung sagt. Fehlt, solange er nicht gelesen ist. */
+  remarks(voucherId: string): string[] | undefined { const text = this.#tools.texts.ofVoucher(voucherId); return text === undefined ? undefined : remarksOf(text); }
 
   questions(): QuestionRow[] {
-    const remarks = (voucherId: string) => { const found = this.remarks(voucherId); return found.length > 0 ? { remarks: found } : {}; };
+    const remarks = (voucherId: string) => { const found = this.remarks(voucherId); return found?.length ? { remarks: found } : {}; };
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'fewComparisons') ? { few: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}), ...remarks(receipt.id),

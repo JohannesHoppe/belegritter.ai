@@ -63,11 +63,12 @@ test('nennt ein Lieferant aus Irland keine deutsche Steuernummer, berechnet aber
 });
 
 test('sieht sich der Assistent neue Belege an, erfährt er auch, was sie zu Steuer und Zahlung sagen', async (t) => {
-  let seen: Shown[] = [];
-  const { chat, close } = await openPractice({ business: businesses['ferien']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { seen = await run({ command: 'previewReceipts', said: '', unseen: true }, 'Ansehen'); return 'Nestwärme bucht selbst ab.'; } } });
+  let before: Shown[] = [], seen: Shown[] = [];
+  const { chat, close } = await openPractice({ business: businesses['ferien']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { before = await run({ command: 'show', said: '', kind: 'document', name: 'Nestwärme', unseen: true }, 'Suchen'); seen = await run({ command: 'previewReceipts', said: '', unseen: true }, 'Ansehen'); return 'Nestwärme bucht selbst ab.'; } } });
   t.after(close);
   chat.say('Was steht auf der Rechnung von Nestwärme?');
   await chat.settled();
+  assert.match(before[0]!.items!.at(-1)!, /Nestwärme.*noch nicht gelesen.*belege_ansehen/);
   const told = seen.flatMap((s) => s.items ?? []).filter((line) => line.startsWith('Auf dem Beleg von'));
   assert.ok(told.some((line) => /Nestwärme.*No VAT ID on file for this host\. Will be debited from your account\./.test(line)), told.join('\n'));
   assert.ok(told.some((line) => /Gemeinde Musterstadt.*Abgabe laut Satzung, keine Umsatzsteuer\./.test(line)), told.join('\n'));

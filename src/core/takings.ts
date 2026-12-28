@@ -1,9 +1,10 @@
+import { german } from './day.ts';
 import { euro } from './decide.ts';
 
 /** Was an einem Tag auf einem Weg hereinkam, brutto in Cent. `tips` ist Trinkgeld, das Mitarbeitenden gehört. */
 export interface TakingsPart { at19: number; at7: number; /** Nur bei Betrieben, die keine Umsatzsteuer ausweisen. */ untaxed: number; tips: number }
 /** Die Tageseinnahmen, wie sie auf dem Kassenbericht stehen. */
-export interface Takings { date: string; cash: TakingsPart; card: TakingsPart; /** Wer die Kartenzahlungen auszahlt. */ provider: string; /** Wofür das Geld war, in den Worten des Nutzers. Steht in Lexware als Beschreibung am Beleg. */ note?: string }
+export interface Takings { date: string; cash: TakingsPart; card: TakingsPart; /** Wer die Kartenzahlungen auszahlt. */ provider: string; /** `card` ist keine Kartenzahlung, sondern der Betrag aus einer Abrechnung, die `provider` gesammelt auszahlt, etwa ein Abrechnungszentrum oder ein Portal. */ pooled?: true; /** Wofür das Geld war, in den Worten des Nutzers. Steht in Lexware als Beschreibung am Beleg. */ note?: string }
 export type Side = 'cash' | 'card';
 export interface TakingsItem { category: string; taxPercent: number; cents: number; taxCents: number }
 
@@ -16,6 +17,9 @@ export function takingsItems({ at19, at7, untaxed, tips }: TakingsPart, untaxedA
   const item = (category: string, cents: number, taxPercent = 0) => ({ category, taxPercent, cents, taxCents: Math.round((cents * taxPercent) / (100 + taxPercent)) });
   return [item(takingsCategory, at19, 19), item(takingsCategory, at7, 7), item(untaxedAs, untaxed), item(tipsCategory, tips)].filter((i) => i.cents > 0);
 }
+
+/** Wie die Einnahmen gegenüber dem Nutzer heißen. Eine Praxis oder ein Vermieter hat keine Tageseinnahmen. */
+export const takingsName = ({ date, provider, pooled }: Pick<Takings, 'date' | 'provider' | 'pooled'>): string => (pooled ? `Einnahmen aus der Abrechnung von ${provider} vom ${german(date)}` : `Tageseinnahmen vom ${german(date)}`);
 
 /** Je Tag und Weg gibt es eine Nummer. Daran erkennt Belegritter, dass der Tag schon gebucht ist. */
 export const takingsNumber = (date: string, side: Side): string => `KASSE-${date}${side === 'card' ? '-KARTE' : ''}`;
