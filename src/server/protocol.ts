@@ -80,7 +80,7 @@ export interface Overview {
   /** Kurz vor dem Ende der Testzeit und danach. `month` und `year` sind die Bezahlseiten, `ordered` heißt: Der Nutzer hat eine davon schon geöffnet. */
   subscription?: { text: string; over: boolean; month: string; year: string; ordered: boolean };
   /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Zetteldrachen. */
-  open: { receipts: number; questions: number; transactions: number; /** Ungebuchte Belege, um die sich der Nutzer selbst kümmert. Sie zählen beim Drachen nicht mit. */ left: number };
+  open: { receipts: number; questions: number; /** So viele davon nennen eine fremde Bankverbindung. */ fraud?: number; transactions: number; /** Ungebuchte Belege, um die sich der Nutzer selbst kümmert. Sie zählen beim Drachen nicht mit. */ left: number };
   /** Ob er die Umsätze seit dem Start schon gelesen hat. Vorher sagt eine 0 nichts. */
   transactionsRead: boolean;
   done: { receipts: number; transactions: number };

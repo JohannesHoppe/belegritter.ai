@@ -62,6 +62,20 @@ describe('Übersicht', () => {
     expect(get('open-count').textContent).toBe('Noch offen: 1 Rückfrage und 3 Umsätze');
   });
 
+  it('nennt eine fremde Bankverbindung schon in der Übersicht', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('read');
+    const base = overviewOf('read');
+    events.send({ type: 'changed', what: ['overview'] });
+    http
+      .expectOne('/api/overview')
+      .flush({ ...base, open: { ...base.open, questions: 4, fraud: 1 } });
+    const fixture = TestBed.createComponent(OverviewPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(document.body.textContent).toContain('Vorsicht, möglicher Betrug bei einem Beleg.');
+  });
+
   it('meldet, was vielleicht doppelt bezahlt ist', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('read');

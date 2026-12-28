@@ -102,7 +102,11 @@ export class OverviewPage {
         icon: 'question',
         count: o.open.questions,
         label: o.open.questions === 1 ? 'Rückfrage' : 'Rückfragen',
-        note: o.open.questions ? 'Der Belegritter braucht deine Antwort.' : 'Keine Frage offen.',
+        note: o.open.fraud
+          ? `Vorsicht, möglicher Betrug bei ${o.open.fraud === 1 ? 'einem Beleg' : `${o.open.fraud} Belegen`}.`
+          : o.open.questions
+            ? 'Der Belegritter braucht deine Antwort.'
+            : 'Keine Frage offen.',
       },
       {
         link: '/belege',

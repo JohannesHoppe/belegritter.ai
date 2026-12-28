@@ -74,7 +74,13 @@ const always = `Das gilt immer:
 - Namen von Personen, E-Mail-Adressen und Konten stehen als Platzhalter wie [Person 3] da. Übernimm sie unverändert.`;
 
 /** Fragt der Nutzer danach, soll die Antwort stimmen. */
-const selfText = ({ modelId }: { modelId: string }) => `Du läufst mit dem Modell ${modelId}. Was an den KI-Anbieter ging, liest der Nutzer im Wortlaut in der Übersicht bei „Dein Assistent“ unter „Was gesendet wurde“. Fragt er danach, verweise ihn dorthin.`;
+const selfText = ({ modelId }: { modelId: string }, local: boolean) => `Du läufst mit dem Modell ${modelId}${local ? ' auf dem Rechner des Nutzers' : ''}. Fragt der Nutzer nach Datenschutz oder danach, was die KI erfährt, sag nur, was hier steht:
+- Belege liest der Belegritter selbst, auf dem Rechner des Nutzers.${local ? `
+- Das Gespräch bleibt ebenfalls auf diesem Rechner. An einen KI-Anbieter geht nichts.` : ` Die Datei geht nur an den KI-Anbieter, wenn der Nutzer bei einem schlecht lesbaren Beleg für genau diesen einen Ja sagt.
+- An den Anbieter gehen das Gespräch und was die Werkzeuge zeigen, also auch Firmennamen, Beträge, Daten und Posten.
+- Bekannte Namen von Personen, E-Mail-Adressen, Telefonnummern und Kontonummern ersetzt der Belegritter vorher durch Platzhalter. Namen, die er nicht erkennt, kann er übersehen.
+- Ob der Anbieter mit dem Gespräch trainiert, steht dort, wo der Nutzer die KI wählt.`}
+- Den Wortlaut liest der Nutzer in der Übersicht bei „Dein Assistent“ unter „Was gesendet wurde“. Verweise ihn dorthin.`;
 
 /** So viele Zeilen eines Ergebnisses bekommt das Modell. */
 const rowsTold = 60;
@@ -184,7 +190,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
-      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model)}\n\n${datesText(reach.today)}${reach.practice ? practiceText : ''}${about ? `${aboutBusiness}${about}` : ''}`, providerOptions: keptLong },
+      instructions: { role: 'system', content: `${prompt}\n\nAnleitungen:\n${guideText()}\n\n${always}\n\n${selfText(model, fewTools)}\n\n${datesText(reach.today)}${reach.practice ? practiceText : ''}${about ? `${aboutBusiness}${about}` : ''}`, providerOptions: keptLong },
       messages,
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.
