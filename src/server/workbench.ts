@@ -27,7 +27,7 @@ import type { Subscription } from './subscription.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
 import { apartFromCompanies, privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
-import { pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
+import { onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
@@ -1319,6 +1319,8 @@ export class Workbench {
 
   /** Fremde Empfänger auf angesehenen Belegen und Namen an ausgeblendeten Umsätzen. */
   readonly #strangers = new Set<string>();
+  /** Lieferanten, deren letzte Rechnung ein bloßes PDF war, obwohl sie vielleicht eine E-Rechnung schicken müssten. */
+  readonly #onlyPdf = new Map<string, Pitfall>();
   /** Alle Kontakte, auch die im Archiv. */
   #names: { at: number; list: Known[]; companies: string[] } | undefined;
   /** Wer gerade in einer Kontaktliste steht, wird damit auch versteckt, sonst ginge ein eben angelegter Kontakt mit Namen hinaus. */
@@ -1627,7 +1629,7 @@ export class Workbench {
   /** Was dieses Jahr nach einem bekannten Fallstrick aussieht. */
   async pitfalls(): Promise<Pitfall[]> {
     const today = this.#tools.today(), entries = await this.#countedOnce({ from: shiftMonth(today.slice(0, 7), -23), to: today.slice(0, 7) });
-    return pitfallsFor({ today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) });
+    return [...this.#onlyPdf.values(), ...pitfallsFor({ today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
   }
 
   #rule(id: number) {
@@ -2612,6 +2614,8 @@ export class Workbench {
         const row = receiptRow(result, this.#taxFree);
         this.#receipts.set(row.id, row);
         for (const name of result.receipt.foreignNames ?? []) this.#strangers.add(name);
+        const plain = this.#taxFree ? undefined : onlyPdf(result.receipt);
+        if (plain) this.#onlyPdf.set(plain.key, plain);
         this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });

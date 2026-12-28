@@ -1,4 +1,6 @@
 import { countedInMonth, isCredit, isExpense, isIncome, unpaid, type Entry } from './books.ts';
+import { euro, type Receipt } from './decide.ts';
+import { hasNoPrivate } from './legalForm.ts';
 
 /** Etwas, das später teuer wird, wenn es niemand rechtzeitig sagt. `key` merkt sich Belegritter, damit er es nur einmal von sich aus sagt. `topic` ist das Thema zum Nachlesen. */
 export interface Pitfall { key: string; topic: string; text: string }
@@ -58,6 +60,16 @@ const urgentFirst = (found: Pitfall[]) => {
   const rank = (p: Pitfall) => { const at = untilNewYear.indexOf(p.key.split(':')[0]!); return at < 0 ? untilNewYear.length : at; };
   return found.sort((a, b) => rank(a) - rank(b));
 };
+
+/**
+ * Ab 2027 müssen Lieferanten mit mehr als 800.000 € Umsatz im Vorjahr E-Rechnungen schicken, § 27 Abs. 38 UStG. Bis 250 € reicht jede Rechnung, § 33 UStDV.
+ * Den Umsatz sieht Belegritter nicht. Er fragt deshalb nur bei Firmen wie GmbH oder KG nach, sonst käme der Hinweis bei jedem Handwerker.
+ */
+export function onlyPdf({ kind, supplier, date, grossCents, positions, taxOnMe, electronic, readBy, told }: Receipt): Pitfall | undefined {
+  if (kind !== 'invoice' || !supplier || !date || date < '2027-01-01' || (grossCents ?? 0) <= 25_000 || electronic || taxOnMe || readBy || told) return undefined;
+  if (!hasNoPrivate(supplier) || !positions.some((p) => p.taxPercent > 0)) return undefined;
+  return { key: `nur-pdf:${supplier.toLowerCase()}`, topic: 'erechnung_fehlt', text: `Die Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents!)} ist keine E-Rechnung. Seit Januar müssen größere Lieferanten eine schicken, sobald es mehr als 250 € sind. Kleinere haben dafür noch ein Jahr länger Zeit. Ist das eine große Firma, bitte sie am besten schriftlich um eine E-Rechnung. Ob es sonst um deine Vorsteuer geht, besprich mit deinem Steuerberater.` };
+}
 
 /** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst, und danach, was sich in dieser Jahreszeit lohnen kann. Er schätzt nur und verweist immer an die Steuerberatung. */
 export function pitfallsFor(facts: PitfallFacts): Pitfall[] {

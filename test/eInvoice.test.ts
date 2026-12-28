@@ -40,7 +40,7 @@ test('ZUGFeRD und XRechnung: dieselbe Rechnung ergibt als PDF, als CII und als U
     const selfBilled = /TypeCode>389</.test(xml(corpus, `${name}.cii.xml`));
     if (selfBilled) { assert.match(pdf.doubts.join(), /Gedruckt ist es eine Gutschrift/); pdf.doubts = []; }
     const { ibans: expectedIbans, ...expected } = comparable(cii);
-    assert.deepEqual(pdf, expected);
+    assert.deepEqual(pdf, { ...expected, electronic: true });
     assert.ok(expectedIbans.every((iban) => ibans.includes(iban)));
   })));
 });

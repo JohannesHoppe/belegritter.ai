@@ -5,7 +5,7 @@ import { readTill } from './readTill.ts';
 import { german } from './day.ts';
 import { companyKey, containsName, similarCompany } from './rules.ts';
 
-export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'taxOnMe' | 'doubts'>;
+export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'taxOnMe' | 'electronic' | 'doubts'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
@@ -33,9 +33,9 @@ export function readText(text: string, ownName?: string): ReadValues {
   const { rest, invoices } = splitInvoices(text);
   const printed = readPrinted(rest, ownName);
   if (invoices.length === 0) return printed;
-  if (invoices.length > 1) return { ...printed, doubts: [...(printed.doubts ?? []), 'Zu diesem Beleg gehören mehrere E-Rechnungen. Welche gilt?'] };
+  if (invoices.length > 1) return { ...printed, electronic: true, doubts: [...(printed.doubts ?? []), 'Zu diesem Beleg gehören mehrere E-Rechnungen. Welche gilt?'] };
   let data: ReadValues & { doubts: string[] };
-  try { data = readInvoice(invoices[0]!, ownName); } catch { return { ...printed, doubts: [...(printed.doubts ?? []), 'Die Daten dieser E-Rechnung sind beschädigt. Ich kenne nur den gedruckten Text.'] }; }
+  try { data = readInvoice(invoices[0]!, ownName); } catch { return { ...printed, electronic: true, doubts: [...(printed.doubts ?? []), 'Die Daten dieser E-Rechnung sind beschädigt. Ich kenne nur den gedruckten Text.'] }; }
   const amount = (v: ReadValues) => (v.foreign ? foreignAmount(v.foreign) : v.grossCents === undefined ? undefined : euro(Math.abs(v.grossCents)));
   const doubts = ([['den Betrag', amount(printed), amount(data)], ['das Datum', printed.date && german(printed.date), data.date && german(data.date)], ['die Belegnummer', printed.number, data.number]] as const)
     .filter(([, seen, meant]) => seen !== undefined && meant !== undefined && seen !== meant)
@@ -45,7 +45,7 @@ export function readText(text: string, ownName?: string): ReadValues {
   const all = [...data.doubts, ...(data.kind === 'invoice' ? printed.doubts ?? [] : []), ...doubts];
   const { doubts: _, ...values } = data;
   return {
-    ...values, ...(printed.taxOnMe || values.taxOnMe ? { taxOnMe: true as const } : {}), ibans: [...new Set([...data.ibans, ...printed.ibans])],
+    ...values, electronic: true, ...(printed.taxOnMe || values.taxOnMe ? { taxOnMe: true as const } : {}), ibans: [...new Set([...data.ibans, ...printed.ibans])],
     ...(all.length > 0 ? { doubts: all } : {}),
   };
 }

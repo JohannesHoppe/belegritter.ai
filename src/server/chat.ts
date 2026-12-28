@@ -2391,6 +2391,7 @@ export class Chat {
           text: `Die ${takingsName(takings)} sind gebucht. ${takings.pooled ? 'Häng die Abrechnung bitte in Lexware' : 'Hast du dazu einen Kassenbericht oder eine Quittung, häng sie bitte in Lexware'} an ${vouchers.length === 1 ? `den Beleg ${vouchers[0]!.number}` : 'beide Belege'}.${card ? ` ${takings.pooled ? 'Ist' : 'Kommt'} das Geld von ${card.name}${takings.pooled ? ' da' : ''}, sag: Ordne die Auszahlung zu.` : ''}`,
           page: 'log',
         });
+        if (vouchers.some((v) => v.side === 'cash') && !takings.pooled) this.#hint('tipp:kasse_sicherheit', 'kasse_sicherheit', 'Noch etwas zu deiner Kasse: Ist sie elektronisch, auch auf dem Tablet, braucht sie eine zertifizierte technische Sicherheitseinrichtung, und das Finanzamt muss von ihr wissen. Frag bitte deinen Steuerberater, ob bei dir beides erledigt ist.');
         // Bleibt die Auszahlung liegen, stimmt morgen der Kassenbestand nicht.
         if (tips > 0) await this.#cash({ command: 'cashEntry', move: 'tips', cents: [tips], on: takings.date, said: '' });
         return;

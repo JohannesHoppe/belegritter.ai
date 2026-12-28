@@ -30,6 +30,8 @@ export interface Receipt {
   positions: Position[];
   /** Auf dem Beleg steht, dass der Empfänger die Umsatzsteuer schuldet, wie bei § 13b oder aus dem EU-Ausland. */
   taxOnMe?: true;
+  /** Er kam als E-Rechnung, mit lesbarem Datenteil oder einem beschädigten. */
+  electronic?: true;
   /** Fertige Sätze für die Rückfrage, etwa wenn die Daten einer E-Rechnung dem gedruckten Text widersprechen. */
   doubts?: string[];
   /** Das Modell, das ihn mit dem Ja des Nutzers abgelesen hat. Fehlt, wenn ihn Belegritter auf diesem Rechner gelesen hat. */

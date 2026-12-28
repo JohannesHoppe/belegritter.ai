@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
-import { pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
+import type { Receipt } from '../src/core/decide.ts';
+import { onlyPdf, pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
 import { topics } from '../src/knowledge/topics.ts';
 
 let count = 0;
@@ -112,4 +113,14 @@ test('Anfang 2027 sagt er einmal, dass größere Lieferanten jetzt E-Rechnungen 
   assert.deepEqual(at('2027-01-05'), ['erechnung:2027']);
   assert.deepEqual(at('2027-01-05', { taxFree: true }), [], 'ohne Vorsteuer geht ihn das nichts an');
   assert.deepEqual(at('2027-05-05'), []);
+});
+
+test('ab 2027 fragt er bei einer Firma nach, die mehr als 250 € nur als PDF berechnet', () => {
+  const bill: Receipt = { id: 'a', kind: 'invoice', supplier: 'Holzhandel Jahresring GmbH', number: 'HJ-1', date: '2027-01-12', grossCents: 47600, ibans: [], positions: [{ text: 'Eiche', netCents: 40000, taxPercent: 19 }] };
+  const hint = onlyPdf(bill)!;
+  assert.match(hint.text, /Holzhandel Jahresring GmbH über 476,00\s€ ist keine E-Rechnung.*Steuerberater/);
+  assert.ok(hint.topic in topics);
+  assert.equal(onlyPdf({ ...bill, id: 'b', number: 'HJ-2' })!.key, hint.key, 'je Lieferant nur einmal');
+  const quiet: Partial<Receipt>[] = [{ date: '2026-12-30' }, { grossCents: 25000 }, { electronic: true }, { taxOnMe: true }, { supplier: 'Malermeisterin Pinselstrich' }, { kind: 'creditNote' }, { positions: [{ text: 'Versicherung', netCents: 47600, taxPercent: 0 }] }];
+  for (const other of quiet) assert.equal(onlyPdf({ ...bill, ...other }), undefined, JSON.stringify(other));
 });

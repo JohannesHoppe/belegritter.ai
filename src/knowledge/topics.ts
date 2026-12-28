@@ -7,6 +7,12 @@ const register = '601480-registrierkasse-kassentagesabschluss-buchen-inklusive-k
 
 /** Was für viele Betriebe gilt. Der Assistent schlägt es nach, wenn es darum geht, damit nicht alles mit jeder Nachricht mitgeht. */
 export const topics = {
+  kasse_sicherheit: {
+    title: 'Registrierkasse: Sicherheitseinrichtung und Meldung ans Finanzamt',
+    words: 'TSE technische Sicherheitseinrichtung Kassensystem offene Ladenkasse Kassennachschau Schätzung Bon Tablet Kasse anmelden',
+    text: 'Wer mit einer elektronischen Kasse arbeitet, auch auf dem Tablet, braucht eine zertifizierte technische Sicherheitseinrichtung (TSE). Sie sichert jede Buchung gegen nachträgliche Änderungen. Die Kasse muss dem Finanzamt innerhalb eines Monats nach der Anschaffung elektronisch gemeldet werden, ebenso, wenn man sie nicht mehr benutzt. Ohne elektronische Kasse muss beim Verkauf von Waren gegen Bargeld an viele unbekannte Kunden nicht jeder Verkauf einzeln aufgeschrieben werden. Festhalten muss man Einnahmen und Ausgaben der Kasse trotzdem jeden Tag. Fragen dazu klärt die Steuerberatung.',
+    sources: ['ao_1977/__146a', 'ao_1977/__146'],
+  },
   tagesabschluss: {
     title: 'Tagesabschluss der Kasse',
     text: 'Bar und Karte sind zwei Belege. Bar: Kategorie Einnahmen, je Steuersatz ein Posten, am Tag des Abschlusses per Kasse bezahlt. Karte: ein eigener Beleg je Zahlungsdienstleister, offen bis zur Gutschrift auf dem Bankkonto, denn erst dann gilt das Geld als zugeflossen. Behält der Dienstleister Gebühren ein, ist die Differenz eine Gebühr des Zahlungsverkehrs. Der Z-Bericht gehört an beide Belege.',
@@ -215,7 +221,7 @@ export const topics = {
   kuenstlersozialabgabe: {
     title: 'Künstlersozialabgabe für Grafik, Fotos und Texte',
     words: 'KSK Künstlersozialkasse Grafiker Fotograf Webdesigner Texter Influencer Logo Flyer Website Werbung selbstständig melden',
-    text: 'Wer für die eigene Werbung Selbstständige mit Grafik, Fotos, Texten oder einer Website beauftragt, zahlt darauf eine Abgabe an die Künstlersozialkasse, sobald es im Kalenderjahr zusammen mehr als 1.000 € ohne Umsatzsteuer sind. Das gilt für jeden Betrieb, auch für Friseur oder Imbiss, und auch dann, wenn die beauftragte Person selbst gar nicht dort versichert ist. Rechnungen von GmbH, UG, KG und OHG zählen nicht mit, reine Druckkosten auch nicht. Gemeldet wird die Summe eines Jahres bis zum 31. März des nächsten Jahres. Den Prozentsatz legt der Staat jedes Jahr neu fest. Ob ein Auftrag dazugehört, klärt die Künstlersozialkasse oder die Steuerberatung.',
+    text: 'Wer für die eigene Werbung Selbstständige mit Grafik, Fotos oder Texten beauftragt, zahlt darauf eine Abgabe an die Künstlersozialkasse, sobald es im Kalenderjahr zusammen mehr als 1.000 € ohne Umsatzsteuer sind. Das gilt auch, wenn die beauftragte Person selbst nicht dort versichert ist. Bei einer Website kommt es darauf an, was gemacht wird: Laut Künstlersozialkasse zählt sie, sobald Gestaltung dabei ist. Reines Programmieren, Einrichten und Pflegen zählt nicht. Auch Rechnungen von GmbH, UG, KG und OHG und reine Druckkosten zählen nicht. Gemeldet wird die Summe eines Jahres bis zum 31. März des nächsten Jahres. Ob ein Auftrag dazugehört, klärt am besten die Steuerberatung.',
     sources: ['ksvg/__24', 'ksvg/__25', 'ksvg/__27', 'https://www.kuenstlersozialkasse.de/unternehmen-und-verwerter/faq-unternehmen-und-verwerter'],
   },
   krank_erstattung: {

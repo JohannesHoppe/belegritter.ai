@@ -2450,6 +2450,20 @@ test('nach dem ersten Einkauf erklärt er Material und Ware, beim nächsten Mal 
   assert.equal(tipsTold().length, 1);
 });
 
+test('nach Einnahmen aus der Kasse nennt er einmal die Sicherheitseinrichtung', async (t) => {
+  const told = new Set<string>(), hints = { hinted: (key: string) => told.has(key), hintedOn: () => false, hint: (key: string) => { told.add(key); } };
+  const { chat, order } = setUp(t, { hints }), none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
+  const book = async (cash: number, card: number) => {
+    await order({ command: 'bookTakings', takings: { date: '2026-12-23', cash: { ...none, at7: cash }, card: { ...none, at7: card }, provider: card > 0 ? 'Turmpay' : '' } });
+    await chat.answer(chat.page().waiting[0]!.id, true);
+    await chat.settled();
+  };
+  const said = () => chat.page().messages.filter((m) => /technische Sicherheitseinrichtung/.test(m.text)).length;
+  await book(23100, 0);
+  await book(23100, 0);
+  assert.equal(said(), 1);
+});
+
 test('solange noch Rückfragen offen sind, unterbricht er nicht mit einer Erklärung', async (t) => {
   const told = new Set<string>(), hints = { hinted: (key: string) => told.has(key), hintedOn: () => false, hint: (key: string) => { told.add(key); } };
   const doubts: object[] = [{ id: 7, supplier: 'Turmfunk', doubts: ['1.900,00 € ist ungewöhnlich, üblich sind 39,90 €.'] }];
