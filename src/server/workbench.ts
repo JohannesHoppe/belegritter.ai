@@ -32,6 +32,7 @@ import { isDeposit, privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
+import { remarksOf } from '../core/remarks.ts';
 import { alreadyPassed, passAccount, planReturn, type ReturnFound, type ReturnKind, type ReturnPlan } from '../core/returned.ts';
 import { planPayout, type FeeTax, type PayoutFound, type PayoutPlan } from '../core/payout.ts';
 import { cashSideOf, findTransit, otherSide, type Transit, transitAccount } from '../core/transit.ts';
@@ -438,10 +439,14 @@ export class Workbench {
     return this.inbox();
   }
 
+  /** Was der Beleg zu Steuer und Zahlung sagt. Leer, solange er nicht gelesen ist. */
+  remarks(voucherId: string): string[] { return remarksOf(this.#tools.texts.ofVoucher(voucherId) ?? ''); }
+
   questions(): QuestionRow[] {
+    const remarks = (voucherId: string) => { const found = this.remarks(voucherId); return found.length > 0 ? { remarks: found } : {}; };
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
       id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'fewComparisons') ? { few: true as const } : {}),
-      ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}),
+      ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}), ...remarks(receipt.id),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares, this.#taxFree) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(poorlyRead(receipt, decision) ? { poor: true as const, ...(this.#tools.reader ? { maySend: true as const } : {}) } : {}),
     }));

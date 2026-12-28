@@ -8,6 +8,7 @@ import { outgoCategories } from '../src/practice/categories.ts';
 import { gross, lines } from '../src/practice/paper.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { Live } from '../src/server/live.ts';
+import type { Shown } from '../src/agent/tools.ts';
 import { openPractice } from '../src/server/practice.ts';
 import { businesses } from '../testdaten/betriebe/alle.ts';
 
@@ -59,6 +60,18 @@ test('nennt ein Lieferant aus Irland keine deutsche Steuernummer, berechnet aber
   const business = businesses['ferien']!, paper = business.waiting.find((p) => p.number === 'NW-3307')!;
   const text = await readDocument(textPdf(lines(new PracticeLexware({ business, today, read: async () => '' }).paper(paper), business)), 'ohne-modelle');
   assert.match(readText(text, business.company).doubts?.join(' ') ?? '', /sitzt im Ausland/);
+});
+
+test('sieht sich der Assistent neue Belege an, erfährt er auch, was sie zu Steuer und Zahlung sagen', async (t) => {
+  let seen: Shown[] = [];
+  const { chat, close } = await openPractice({ business: businesses['ferien']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { seen = await run({ command: 'previewReceipts', said: '', unseen: true }, 'Ansehen'); return 'Nestwärme bucht selbst ab.'; } } });
+  t.after(close);
+  chat.say('Was steht auf der Rechnung von Nestwärme?');
+  await chat.settled();
+  const told = seen.flatMap((s) => s.items ?? []).filter((line) => line.startsWith('Auf dem Beleg von'));
+  assert.ok(told.some((line) => /Nestwärme.*No VAT ID on file for this host\. Will be debited from your account\./.test(line)), told.join('\n'));
+  assert.ok(told.some((line) => /Gemeinde Musterstadt.*Abgabe laut Satzung, keine Umsatzsteuer\./.test(line)), told.join('\n'));
+  assert.doesNotMatch(chat.page().messages.map((m) => m.text).join(), /debited/);
 });
 
 test('alle Bankverbindungen der Übungsbetriebe haben eine richtige Prüfziffer', () => {

@@ -56,7 +56,7 @@ function setUp(t: TestContext, { overYear = false, smallBusiness = false, noPriv
   let finish = () => {}, facts: CompanyFacts | undefined;
   const workbench = {
     stage, smallBusiness, taxFree: smallBusiness, get companyFacts() { return facts; },
-    rereadCompany: async () => { facts = { legalForm: did.includes('reread') ? 'Gesellschaft mit beschränkter Haftung (GmbH)' : 'Einzelunternehmen', profit: 'cash' }; did.push('reread'); }, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open', confirm: 'link', match: { sure: false, message: 'Bezahlt RE-1008.' } }] : []),
+    rereadCompany: async () => { facts = { legalForm: did.includes('reread') ? 'Gesellschaft mit beschränkter Haftung (GmbH)' : 'Einzelunternehmen', profit: 'cash' }; did.push('reread'); }, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], remarks: () => ['Bei Zahlung bis 24.12.2026 abzüglich 2 % Skonto'], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open', confirm: 'link', match: { sure: false, message: 'Bezahlt RE-1008.' } }] : []),
     confirmTransaction: async (id: string, shown: string) => { did.push(`confirm ${id} ${shown}`); if (!outcome.ok) throw new Refused('notBooked', outcome.text); },
     unbooked: 2,
     situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
@@ -856,7 +856,8 @@ test('sieht der Assistent nur für sich nach, bleibt das Gespräch leer', async 
   const { say, chat } = setUp(t, { assistant: async ({ run }) => { seen = await run({ command: 'show', said: '', kind: 'document', name: 'Turmfunk', quiet: true, unseen: true }, 'Suche'); return 'Offen sind 39,90 €.'; } });
   await say('Was schulde ich Turmfunk?');
   assert.deepEqual(chat.page().messages.map((m) => m.text), ['Was schulde ich Turmfunk?', 'Offen sind 39,90 €.']);
-  assert.equal(seen[0]!.items!.length, 2);
+  assert.equal(seen[0]!.items!.filter((line) => !line.startsWith('Auf dem Beleg')).length, 2);
+  assert.equal(seen[0]!.items!.at(-1), 'Auf dem Beleg von Turmfunk steht: „Bei Zahlung bis 24.12.2026 abzüglich 2 % Skonto“');
 });
 
 test('holt der Assistent Übersichten nur für sich, sieht der Nutzer allein die Antwort', async (t) => {
@@ -2184,7 +2185,8 @@ test('der Assistent erfährt, was gefunden wurde, und ob der Nutzer Ja oder Nein
   } });
   assert.ok(workbench);
   await say('Welche Belege habe ich von Turmfunk?');
-  assert.deepEqual((results[0] as { items: string[] }).items.length, 2);
+  // Zwei Belege, danach zu jedem, was er zu Steuer und Zahlung sagt.
+  assert.deepEqual((results[0] as { items: string[] }).items.map((line) => line.startsWith('Auf dem Beleg')), [false, false, true, true]);
   assert.match((results[0] as { items: string[] }).items[0]!, /TF-20.*02\.12\.2026.*39,90 €.*offen/);
   await say('Merk dir das bitte');
   await chat.answer(chat.page().waiting[0]!.id, false);

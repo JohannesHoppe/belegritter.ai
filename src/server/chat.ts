@@ -198,6 +198,8 @@ const lackWords: Record<Lack, string> = {
 type Heard = Message & { known?: string[] };
 /** So viele Treffer einer Suche bekommt der Assistent zu lesen. */
 const shownToAssistant = 15;
+/** Bei höchstens so vielen Treffern erfährt der Assistent auch, was auf den Belegen zu Steuer und Zahlung steht. */
+const fewFound = 5;
 /** So nennt Lexware selbst den Stand eines Belegs. */
 const statusWords: Record<string, string> = { draft: 'Entwurf', open: 'offen', paid: 'bezahlt', paidoff: 'bezahlt', voided: 'storniert', transferred: 'überwiesen', sepadebit: 'Lastschrift', overdue: 'überfällig', accepted: 'angenommen', rejected: 'abgelehnt', unchecked: 'noch nicht gebucht' };
 /** Was vom Plan noch offen ist, mit den Nummern aus dem Plan. */
@@ -947,6 +949,12 @@ export class Chat {
   }
 
   /** Sucht heraus, was der Nutzer sehen will. Ist es eindeutig, geht es gleich auf. */
+  /** Was ein Beleg zu Steuer und Zahlung sagt, für den Assistenten. */
+  #printed(name: string, id: string): string[] {
+    const remarks = this.#tools.workbench.remarks(id);
+    return remarks.length > 0 ? [`Auf dem Beleg von ${name} steht: ${remarks.map((r) => `„${r}“`).join(' ')}`] : [];
+  }
+
   async #show({ kind, name, number, day, cents: amounts = [], newest, types, drafts, period, quiet, unseen }: OrderOf<'show'>): Promise<void> {
     const { workbench, live } = this.#tools;
     const inTime = (date?: string) => (!day || !!date?.endsWith(day)) && (!period || !!day || (!!date && date.slice(0, 7) >= period.from && date.slice(0, 7) <= period.to));
@@ -966,6 +974,7 @@ export class Chat {
       const entries = number ? numbered : workbench.documentsLike((e, alsoCalled) => (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!types || types.includes(e.type)) && (!drafts || e.status === 'draft') && inTime(e.date) && (amounts.length === 0 || amounts.includes(e.grossCents)));
       found = entries.map((e) => ({ kind: 'document', id: e.id, label: documentLabel(e) }));
       known = entries.map((e) => [documentLabel(e), ...(e.date ? [german(e.date)] : []), storedAmount(e), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
+      if (entries.length <= fewFound) known.push(...entries.flatMap((e) => this.#printed(e.name, e.id)));
     }
     const what = kind === 'transaction' ? 'Umsatz' : 'Beleg';
     if (found.length === 0) return this.#lack('none', { text: `Dazu finde ich keinen ${what}${name ? ` von oder an „${name}“` : ''}. Nenn mir bitte einen Namen, eine Nummer, einen Tag oder einen Betrag.` });
@@ -2474,15 +2483,16 @@ export class Chat {
       const problems = outcome.problems.filter((p) => p !== result.text);
       const items = [...result.items ?? [], ...problems];
       const message: Message = { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) };
+      const told = [...items, ...(order.job === 'previewReceipts' && outcome.ok ? workbench.receipts().filter((r) => r.state !== 'booked').slice(0, shownToAssistant).flatMap((r) => this.#printed(r.supplier, r.id)) : [])];
       if (id === undefined) {
-        if (!outcome.stopped) watched?.shown.push({ text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false, ...(result.state === 'failed' ? { failed: true } : { unseen: true }) });
+        if (!outcome.stopped) watched?.shown.push({ text: result.text, ...(told.length > 0 ? { items: told } : {}), waiting: false, ...(result.state === 'failed' ? { failed: true } : { unseen: true }) });
         return outcome.ok && !outcome.stopped;
       }
       // Kam inzwischen etwas dazu, steht das Ergebnis unten, wo der Nutzer es sieht. Eine offene Frage bleibt die letzte, sonst gälte ein geschriebenes Ja nicht mehr ihr.
       let shown = id;
       if (store.list({ limit: 1 }).at(-1)?.id === id || store.waiting().length > 0) store.replace(id, message);
       else { store.remove(id); shown = store.add(message); }
-      if (!outcome.stopped) watched?.shown.push({ id: shown, text: result.text, ...(items.length > 0 ? { items } : {}), waiting: false });
+      if (!outcome.stopped) watched?.shown.push({ id: shown, text: result.text, ...(told.length > 0 ? { items: told } : {}), waiting: false });
       // Was sicher wie bisher gehört, legt er gleich vor. Sonst müsste der Nutzer erst danach fragen.
       if (order.job === 'bookReceipts' && outcome.ok && !outcome.stopped && workbench.questions().some((q) => q.asUsual)) this.#askAsUsual();
       if (order.job === 'bookReceipts' && outcome.ok) this.#tip();

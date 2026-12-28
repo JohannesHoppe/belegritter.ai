@@ -537,7 +537,7 @@ Schreibt einem Kunden eine Rechnung ganz oder zum Teil gut, als Entwurf.
 
 ## rueckfragen
 
-Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts. Steht kein „abgebucht“ dabei, ist nur keine passende Abbuchung bekannt. Sag dann nicht, es gebe keine, sondern sieh bei den Umsätzen nach.
+Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts. Steht kein „abgebucht“ dabei, ist nur keine passende Abbuchung bekannt. Sag dann nicht, es gebe keine, sondern sieh bei den Umsätzen nach. „aufDemBeleg“ ist, was der Lieferant zu Steuer und Zahlung druckt. Frag den Nutzer nicht danach, was dort schon steht.
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
