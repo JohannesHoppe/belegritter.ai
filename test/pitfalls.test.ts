@@ -27,6 +27,18 @@ test('Kleinunternehmer: gewarnt wird vor der Grenze, an ihr und nach dem Jahr, u
   assert.match(pitfallsFor({ today: '2026-10-15', entries: [entry('invoice', 26000, '2026-05-01')], transactions: [], smallBusiness: true, taxFree: true, company: true })[0]!.text, /erst dieses Jahr gegründet/);
 });
 
+test('im Dezember nennt er offene Rechnungen von Lieferanten, die bezahlt noch dieses Jahr zählen', () => {
+  const good = entry('invoice', 60000, '2026-05-01'), bill = (euros: number) => entry('purchaseinvoice', euros, '2026-12-10', 'Holzhandel Jahresring', euros);
+  const at = (more: Partial<PitfallFacts>) => keys({ today: '2026-12-28', entries: [good, bill(900)], ...more }).includes('bezahlen');
+  assert.equal(at({}), true);
+  for (const quiet of [{ today: '2026-11-28' }, { balance: true }, { company: true }, { entries: [good, bill(100)] }, { entries: [entry('invoice', 9000, '2026-05-01'), bill(900)] }, { entries: [good, entry('purchaseinvoice', 900, '2026-12-10')] }]) assert.equal(at(quiet), false, JSON.stringify(quiet).slice(0, 60));
+  const text = (income: number, more: Partial<PitfallFacts> = {}) => pitfallsFor({ today: '2026-12-28', entries: [entry('invoice', income, '2026-05-01'), bill(5950), bill(5950)], transactions: [], smallBusiness: false, taxFree: false, company: false, ...more })[0]!.text;
+  assert.match(text(60000), /noch 2 Rechnungen von Lieferanten über rund 11\.900 € als offen/);
+  assert.doesNotMatch(text(60000), /80\.000/);
+  assert.match(text(100000), /Bleiben sie offen, liegt dein Gewinn vielleicht über 80\.000 €/);
+  assert.doesNotMatch(text(100000, { freelance: true }), /80\.000/);
+});
+
 test('freie Berufe erinnert er nicht an Gewerbesteuer und Bilanz', () => {
   const rich = [entry('invoice', 150000, '2026-05-01')];
   assert.deepEqual(['gewerbe', 'bilanz'].filter((k) => keys({ entries: rich }).includes(k)), ['gewerbe', 'bilanz']);

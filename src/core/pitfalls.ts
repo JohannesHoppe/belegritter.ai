@@ -1,4 +1,4 @@
-import { countedInMonth, isCredit, isExpense, isIncome, type Entry } from './books.ts';
+import { countedInMonth, isCredit, isExpense, isIncome, unpaid, type Entry } from './books.ts';
 
 /** Etwas, das später teuer wird, wenn es niemand rechtzeitig sagt. `key` merkt sich Belegritter, damit er es nur einmal von sich aus sagt. `topic` ist das Thema zum Nachlesen. */
 export interface Pitfall { key: string; topic: string; text: string }
@@ -19,6 +19,10 @@ export interface PitfallFacts {
 }
 
 const thousand = 100_000;
+/** Mehr Gewinn verpflichtet ein Gewerbe zur Buchführung, sobald das Finanzamt es mitteilt, § 141 AO. */
+const profitLimit = 80 * thousand;
+/** Darunter lohnt sich der Hinweis auf offene Rechnungen nicht. */
+const worthPaying = 50_000;
 /** Darunter fällt kaum Einkommensteuer an, denn der Grundfreibetrag liegt 2026 bei 12.348 € (§ 32a EStG). */
 const worthTaxing = 15 * thousand;
 /** Freibetrag der Gewerbesteuer, § 11 GewStG. */
@@ -48,7 +52,7 @@ function yearOf({ entries, transactions, taxFree }: PitfallFacts, year: string) 
 
 /** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst. Er schätzt nur und verweist immer an die Steuerberatung. */
 export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
-  const { today, entries, smallBusiness, company, freelance = false, balance = false } = facts, year = today.slice(0, 4), before = String(Number(year) - 1);
+  const { today, entries, smallBusiness, taxFree, company, freelance = false, balance = false } = facts, year = today.slice(0, 4), before = String(Number(year) - 1);
   const now = yearOf(facts, year), last = yearOf(facts, before), found: Pitfall[] = [];
   const add = (key: string, topic: string, text: string) => { found.push({ key: `${key}:${year}`, topic, text }); };
 
@@ -63,6 +67,13 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
   if (company) return found;
 
   const good = now.surplusCents >= worthTaxing;
+  // Bei einer Bilanz zählt eine Rechnung auch unbezahlt. Dieser Hinweis verfällt an Silvester, deshalb steht er vorn.
+  const owed = entries.filter((e) => isExpense(e.type) && !isCredit(e.type) && unpaid.includes(e.status) && (e.openCents ?? 0) > 0), owedCents = sum(owed.map((e) => e.openCents!));
+  if (today.slice(5, 7) === '12' && good && !balance && owedCents >= worthPaying) {
+    // Der Überschuss oben zählt die offenen Rechnungen schon als Ausgabe. Bleiben sie offen, ist der Gewinn höher.
+    const over = !freelance && now.surplusCents <= profitLimit && now.surplusCents + owedCents / (taxFree ? 1 : 1.19) > profitLimit;
+    add('bezahlen', 'vor_silvester_zahlen', `In Lexware ${owed.length === 1 ? 'steht noch eine Rechnung eines Lieferanten' : `stehen noch ${owed.length} Rechnungen von Lieferanten`} über ${about(owedCents)} als offen. Bezahlst du ${owed.length === 1 ? 'sie' : 'sie alle'} bis zum 31. Dezember, ${owed.length === 1 ? 'senkt sie' : 'senken sie'} deinen Gewinn noch dieses Jahr, sonst erst im nächsten.${over ? ' Bleiben sie offen, liegt dein Gewinn vielleicht über 80.000 €, und ab da kann das Finanzamt bei einem Gewerbe eine Bilanz verlangen.' : ''} Bei größeren Anschaffungen zählt nur die Abschreibung. Ob es sich lohnt, weiß dein Steuerberater.`);
+  }
   if (good && !now.prepaid) add('steuer', 'steuer_ruecklage', `Das Jahr läuft gut: Bisher bleiben dir nach deinen Belegen ${about(now.surplusCents)} übrig. ${now.paid.length > 0 ? 'Eine Vorauszahlung für die Einkommensteuer sehe ich auf deinem Konto nicht.' : 'Zahlst du schon Einkommensteuer voraus? Dein Konto habe ich dafür noch nicht gelesen.'} Leg jetzt Geld dafür zurück, sonst kommen Nachzahlung und Vorauszahlung später auf einmal. Frag deinen Steuerberater, ob du freiwillig vierteljährlich vorauszahlen solltest.`);
   else if (good && last.months >= 6 && last.surplusCents > 0 && now.surplusCents > 1.25 * last.surplusCents) add('mehr', 'steuer_ruecklage', `Dieses Jahr bleiben dir bisher ${about(now.surplusCents)}, letztes Jahr waren es ${about(last.surplusCents)}. Deine Vorauszahlungen richten sich vermutlich noch nach dem alten Gewinn. Leg den Unterschied zurück und frag deinen Steuerberater, ob du sie anpassen lassen solltest.`);
 
