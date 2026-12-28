@@ -2437,7 +2437,8 @@ export class Workbench {
     this.#learned = rules.withoutDeclined(suggestRules(booked, rules.list().map((r) => r.rule)))
       .map((suggestion) => ({ id: this.#nextSuggestion++, suggestion, deviating: suggestion.deviating.map((d) => name.get(d) ?? d) }));
     const count = this.#learned.length;
-    live.note('local', count === 0 ? `${booked.length} gebuchte Belege angesehen. Ein neues Muster habe ich nicht gefunden.` : `${booked.length} gebuchte Belege angesehen. ${count === 1 ? 'Eine Regel schlage' : `${count} Regeln schlage`} ich dir vor.`);
+    const seen = `${booked.length === 1 ? 'Einen gebuchten Beleg' : `${booked.length} gebuchte Belege`} angesehen.`;
+    live.note('local', count === 0 ? `${booked.length > 0 ? `${seen} ` : ''}Aus deinen Buchungen ergibt sich gerade keine neue Regel. Du kannst mir jederzeit selbst eine sagen, etwa: Holz ist immer Materialeinkauf.` : `${seen} ${count === 1 ? 'Eine Regel schlage' : `${count} Regeln schlage`} ich dir vor.`);
   }
 
   async #reviewBookings(): Promise<void> {

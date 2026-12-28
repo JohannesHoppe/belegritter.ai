@@ -2294,7 +2294,7 @@ test('nach dem ersten Einkauf erklärt er Material und Ware, beim nächsten Mal 
   const told = new Set<string>(), hints = { hinted: (key: string) => told.has(key), hintedOn: () => false, hint: (key: string) => { told.add(key); } };
   const log: Partial<LogRow>[] = [{ id: 1, at: '2026-12-24T10:00:00Z', subject: 'Holzhandel', change: 'Materialeinkauf', outcome: 'done', receipt: true }];
   const { chat, order, finish } = setUp(t, { hints, log });
-  const tipsTold = () => chat.page().messages.filter((m) => /zum ersten Mal Einkäufe/.test(m.text));
+  const tipsTold = () => chat.page().messages.filter((m) => /unser erster Einkauf/.test(m.text));
   for (let i = 0; i < 2; i++) {
     await order({ command: 'bookReceipts' });
     await chat.answer(chat.page().waiting[0]!.id, true);

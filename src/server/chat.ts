@@ -900,7 +900,7 @@ export class Chat {
     if (rows.length === 0) return this.#lack('none', { text: 'Es gibt keine Rückfrage, bei der sonst alles klar ist. Geh sie einzeln durch.' });
     for (const { id } of rows) this.#outdate(id);
     this.#ask({
-      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${rows.some((q) => q.few) ? ` ${rows.length === 1 ? 'Ich frage trotzdem, weil ich von diesem Lieferanten' : 'Ich frage einmal für alle, weil ich von manchen Lieferanten'} noch zu wenig Gebuchtes zum Vergleichen habe und deshalb nicht sehe, ob ein Betrag ungewöhnlich ist.` : ''}${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}${rows.length > shown ? ` Hier siehst du die ersten ${shown}, alle anderen unter „Rückfragen“.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
+      text: `${rows.length === 1 ? 'Soll ich diesen Beleg' : `Soll ich diese ${rows.length} Belege`} so buchen? Die Kategorie kommt aus ${rows.length === 1 ? 'deiner Regel' : 'deinen Regeln'} oder deinen früheren Buchungen.${rows.some((q) => q.few) ? ` ${rows.length === 1 ? 'Ich frage trotzdem' : 'Ich frage einmal für alle'}, weil ich von ${new Set(rows.map((q) => q.supplier)).size === 1 ? 'diesem' : 'manchen'} Lieferanten noch zu wenig Gebuchtes zum Vergleichen habe und deshalb nicht sehe, ob ein Betrag ungewöhnlich ist.` : ''}${all.length > rows.length ? ` ${oneOrMany(all.length - rows.length, 'Ein weiterer kommt', 'weitere kommen')} danach dran.` : ''}${rows.length > shown ? ` Einzeln ansehen kannst du hier die ersten ${shown}, alle anderen unter „Rückfragen“.` : ''}`, yes: rows.length === 1 ? 'Beleg buchen' : `${rows.length} Belege buchen`, show: questionsToShow(rows),
       items: [...usualLines(rows), ...(rows.some((q) => q.doubts.some((d) => d.includes(onlyCompanyCar))) ? [`Bedenke: ${onlyCompanyCar}`] : [])],
     }, { kind: 'usual', rows: rows.map((q) => ({ id: q.id, as: usualAs(q) })) });
   }
@@ -2585,7 +2585,6 @@ export function usualLines(rows: QuestionRow[]): string[] {
     return `${q!.supplier}, ${all.length} Belege, zusammen ${euro(sum)}: ${usualAs(q!)}${numbers.length > 0 ? ` (Nr. ${numbers.join(', ')})` : ''}`;
   });
 }
-/** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 /** Zu welchen Rückfragen der Assistent gerade etwas fragt. Ohne den Beleg vor Augen lässt sich das oft nicht beantworten. Nennt er viele, ist es eine Übersicht. */
 export function askedAbout<Row extends { supplier: string; number?: string | undefined }>(answer: string, rows: readonly Row[]): Row[] {
   if (!answer.includes('?')) return [];
@@ -2600,6 +2599,7 @@ export function bySupplier(rows: readonly { supplier: string }[]): string | unde
   return `${rows.length} Belege brauchen noch eine Antwort von dir, sie kommen aber ${groups.length === 1 ? 'alle vom selben Lieferanten' : `von nur ${groups.length} Lieferanten`}: ${cut(groups.map((g) => (g.count > 1 ? `${g.name} (${g.count})` : g.name))).join(', ')}. Sag mir einmal, wofür ${groups.length === 1 ? 'er' : 'jeder davon'} ist, dann erledige ich seine Belege zusammen.`;
 }
 
+/** Belege, über die der Nutzer entscheiden soll, zum Ansehen. */
 export const questionsToShow = (rows: QuestionRow[]): Viewable[] => rows.slice(0, shown).map((q) => ({ kind: 'document', id: q.receipt, label: [q.supplier, q.date && german(q.date), amountOf(q)].filter(Boolean).join(', ') }));
 const span = ({ from, to }: { from: string; to: string }) => (from === to ? monthLabel(from) : `${monthLabel(from)} bis ${monthLabel(to)}`);
 /** Aus Lexware. Danach muss der Assistent weder fragen noch raten. */

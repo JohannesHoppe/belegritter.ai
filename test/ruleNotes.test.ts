@@ -15,6 +15,8 @@ test('vor dem Speichern sagt er, was widerspricht und welche offenen Posten pass
   const mill = { supplier: 'Mühle Windflügel', grossCents: 22334, positions: [{ text: 'Rosinen und Mandeln', netCents: 1, taxPercent: 7 }, { text: 'Leihgebühr Mehlsilo', netCents: 1, taxPercent: 19 }] };
   const rent = book('Silo ist Miete.', 'Miete', { suppliers: ['Mühle'], words: ['Silo'] });
   assert.deepEqual(ruleNotes(rent, [], [mill, { ...mill, supplier: 'Rabenpost' }]), ['Passt bei den offenen Belegen auf „Leihgebühr Mehlsilo“ von Mühle Windflügel.', 'Passt nicht auf „Rosinen und Mandeln“ von Mühle Windflügel.']);
+  const wood = (text: string, supplier = 'Holzhandel Jahresring') => ({ supplier, grossCents: 1000, positions: [{ text, netCents: 1, taxPercent: 19 }] });
+  assert.deepEqual(ruleNotes(book('Holz ist Material.', 'Materialeinkauf', { words: ['Holz'] }), [], [wood('Leimholz'), wood('Bauholz'), wood('Leimholz'), wood('Altholz', 'Rabenpost')]), ['Passt bei den offenen Belegen auf „Leimholz“, „Bauholz“ von Holzhandel Jahresring, „Altholz“ von Rabenpost.']);
   const goods = (when: Condition) => book('Mühle ist Wareneinkauf.', 'Wareneinkauf', when), against = (when: Condition) => ruleNotes(rent, [goods(when)], []).length;
   assert.match(ruleNotes(rent, [goods({ suppliers: ['Mühle Windflügel'], words: ['Mehlsilo'] })], [])[0]!, /Widerspricht deiner Regel „Mühle ist Wareneinkauf\.“/);
   assert.equal(against({ suppliers: ['Mühle'] }), 0, 'die genauere geht vor');

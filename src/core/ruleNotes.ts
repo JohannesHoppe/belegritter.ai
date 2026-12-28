@@ -1,7 +1,13 @@
 import { fits, fitsPosition, weight, type Receipt } from './decide.ts';
 import { containsName, plain, type Condition, type Rule } from './rules.ts';
 
-const named = (texts: string[]) => { const all = [...new Set(texts)]; return `${all.slice(0, 4).join(', ')}${all.length > 4 ? ` und ${all.length - 4} weitere` : ''}`; };
+interface Item { text: string; supplier: string }
+/** Der Lieferant steht einmal hinter allen seinen Posten. */
+function named(items: Item[]): string {
+  const all = [...new Map(items.map((i) => [JSON.stringify([i.supplier, i.text]), i])).values()];
+  const groups = [...Map.groupBy(all.slice(0, 4), (i) => i.supplier)].map(([supplier, of]) => `${of.map((i) => `„${i.text}“`).join(', ')} von ${supplier}`);
+  return `${groups.join(', ')}${all.length > 4 ? ` und ${all.length - 4} weitere` : ''}`;
+}
 type Known = Pick<Receipt, 'supplier' | 'grossCents' | 'positions'>;
 
 const share = (a: string[] | undefined, b: string[] | undefined, same: (x: string, y: string) => boolean) => !a || !b || a.some((x) => b.some((y) => same(x, y) || same(y, x)));
@@ -20,10 +26,10 @@ export function ruleNotes(rule: Rule, others: Rule[], open: Known[]): string[] {
   if (rule.type !== 'book') return [];
   // Eine genauere Regel geht vor. Nur gleich genaue widersprechen sich.
   const against = others.filter((o) => o.type === 'book' && plain(o.category) !== plain(rule.category) && weight(o) === weight(rule) && overlap(o.when, rule.when));
-  const { words, ...rest } = rule.when, hit: string[] = [], missed: string[] = [];
+  const { words, ...rest } = rule.when, hit: Item[] = [], missed: Item[] = [];
   for (const { supplier, grossCents, positions } of open) {
     if (!supplier || grossCents === undefined || !fits(rest, supplier, grossCents, '')) continue;
-    for (const { text } of positions) (fitsPosition(rule.when, text) ? hit : missed).push(`„${text}“ von ${supplier}`);
+    for (const { text } of positions) (fitsPosition(rule.when, text) ? hit : missed).push({ text, supplier });
   }
   // Ohne Lieferanten wäre die Liste der übrigen Posten nur lang.
   const outside = words && rule.when.suppliers ? missed : [];
