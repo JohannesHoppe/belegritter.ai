@@ -149,9 +149,10 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
   if (strange) ask('mismatch', `Der Beleg nennt ${String(strange.taxPercent).replace('.', ',')} % Umsatzsteuer. ${farmTaxes.includes(strange.taxPercent) ? 'Mit diesem Satz rechnen Land- und Forstwirte ab. Kommt der Beleg von so einem Betrieb?' : 'Diesen Satz gibt es in Deutschland nicht, der Beleg kommt wohl aus dem Ausland.'}`);
 
   const taxedTwice = chargesDespite(receipt), owedAmount = grossCents === undefined ? '' : ` Mit 19 % sind das ${euro(owedCents(grossCents, 19))}.`;
+  const owed = taxFree ? `${owedAmount} ${owedByTaxFree}` : ` ${owedByMost(grossCents)}`;
   if (taxedTwice) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest, berechnet sind trotzdem ${taxedTwice.taxPercent} %. Beides zusammen geht nicht. Lass dir eine berichtigte Rechnung schicken und zahl die Steuer bis dahin nicht mit.`);
-  else if (receipt.taxOnMe) ask('noTax', `Auf dem Beleg steht, dass du die Umsatzsteuer schuldest und nicht der Lieferant.${owedAmount} ${taxFree ? owedByTaxFree : owedByMost}`);
-  else if (receipt.debitedOn) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, schuldest du sie meist selbst.${owedAmount} ${taxFree ? owedByTaxFree : owedByMost}`);
+  else if (receipt.taxOnMe) ask('noTax', `${taxFree ? 'Auf dem Beleg steht, dass du die Umsatzsteuer schuldest und nicht der Lieferant.' : 'Diese Rechnung kommt ohne Umsatzsteuer, denn die meldest du selbst.'}${owed}`);
+  else if (receipt.debitedOn) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, ${taxFree ? 'schuldest' : 'meldest'} du sie meist selbst.${owed}`);
   // Ob ein deutscher Lieferant Umsatzsteuer berechnet, ändert für einen Kleinunternehmer nichts. Bei einem ausländischen schuldet auch er sie selbst.
   else if (!(taxFree && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', positions.some((p) => /versicherungsteuer/i.test(p.text)) ? 'Auf dem Beleg steht Versicherungsteuer. Die ist keine Vorsteuer, es zählt der volle Betrag ohne Umsatzsteuer.' : 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
@@ -292,8 +293,8 @@ const taxOnRecipient = /§\s?13b|innergemeinschaftlich/i;
 /** Die Steuer auf einen Beleg ohne Umsatzsteuer, die der Empfänger selbst schuldet. */
 export const owedCents = (netCents: number, taxPercent: number): number => Math.round(netCents * taxPercent / 100);
 export const owesTax = (category: string): boolean => /§\s?13b/i.test(category);
-/** § 15 Abs. 1 Nr. 4 UStG. Ohne diesen Satz klingt der Betrag nach einer Zahlung, die meist gar nicht anfällt. */
-const owedByMost = 'Zahlen musst du sie meist nicht: In derselben Voranmeldung ziehst du sie als Vorsteuer wieder ab. Dafür gibt es in Lexware eigene Kategorien, oft mit „§ 13b“ im Namen.';
+/** § 15 Abs. 1 Nr. 4 UStG. Dass es meist nichts kostet, steht vorn: Sonst liest sich der Betrag wie eine Nachzahlung. */
+const owedByMost = (netCents?: number): string => `Meist kostet dich das nichts: In der Voranmeldung gibst du ${netCents === undefined ? 'sie' : `${euro(owedCents(netCents, owedPercent))} (${owedPercent} %)`} an und ziehst denselben Betrag gleich wieder ab. Das rechnet Lexware für dich, sobald der Beleg in einer Kategorie mit „§ 13b“ im Namen steht.`;
 const owedByTaxFree = 'Das gilt auch, wenn du selbst keine Umsatzsteuer berechnest, etwa als Kleinunternehmer: Du meldest sie dem Finanzamt direkt bei ELSTER und bekommst sie nicht zurück. Eine Kategorie mit „§13b“ hilft dir dabei in Lexware nicht.';
 /** Der Satz, den Lexware bei diesen Kategorien vorbelegt. */
 const owedPercent = 19;

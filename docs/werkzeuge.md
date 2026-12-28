@@ -306,7 +306,7 @@ Schreibt ein Angebot oder eine Rechnung nach dem letzten Beleg dieser Art, auf W
 | `neu[].menge` | Zahl, über 0 |  |
 | `neu[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
 | `neu[].preisJeEinheit` | Zahl, über 0 | In Euro |
-| `neu[].steuerProzent` | Zahl oder `null` | null: wie die anderen Positionen |
+| `neu[].steuerProzent` | Zahl oder `null` | 0, 7 oder 19, auch anders als die übrigen Positionen. 0 nur, wenn der Nutzer sagt, dass keine Umsatzsteuer darauf kommt. null: wie die anderen Positionen |
 | `gesamtrabatt` | Felder |  |
 | `gesamtrabatt.art` | `bleibt`, `keiner`, `prozent`, `euro` |  |
 | `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
@@ -348,7 +348,7 @@ Zeigt dir Angebote und Rechnungen, die noch Entwurf sind, mit allen Positionen. 
 | `neu[].menge` | Zahl, über 0 |  |
 | `neu[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
 | `neu[].preisJeEinheit` | Zahl, über 0 | In Euro |
-| `neu[].steuerProzent` | Zahl oder `null` | null: wie die anderen Positionen |
+| `neu[].steuerProzent` | Zahl oder `null` | 0, 7 oder 19, auch anders als die übrigen Positionen. 0 nur, wenn der Nutzer sagt, dass keine Umsatzsteuer darauf kommt. null: wie die anderen Positionen |
 | `gesamtrabatt` | Felder |  |
 | `gesamtrabatt.art` | `bleibt`, `keiner`, `prozent`, `euro` |  |
 | `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |
@@ -411,7 +411,7 @@ Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Bele
 | `neu[].menge` | Zahl, über 0 |  |
 | `neu[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
 | `neu[].preisJeEinheit` | Zahl, über 0 | In Euro |
-| `neu[].steuerProzent` | Zahl oder `null` | null: wie die anderen Positionen |
+| `neu[].steuerProzent` | Zahl oder `null` | 0, 7 oder 19, auch anders als die übrigen Positionen. 0 nur, wenn der Nutzer sagt, dass keine Umsatzsteuer darauf kommt. null: wie die anderen Positionen |
 | `gesamtrabatt` | Felder |  |
 | `gesamtrabatt.art` | `bleibt`, `keiner`, `prozent`, `euro` |  |
 | `gesamtrabatt.wert` | Zahl | Bei prozent und euro, sonst 0 |

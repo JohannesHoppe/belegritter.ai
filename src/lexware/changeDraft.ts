@@ -63,11 +63,26 @@ const numeric = (text: string) => Number(text.replaceAll('.', '').replace(',', '
 const quantities = 'input[name=quantity]', prices = 'input[name=netPrice], input[name=grossPrice]', reduction = 'input[name=totalReductionInput]';
 const save = 'Zwischenspeichern';
 
+/** Ob das Feld die Zahl annimmt. Lexware schreibt sie nach dem Verlassen des Felds um, etwa mit Tausenderpunkt. */
+async function shows(field: Locator, value: number): Promise<boolean> {
+  return field.evaluate((el, wanted) => new Promise<boolean>((resolve) => {
+    const since = performance.now(), look = () => {
+      const there = Number((el as HTMLInputElement).value.replaceAll('.', '').replace(',', '.')) === wanted;
+      if (there || performance.now() - since > 2000) resolve(there); else setTimeout(look, 50);
+    };
+    look();
+  }), value, { timeout: 10_000 });
+}
+
 /** Trägt eine Zahl ein und liest sie zurück. Lexware rundet beim Verlassen des Feldes. */
 async function put(field: Locator, value: number, what: string): Promise<void> {
-  await field.fill(german(value), { timeout: 10_000 }).catch(() => unknown(`Feld ${what}`));
-  await field.press('Tab');
-  if (numeric(await field.inputValue()) !== value) throw new Error(`Lexware übernimmt bei ${what} den Wert ${german(value, 0)} nicht.`);
+  // Baut Lexware die Zeile gerade neu auf, geht die erste Eingabe verloren. Ob sie steht, zeigt sich erst kurz danach.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await field.fill(german(value), { timeout: 10_000 }).catch(() => unknown(`Feld ${what}`));
+    await field.press('Tab');
+    if (await shows(field, value)) return;
+  }
+  throw new Error(`Lexware übernimmt bei ${what} den Wert ${german(value, 0)} nicht.`);
 }
 
 const rowOf = (page: Page, i: number) => page.locator(quantities).nth(i).locator('xpath=ancestor::*[.//input[@name="netPrice" or @name="grossPrice"] and .//*[@data-elementid="remove-line-item"]][1]');
@@ -103,11 +118,15 @@ async function addPosition(page: Page, { name, quantity, unit, unitCents, taxPer
   if (await units.inputValue() !== unit) throw new Error(`Die Einheit „${unit}“ kennt Lexware bei dir nicht. Nimm bitte eine andere, etwa Stunde, Tag, Stück oder pauschal.`);
   await put(row.locator('input[name=quantity]'), quantity, `„${name}“, Menge`);
   await put(row.locator(prices), unitCents / 100, `„${name}“, Preis`);
-  const tax = row.locator('[id=mui-component-select-taxRateId]'), rate = `USt ${german(taxPercent, 0)} %`, shows = async () => (await tax.innerText({ timeout: 10_000 }).catch(() => unknown('Steuersatz'))).replace(/\s+/g, ' ').trim();
-  if (await shows() !== rate) {
+  const tax = row.locator('[id=mui-component-select-taxRateId]'), rate = `USt ${german(taxPercent, 0)} %`, chosen = async () => (await tax.innerText({ timeout: 10_000 }).catch(() => unknown('Steuersatz'))).replace(/\s+/g, ' ').trim();
+  if (await chosen() !== rate) {
     await tax.click({ timeout: 10_000 });
-    await page.getByRole('option', { name: rate, exact: true }).first().click({ timeout: 10_000 }).catch(() => unknown(`Steuersatz „${rate}“`));
-    if (await shows() !== rate) unknown(`Steuersatz „${rate}“`);
+    // Lexware blendet diese Liste für Vorleseprogramme aus. Nach der Rolle gesucht, bliebe sie unsichtbar.
+    const option = page.locator('#menu-taxRateId [role=option]').filter({ hasText: new RegExp(`^\\s*${rate.replaceAll(' ', '\\s')}\\s*$`) });
+    await option.click({ timeout: 10_000 }).catch(() => unknown(`Steuersatz „${rate}“`));
+    // Beim Ausblenden steht der Eintrag kurz doppelt da.
+    await option.first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => unknown(`Steuersatz „${rate}“`));
+    if (await chosen() !== rate) unknown(`Steuersatz „${rate}“`);
   }
 }
 
@@ -129,7 +148,7 @@ async function setReduction(page: Page, discount: Discount): Promise<void> {
     const option = page.getByRole('option', { name: kind, exact: true });
     await select.click({ timeout: 10_000 });
     await option.click({ timeout: 10_000 }).catch(() => unknown(`Auswahl „${kind}“`));
-    await option.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => unknown(`Auswahl „${kind}“`));
+    await option.first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => unknown(`Auswahl „${kind}“`));
     if (await shown() !== kind) unknown(`Auswahl „${kind}“`);
   }
   await put(field, value, 'Gesamtrabatt');

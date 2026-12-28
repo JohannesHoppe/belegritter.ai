@@ -130,7 +130,7 @@ function factsOf(f: { [K in keyof typeof anschrift]: z.infer<(typeof anschrift)[
 }
 
 const einheit = z.string().describe('In der Einzahl, etwa Tag, Stunde, km, pauschal');
-const neu = z.array(z.object({ bezeichnung: z.string(), menge: z.number().positive(), einheit, preisJeEinheit: z.number().positive().describe('In Euro'), steuerProzent: z.number().nullable().describe('null: wie die anderen Positionen') })).describe('Zusätzliche Positionen');
+const neu = z.array(z.object({ bezeichnung: z.string(), menge: z.number().positive(), einheit, preisJeEinheit: z.number().positive().describe('In Euro'), steuerProzent: z.number().nullable().describe('0, 7 oder 19, auch anders als die übrigen Positionen. 0 nur, wenn der Nutzer sagt, dass keine Umsatzsteuer darauf kommt. null: wie die anderen Positionen') })).describe('Zusätzliche Positionen');
 const anders = { menge: z.number().positive().nullable(), preisJeEinheit: z.number().positive().nullable().describe('In Euro'), rabattProzent: prozent.nullable() };
 const ziel = {
   zahlungsziel: z.int().min(0).max(365).nullable().describe('Tage bis zur Zahlung, 0 heißt sofort fällig. null: wie in Lexware eingestellt'),

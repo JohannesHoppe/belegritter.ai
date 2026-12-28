@@ -156,6 +156,8 @@ test('unter den Positionen steht, ob die Preise netto sind und welche Umsatzsteu
   const total = (gross: number, percent?: number) => ({ currency: 'EUR', totalGrossAmount: gross, ...(percent ? { totalDiscountPercentage: percent } : {}) }) as typeof quote.totalPrice;
   assert.deepEqual(await seen({ lineItems: night('netAmount'), totalPrice: total(542.2) }), ['4 Nächte Große Wohnung: 440,00 €', '1 Stück Frühstückskorb: 60,00 €', 'Netto 500,00 €, dazu 19 % Umsatzsteuer: 11,40 €, 7 % Umsatzsteuer: 30,80 €']);
   assert.deepEqual((await seen({ lineItems: night('netAmount'), totalPrice: total(487.98, 10) })).slice(2), ['Rabatt auf alles: 10 %', 'Netto 450,00 €, dazu 19 % Umsatzsteuer: 10,26 €, 7 % Umsatzsteuer: 27,72 €']);
+  const withTax = [...night('netAmount'), { type: 'custom', name: 'Kurtaxe', quantity: 8, unitName: 'Stück', lineItemAmount: 16, unitPrice: { currency: 'EUR', netAmount: 2, taxRatePercentage: 0 } }];
+  assert.deepEqual((await seen({ lineItems: withTax, totalPrice: total(558.2) })).slice(3), ['Netto 516,00 €, dazu 19 % Umsatzsteuer: 11,40 €, 7 % Umsatzsteuer: 30,80 €', 'Ohne Umsatzsteuer: Kurtaxe']);
   assert.deepEqual((await seen({ lineItems: night('grossAmount'), taxConditions: { taxType: 'gross' }, totalPrice: total(500) })).slice(2), ['Die Preise sind brutto, darin 19 % Umsatzsteuer: 9,58 €, 7 % Umsatzsteuer: 28,79 €']);
   assert.deepEqual((await seen({ lineItems: night('netAmount'), totalPrice: total(999) })).slice(2), ['Die Preise sind netto, in der Summe steckt die Umsatzsteuer'], 'kommt er auf eine andere Summe, nennt er keine Beträge');
   assert.equal((await seen({ lineItems: night('netAmount'), taxConditions: { taxType: 'vatfree' }, totalPrice: total(500) })).length, 2);

@@ -302,7 +302,7 @@ test('berechnet ein Beleg Umsatzsteuer, die der Empfänger schuldet, gibt es kei
   assert.deepEqual([both.action, both.shares], ['ask', []]);
   assert.match(both.questions.find((q) => q.reason === 'noTax')!.message, /berechnet sind trotzdem 19 %/);
   const untaxed = decide(receipt('A1', { taxOnMe: true, positions: [{ text: 'Server', netCents: 3990, taxPercent: 0 }] }), { ...context, booked: earlier });
-  assert.match(untaxed.questions.find((q) => q.reason === 'noTax')!.message, /du die Umsatzsteuer schuldest.*Mit 19 % sind das 7,58 €.*Zahlen musst du sie meist nicht/);
+  assert.match(untaxed.questions.find((q) => q.reason === 'noTax')!.message, /^Diese Rechnung kommt ohne Umsatzsteuer, denn die meldest du selbst\. Meist kostet dich das nichts: In der Voranmeldung gibst du 7,58 € \(19 %\) an/);
 });
 
 test('Kleinunternehmer: Ohne Umsatzsteuer fragt er nur nach, wenn der Lieferant im Ausland sitzen könnte', () => {

@@ -27,7 +27,7 @@ after(async () => { await close(); logbook.close(); });
 
 const none: ItemsWish = { change: [], remove: [], add: [] };
 for (const [kind, tax, wishes] of [
-  ['invoice', 'net', [{ ...none, change: [{ at: 0, quantity: 3 }], discount: { percent: 5 } }, { change: [{ at: 0, discountPercent: 10 }], remove: [1], add: [{ name: 'Einweisung', quantity: 2, unit: 'Stunde', unitCents: 8000 }] }, { ...none, discount: { cents: 0 } }]],
+  ['invoice', 'net', [{ ...none, change: [{ at: 0, quantity: 3 }], discount: { percent: 5 } }, { change: [{ at: 0, discountPercent: 10 }], remove: [1], add: [{ name: 'Einweisung', quantity: 2, unit: 'Stunde', unitCents: 8000 }, { name: 'Kurtaxe', quantity: 32, unit: 'Stück', unitCents: 200, taxPercent: 0 }] }, { ...none, discount: { cents: 0 } }]],
   ['quotation', 'gross', [{ ...none, change: [{ at: 0, unitCents: 123450 }], discount: { cents: 2000 } }, { ...none, remove: [1], add: [{ name: 'Anfahrt', quantity: 1, unit: 'pauschal', unitCents: 6000 }] }, { ...none, discount: { percent: 7.5 } }, { ...none, discount: { cents: 15000 } }]],
 ] as ['invoice' | 'quotation', 'net' | 'gross', ItemsWish[]][]) {
   test(`${kind}, ${tax}: jede Änderung steht danach genauso in Lexware, und es bleibt ein Entwurf`, async () => {

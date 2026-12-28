@@ -1037,7 +1037,8 @@ test('der Knopf an einer Bareinzahlung fragt nach der Umbuchung aus der Kasse', 
   const { workbench, chat, close } = await openPractice({ business: businesses.baeckerei!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
-  await workbench.begin({ job: 'readTransactions' });
+  const { ok, text } = await workbench.begin({ job: 'readTransactions' });
+  assert.ok(ok, text);
   const [deposit, ...more] = workbench.transactions().filter((r) => r.fromCash);
   assert.deepEqual([deposit?.name, more.length], ['Bareinzahlung', 0]);
   chat.pressDeposit(deposit!.id);

@@ -13,6 +13,8 @@ export interface ItemsWish {
 }
 
 const german = new Intl.NumberFormat('de-DE');
+/** Sätze, die Lexware neben anderen im selben Beleg annimmt. 0 % hat etwa eine Abgabe, die nur weitergereicht wird. */
+const germanRates = [0, 7, 19];
 const percentage = (p: number) => p >= 0 && p < 100;
 
 /** Wendet die Änderungen an. Was nicht aufgeht, steht in `why`, statt still übergangen zu werden. */
@@ -36,9 +38,11 @@ export function applyItems(before: Position[], { change, remove, add, discount }
   for (const { name, quantity, unit, unitCents, taxPercent } of add) {
     if (!name.trim() || !(quantity > 0) || !(Number.isInteger(unitCents) && unitCents > 0)) return { why: 'Eine neue Position braucht Bezeichnung, Menge und Preis über 0.' };
     const rate = taxPercent ?? (rates.length === 1 ? rates[0] : undefined);
-    if (rate === undefined || !rates.includes(rate)) return { why: `Für „${name.trim()}“ fehlt ein Steuersatz, der schon im Entwurf steht: ${rates.map((r) => `${r} %`).join(' oder ')}.` };
+    // Weist der Beleg nirgends Umsatzsteuer aus, darf der Betrieb womöglich keine berechnen.
+    const possible = rates.some((r) => r > 0) ? [...new Set([...rates, ...germanRates])].sort((x, y) => x - y) : rates;
+    if (rate === undefined || !possible.includes(rate)) return { why: `Für „${name.trim()}“ fehlt der Steuersatz. Möglich ${possible.length === 1 ? 'ist' : 'sind'} hier ${possible.map((r) => `${r} %`).join(' oder ')}.` };
     added.push({ name: name.trim(), quantity, unit: unit.trim() || 'pauschal', unitCents, taxPercent: rate });
-    said.push(`Neu: ${name.trim()}`);
+    said.push(`Neu: ${name.trim()}${rates.includes(rate) ? '' : rate === 0 ? ', ohne Umsatzsteuer' : `, mit ${rate} % Umsatzsteuer`}`);
   }
   if (discount?.percent !== undefined && !percentage(discount.percent)) return { why: 'Der Rabatt auf alles muss zwischen 0 und 100 % liegen.' };
   if (discount?.cents !== undefined && !(Number.isInteger(discount.cents) && discount.cents >= 0)) return { why: 'Der Rabatt auf alles darf nicht negativ sein.' };

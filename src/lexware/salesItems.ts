@@ -32,8 +32,10 @@ export function totalLines(items: Position[], taxType: string, discount: Discoun
   const rebate = discount.percent ? [`Rabatt auf alles: ${numbers.format(discount.percent)} %`] : discount.cents ? [`Rabatt auf alles: ${euro(discount.cents)}`] : [];
   // Bei allen anderen Arten, etwa § 13b oder steuerfrei, steht auf dem Beleg keine Umsatzsteuer.
   if (taxType !== 'net' && taxType !== 'gross') return rebate;
-  const tax = { type: taxType, percent: 0 } as const, shares = taxShares(items, tax, discount).filter((s) => s.cents !== 0).map((s) => `${numbers.format(s.percent)} % Umsatzsteuer: ${euro(s.cents)}`).join(', ');
-  return [...rebate, !shares ? 'Darin ist keine Umsatzsteuer' : taxType === 'net' ? `Netto ${euro(salesTotals(items, tax, discount).netCents)}, dazu ${shares}` : `Die Preise sind brutto, darin ${shares}`];
+  const tax = { type: taxType, percent: 0 } as const, free = items.filter((i) => i.taxPercent === 0).map((i) => i.name).join(', ');
+  const shares = taxShares(items, tax, discount).filter((s) => s.cents !== 0).map((s) => `${numbers.format(s.percent)} % Umsatzsteuer: ${euro(s.cents)}`).join(', ');
+  if (!shares) return [...rebate, 'Darin ist keine Umsatzsteuer'];
+  return [...rebate, taxType === 'net' ? `Netto ${euro(salesTotals(items, tax, discount).netCents)}, dazu ${shares}` : `Die Preise sind brutto, darin ${shares}`, ...(free ? [`Ohne Umsatzsteuer: ${free}`] : [])];
 }
 /** Dasselbe für einen Beleg aus Lexware. Kommt die eigene Rechnung auf eine andere Summe, nennt er keine Beträge. */
 export function totalsIn(sales: Pick<FullSales, 'lineItems' | 'taxConditions' | 'totalPrice'>): string[] {

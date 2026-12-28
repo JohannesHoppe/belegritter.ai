@@ -875,7 +875,7 @@ export class Chat {
     const { row, shares, named, doubts, needsMeal } = await this.#tools.workbench.planAnswer(id, said);
     const parts = (named?.parts ?? []).map((p) => `„${row.positions?.[p.position - 1]?.text ?? row.supplier}“ geht auf ${p.category}`);
     if (needsMeal && !meal) throw new Refused('meal', 'Zu einem Geschäftsessen gehören der Anlass und alle Teilnehmer.');
-    const as = shares.map((s) => s.owed ? `${s.category}, ${euro(s.grossCents)} ohne Umsatzsteuer. Die ${s.taxPercent} %, also ${euro(owedCents(s.grossCents, s.taxPercent))}, schuldest du dem Finanzamt selbst.` : `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer${s.lost ? ', die du nicht zurückbekommst' : ''}`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
+    const as = shares.map((s) => s.owed ? `${s.category}, ${euro(s.grossCents)} ohne Umsatzsteuer. Die ${s.taxPercent} %, also ${euro(owedCents(s.grossCents, s.taxPercent))}, meldest du dem Finanzamt selbst.` : `${s.category}, ${euro(s.grossCents)} mit ${s.taxPercent} % Umsatzsteuer${s.lost ? ', die du nicht zurückbekommst' : ''}`), label = `${row.supplier}${row.number ? `, Nr. ${row.number}` : ''}`;
     // Was der Nutzer nicht selbst so genannt hat, war ein Vorschlag der KI. Das steht dann im Logbuch.
     const heard = (this.#cause ?? '').toLowerCase(), suggested = [named?.category, ...(named?.parts ?? []).map((p) => p.category)].some((c) => c !== undefined && !heard.includes(c.toLowerCase())), model = suggested ? this.#tools.mind?.model : undefined;
     const asset = shares.some(needsAsset) ? true as const : undefined, small = shares.find(tooSmallForAsset);

@@ -23,7 +23,7 @@ const form = () => `<!doctype html><meta charset="utf-8"><body><h1>Angebot bearb
 const state = ${JSON.stringify(fake.other ? { ...state, rows: state.rows.map((r) => ({ ...r, quantity: 9 })) } : state)}, german = (n) => n.toFixed(2).replace('.', ','), read = (t) => Number(t.replaceAll('.', '').replace(',', '.'));
 const make = (html) => { const t = document.createElement('div'); t.innerHTML = html; return t.firstChild; }, by = (id) => document.querySelector('[data-testid=' + id + ']');
 const bind = (el, change) => el.addEventListener('blur', () => { change(read(el.value) || 0); el.value = german(read(el.value) || 0); });
-const list = (el, options, choose) => { const box = make('<ul role="listbox"></ul>'); for (const o of options) { const li = make('<li role="option">' + o + '</li>'); li.onclick = () => { box.remove(); choose(o); }; box.append(li); } el.after(box); };
+const list = (el, options, choose, menu = '<ul role="listbox"></ul>') => { const box = make(menu); for (const o of options) { const li = make('<li role="option">' + o + '</li>'); li.onclick = () => { li.after(li.cloneNode(true)); setTimeout(() => box.remove(), 100); choose(o); }; box.append(li); } el.after(box); };
 function row(r) {
   const el = make('<section><input name="name" role="combobox"><input name="quantity"><input role="combobox" class="unit"><input name="netPrice"><input name="discountPercentage"><div id="mui-component-select-taxRateId"></div><button data-elementid="remove-line-item">weg</button></section>'), q = (s) => el.querySelector(s);
   q('[name=name]').value = r.name; q('[name=quantity]').value = german(r.quantity); q('.unit').value = r.unit; q('[name=netPrice]').value = german(r.price); q('[name=discountPercentage]').value = german(r.percent); q('div').textContent = 'USt ' + r.tax + ' %';
@@ -31,7 +31,7 @@ function row(r) {
   bind(q('[name=quantity]'), (n) => { r.quantity = n; }); bind(q('[name=netPrice]'), (n) => { r.price = n; }); bind(q('[name=discountPercentage]'), (n) => { r.percent = n; });
   if (${fake.limps === true}) q('[name=quantity]').addEventListener('blur', (e) => { e.target.value = german(1); });
   q('.unit').onclick = (e) => list(e.target, ['Stunde', 'Tag', 'pauschal'], (o) => { r.unit = e.target.value = o; });
-  q('div').onclick = (e) => list(e.target, ['USt 19 %', 'USt 7 %'], (o) => { r.tax = Number(o.split(' ')[1]); e.target.textContent = o; });
+  q('div').onclick = (e) => list(e.target, ['USt 19 %', 'USt 7 %', 'USt 0 %'], (o) => { r.tax = Number(o.split(' ')[1]); e.target.textContent = o; }, '<div id="menu-taxRateId" aria-hidden="true"></div>');
   q('button').onclick = () => { state.rows.splice(state.rows.indexOf(r), 1); el.remove(); };
   rows.append(el);
 }
@@ -50,7 +50,7 @@ by('add-article-button').onclick = () => { const r = { name: '', quantity: 1, un
 by('total_discount-button').onclick = () => { state.reduction = { kind: 'Prozent', value: 0 }; reduce(); };
 // Wie in Lexware kommt eine Eingabe erst nach einer Weile in dem Stand an, den es speichert und zusammenzählt.
 let kept = JSON.stringify(state);
-const sum = () => { const { rows, reduction: r } = JSON.parse(kept), net = rows.reduce((t, i) => t + Math.round(i.quantity * i.price * 100 * (1 - i.percent / 100)), 0), left = net - (r ? (r.kind === 'Prozent' ? Math.round(net * r.value / 100) : r.value * 100) : 0); return (left + Math.round(left * 0.19) + ${fake.sum ?? 0}) / 100; };
+const sum = () => { const { rows, reduction: r } = JSON.parse(kept), net = rows.reduce((t, i) => t + Math.round(i.quantity * i.price * 100 * (1 - i.percent / 100)), 0), left = net - (r ? (r.kind === 'Prozent' ? Math.round(net * r.value / 100) : r.value * 100) : 0); taxed = (p) => rows.reduce((t, i) => t + (i.tax === p ? Math.round(i.quantity * i.price * 100 * (1 - i.percent / 100)) : 0), 0), tax = [19, 7].reduce((t, p) => t + Math.round((net ? taxed(p) * left / net : 0) * p / 100), 0); return (left + tax + ${fake.sum ?? 0}) / 100; };
 setInterval(() => { const now = JSON.stringify(state); setTimeout(() => { kept = now; total.textContent = german(sum()) + ' €'; }, 400); }, 50);
 by('update-voucher-button').onclick = () => fetch('/gespeichert', { method: 'POST', body: kept });
 </script>`;
@@ -86,7 +86,7 @@ function setUp(next: Fake = {}, reduction: Reduction | null = null) {
   const logbook = new Logbook(':memory:'), view = (fields: ItemsWish) => planDraftChange(api, { id: 'a-1', kind: 'quotation', wish: 'Ändere den Entwurf', fields });
   return { logbook, view, go: async (fields: ItemsWish, shown?: DraftChange) => changeDraft(page, api, logbook, shown ?? await view(fields), { kind: 'user', device: 'desktop' }, { waitMs: 1200, fillMs: 1500 }) };
 }
-const rows = () => state.rows.map((r) => [r.name, r.quantity, r.unit, r.price, r.percent]);
+const rows = () => state.rows.map((r) => [r.name, r.quantity, r.unit, r.price, r.percent, ...(r.tax === 19 ? [] : [r.tax])]);
 
 const none: ItemsWish = { change: [], remove: [], add: [] }, three: ItemsWish = { ...none, change: [{ at: 0, quantity: 3 }] };
 
@@ -96,6 +96,7 @@ test('ändert Menge, Preis, Rabatt und Positionen genau wie gezeigt und bleibt b
     [{ ...none, change: [{ at: 0, unitCents: 123450 }], discount: { cents: 20000 } }, [['Workshop', 2, 'Tag', 1234.5, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], { kind: 'Betrag', value: 200 }],
     [{ ...none, change: [{ at: 0, discountPercent: 10 }], remove: [1] }, [['Workshop', 2, 'Tag', 900, 10]], null],
     [{ ...none, add: [{ name: 'Einweisung', quantity: 2, unit: 'Stunde', unitCents: 8000 }] }, [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0], ['Einweisung', 2, 'Stunde', 80, 0]], null],
+    [{ ...none, add: [{ name: 'Kurtaxe', quantity: 32, unit: 'pauschal', unitCents: 200, taxPercent: 0 }] }, [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0], ['Kurtaxe', 32, 'pauschal', 2, 0, 0]], null],
     [{ ...none, discount: { cents: 0 } }, [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], null, { kind: 'Prozent', value: 5 }],
     [{ ...none, discount: { cents: 2000 } }, [['Workshop', 2, 'Tag', 900, 0], ['Anfahrt', 1, 'pauschal', 60, 0]], { kind: 'Betrag', value: 20 }, { kind: 'Prozent', value: 5 }],
   ] as [ItemsWish, unknown[][], Reduction | null, Reduction?][]) {

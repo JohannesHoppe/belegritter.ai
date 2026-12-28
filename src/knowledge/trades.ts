@@ -86,7 +86,7 @@ export const trades = {
   ferienwohnung: {
     name: 'Ferienwohnung',
     everyday: 'Buchungen direkt und über Portale, die ihre Provision einzeln oder gesammelt abrechnen. Reinigung, Wäsche, Energie, Reparaturen, Möbel, Abgaben an die Gemeinde.',
-    watch: 'Frag bei einer Auszahlung vom Portal, was der Gast bezahlt hat, denn die Provision ist oft schon abgezogen. Portale rechnen häufig aus dem Ausland ab. Bei der eigenen Nutzung der Wohnung frag nach, was davon betrieblich ist.',
+    watch: 'Frag bei einer Auszahlung vom Portal, was der Gast bezahlt hat, denn die Provision ist oft schon abgezogen. Portale rechnen häufig aus dem Ausland ab. Bei der eigenen Nutzung der Wohnung frag nach, was davon betrieblich ist. Schreibst du einem Gast eine Rechnung und steht keine Kurtaxe darin, frag einmal, ob sie dazukommt und wie hoch sie ist.',
     topics: ['auszahlungen', 'leistung_ausland', 'steuerfrei', 'anschaffungen', 'kleinunternehmer'],
   },
 } as const satisfies Record<string, Trade>;
