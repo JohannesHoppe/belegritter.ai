@@ -1422,11 +1422,13 @@ test('Anlass, Gäste, Verwendungszweck und Mailtext erfährt der Assistent nicht
 
 test('wer einmal versteckt war, bleibt es auch nach einem Neustart', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, 'chat.db'), store = new ChatStore(path);
   store.people = [{ name: 'Emil Tannenzapfen', also: ['Tannenzapfen'] }];
+  store.close();
   let hidden = '';
   const { say } = setUp(t, { path, assistant: async ({ aliases }) => { hidden = aliases.hide('Emil Tannenzapfen, Tannenzapfen'); return 'Moin.'; } });
+  // Erst nach dem Schließen: Windows löscht keine offene Datei.
+  t.after(() => rm(dir, { recursive: true, force: true }));
   await say('Guten Morgen');
   assert.equal(hidden, '[Person 1], [Person 1]');
 });
