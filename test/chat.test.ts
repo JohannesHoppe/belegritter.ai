@@ -1652,6 +1652,10 @@ test('nach dem Stand gefragt nennt er auch Rechnungen, die noch Entwurf sind', a
   const { order, last } = setUp(t);
   await order({ command: 'status' });
   assert.match(last().items!.join('\n'), /^Noch Entwurf, der Kunde hat nichts davon: Schmiede Amboss, Nr\. RE-1007/m);
+  assert.match(last().items!.join('\n'), /magst:\nIch rechne dir die Umsatzsteuer für November 2026 zusammen, bevor du sie abgibst$/);
+  const without = setUp(t, { smallBusiness: true });
+  await without.order({ command: 'status' });
+  assert.doesNotMatch(without.last().items!.join('\n'), /Umsatzsteuer/);
 });
 
 test('kommt er nicht an die Umsätze, sagt er bei Überfälligem dazu, dass das Geld schon da sein kann', async (t) => {

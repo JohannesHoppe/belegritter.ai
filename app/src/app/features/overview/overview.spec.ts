@@ -47,6 +47,21 @@ describe('Übersicht', () => {
     expect(document.body.textContent).toContain('Alles gebucht und zugeordnet.');
   });
 
+  it('sagt, was genau noch offen ist', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('read');
+    const base = overviewOf('read');
+    events.send({ type: 'changed', what: ['overview'] });
+    http.expectOne('/api/overview').flush({
+      ...base,
+      open: { ...base.open, receipts: 0, questions: 1, transactions: 3 },
+    });
+    const fixture = TestBed.createComponent(OverviewPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(get('open-count').textContent).toBe('Noch offen: 1 Rückfrage und 3 Umsätze');
+  });
+
   it('meldet, was vielleicht doppelt bezahlt ist', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('read');

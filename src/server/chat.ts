@@ -1053,8 +1053,10 @@ export class Chat {
       ...list('Passt eindeutig, muss nur noch zugeordnet werden', sure.map(paid)),
     ];
     const waiting = list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel));
+    // Ob und wann er sie abgeben muss, steht nirgends in Lexware. Deshalb ist es ein Angebot und keine Mahnung.
+    const month = shiftMonth(this.#tools.today().slice(0, 7), -1), vat = workbench.taxFree || later.some((f) => /voranmeldung|umsatzsteuer/i.test(f.text)) ? [] : [`Ich rechne dir die Umsatzsteuer für ${monthLabel(month)} zusammen, bevor du sie abgibst`];
     const under = (heading: string, all: string[]) => (all.length > 0 ? [heading, ...all] : []), unfinished = books.length + mine.length > 0;
-    const items = [...under('Das musst du noch tun:', [...books, ...money]), ...under('Das erledige ich, sobald du es sagst:', [...mine, ...waiting, ...(unfinished && !transactionsRead ? ['Die Umsätze von der Bank holen und den Belegen zuordnen'] : [])]), ...under('Daran erinnere ich dich:', cut(later.map((f) => `${german(f.day)}: ${f.text}`)))];
+    const items = [...under('Das musst du noch tun:', [...books, ...money]), ...under('Das erledige ich, sobald du es sagst:', [...mine, ...waiting, ...(unfinished && !transactionsRead ? ['Die Umsätze von der Bank holen und den Belegen zuordnen'] : [])]), ...under('Daran erinnere ich dich:', cut(later.map((f) => `${german(f.day)}: ${f.text}`))), ...under(unfinished ? 'Danach, wenn du magst:' : 'Wenn du magst:', vat)];
     this.#say({
       text: unfinished ? 'Das ist offen:' : !transactionsRead ? 'Bei den Belegen ist nichts offen. Die Umsätze habe ich noch nicht geholt.' : money.length + waiting.length > 0 ? 'Gebucht und zugeordnet ist alles. Das bleibt noch:' : 'Alles erledigt. Gerade ist nichts offen.',
       ...(items.length > 0 ? { items } : {}), ...(open.questions > 0 ? { page: 'questions' as const } : unfinished ? { page: 'overview' as const } : {}),

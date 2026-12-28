@@ -56,8 +56,18 @@ export class OverviewPage {
         : this.left()
           ? `Bei mir ist alles erledigt. ${plural(this.left(), 'Beleg liegt', 'Belege liegen')} noch bei dir.`
           : 'Alles gebucht und zugeordnet. Gut gekämpft!'
-      : `Noch ${plural(this.count(), 'Aufgabe', 'Aufgaben')} offen`,
+      : `Noch offen: ${this.openThings()}`,
   );
+  /** Dieselben Zahlen wie auf den Kacheln darunter, damit niemand rätselt, was gezählt wurde. */
+  private openThings(): string {
+    const { questions = 0, receipts = 0, transactions = 0 } = this.overview()?.open ?? {};
+    const things = [
+      ...(questions ? [plural(questions, 'Rückfrage', 'Rückfragen')] : []),
+      ...(receipts ? [plural(receipts, 'neuer Beleg', 'neue Belege')] : []),
+      ...(transactions ? [plural(transactions, 'Umsatz', 'Umsätze')] : []),
+    ];
+    return new Intl.ListFormat('de').format(things);
+  }
 
   readonly toPay = computed(() => {
     const pay = this.overview()?.toPay;
