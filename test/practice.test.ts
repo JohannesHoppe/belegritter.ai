@@ -719,6 +719,21 @@ test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen R
   assert.match(untraced.join('|'), /^Tankhof Zapfsäule: [\d,.]+.€$/, 'an der Tankstelle bezahlt, aber womit?');
 });
 
+test('was die Miete gekostet hat, zählt er aus den Belegen dieser Kategorie zusammen', async (t) => {
+  let category = 'Miete';
+  const { workbench, chat, close } = await openPractice({ business: businesses.yoga!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { const [seen] = await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, category, said: '' }, 'Jahr'); return seen!.lacks || seen!.failed ? seen!.text : 'NICHTS'; } } });
+  t.after(close);
+  await workbench.start();
+  const booked = workbench.documentsLike((e) => e.name === 'Kulturhaus Alte Mühle e. V.' && e.status !== 'unchecked');
+  assert.ok(booked.length > 1);
+  const ask = async (what: string) => { category = what; chat.say(`Was hab ich dieses Jahr für ${what} bezahlt?`); await chat.settled(); return chat.page().messages.at(-1)!; };
+  const { text, items } = await ask('Miete');
+  assert.ok(text.startsWith(`2026, Miete/Pacht: ${euro(booked.reduce((s, e) => s + e.grossCents, 0))} aus ${booked.length} Belegen`), text);
+  assert.match(items!.join('\n'), /^Gezählt habe ich: Kulturhaus Alte Mühle e\. V\.\n.*noch nicht gebucht\. Ob davon etwas dazugehört/);
+  assert.match((await ask('Bewirtung')).text, /Unter „Bewirtung“ ist nichts gebucht/);
+  assert.match((await ask('Drachenfutter')).text, /Eine Kategorie „Drachenfutter“ gibt es in Lexware nicht/);
+});
+
 test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest wird genannt', async (t) => {
   const { workbench, chat, close } = await openPractice({ business: businesses.yoga!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, said: '' }, 'Jahr'); return 'NICHTS'; } } });
   t.after(close);

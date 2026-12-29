@@ -32,6 +32,8 @@ const everyday: [string, RegExp][] = [
   ['Mach der Burg Zinne eine Rechnung wie letztes Mal, aber mit 3 Tagen Workshop', /draftLikeLast.*"quantity":3/],
   ['Was hab ich im November verdient?', /readMonth.*2026-11/],
   ['Was hab ich von Juli bis September insgesamt eingenommen und ausgegeben?', /sumPeriod.*2026-07.*2026-09/],
+  ['Was hab ich dieses Jahr für die Miete bezahlt?', /sumPeriod.*2026-01.*2026-12.*"category":"Miete/],
+  ['Wie viel hab ich 2026 vertankt?', /sumPeriod.*2026-01.*2026-12.*"category"/],
   ['Wie viel ging dieses Jahr an Turmfunk?', /sumPeriod.*2026-01.*2026-12.*Turmfunk/],
   ['Die Zahlungen, die du vorgeschlagen hast, passen alle. Ordne sie zu.', /confirmPayments/],
   ['Merk dir, dass ich Diesel immer mit der Firmenkarte zahle', /remember.*Diesel/],

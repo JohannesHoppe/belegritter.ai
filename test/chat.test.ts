@@ -912,6 +912,12 @@ test('sieht der Assistent nur für sich nach, bleibt das Gespräch leer', async 
   assert.equal(seen[0]!.items!.at(-1), 'Auf dem Beleg von Turmfunk steht: „Bei Zahlung bis 24.12.2026 abzüglich 2 % Skonto“');
 });
 
+test('das Zeichen fürs Schweigen steht nie im Gespräch, auch wenn er dazu noch etwas sagt', async (t) => {
+  const answers = ['NICHTS. Hinweis: Einer liegt noch im Ordner.', 'Das passt so.\n\nNICHTS', 'Daran ist nichts zu ändern.'];
+  const { say, last } = setUp(t, { assistant: async () => answers.shift()! });
+  for (const wanted of ['Hinweis: Einer liegt noch im Ordner.', 'Das passt so.', 'Daran ist nichts zu ändern.']) { await say('Und?'); assert.equal(last().text, wanted); }
+});
+
 test('nach dem bloßen Ansehen neuer Belege erfährt er, wie er sie zum Buchen vorlegt', async (t) => {
   let seen: Shown[] = [];
   const { say, did, finish } = setUp(t, { patienceMs: 5000, receipts: [{ id: 'b1', supplier: 'Turmfunk', state: 'question', reason: 'Gilt das auch hier?' }], assistant: async ({ run }) => {

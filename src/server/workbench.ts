@@ -63,6 +63,7 @@ import { prepareEach, type TransferOrder, type TransferJob } from '../lexware/pr
 import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
 import type { BwaPeriod } from '../lexware/bwa.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
+import { spentOn, type Spent } from '../flow/spentOn.ts';
 import { searchMail } from '../flow/searchMail.ts';
 import { MailSignedOut } from '../mail/googleSignIn.ts';
 import { Amazon, isAmazon, orderQueries } from '../portals/amazon.ts';
@@ -2435,6 +2436,13 @@ export class Workbench {
     const left = this.#left(), own = this.#entries.filter((e) => left.has(e.id) && !left.get(e.id)!.finished);
     const entries = listed.map((e) => (collectiveContact.test(e.name) && real(e) ? { ...e, name: real(e) } : e));
     return { ...periodSums(entries, period, (e) => !left.has(e.id) && fits(e)), aside: periodSums(own, period, fits).unbooked };
+  }
+
+  /** Was in einem Zeitraum für eine Kategorie ausgegeben wurde, etwa für Miete. `unbooked` hat noch keine Kategorie und fehlt darin. */
+  async spent(period: Period, category: string): Promise<Spent & { unbooked: number }> {
+    const { live, api } = this.#tools, left = this.#left(), entries = this.#entries.filter((e) => !left.has(e.id));
+    const sum = await this.#safely(() => live.step('api', 'Ich lese, unter welcher Kategorie deine Ausgaben stehen.', () => spentOn(api, entries, { ...period, category }, () => live.mayContinue())));
+    return { ...sum, unbooked: periodSums(entries, period, (e) => isExpense(e.type)).unbooked };
   }
 
   /** Liest das Kassenbuch, wenn in einem der Monate Tageseinnahmen fehlen. Dort stehen vielleicht welche ohne Beleg. */

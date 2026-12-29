@@ -450,9 +450,11 @@ export class Chat {
         }));
         // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
         if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
+        // Manchmal setzt er das Zeichen fürs Schweigen vor oder hinter einen Satz. Der Nutzer liest nur den Satz.
+        const words = answer.replace(/^NICHTS\P{L}+(?=\p{L})/u, '').replace(/(?<=\S)\s+NICHTS\P{L}*$/u, '');
         // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
-        const asked = store.waiting().find((m) => produced.includes(m.id)), added = asked ? besideQuestion(answer, [asked.text, ...asked.items ?? []].join(' ')) : answer;
-        const silent = /^NICHTS\W*$/.test(answer) || (answer !== '' && added === '');
+        const asked = store.waiting().find((m) => produced.includes(m.id)), added = asked ? besideQuestion(words, [asked.text, ...asked.items ?? []].join(' ')) : words;
+        const silent = /^NICHTS\W*$/.test(words) || (words !== '' && added === '');
         // Er hat nur für sich nachgesehen und dann nichts gesagt. Ohne Antwort bliebe die Frage des Nutzers liegen.
         if (silent && produced.length === 0 && forHim) this.#say({ text: forHim.text, ...(forHim.items ? { items: forHim.items } : {}) });
         else if (added && !(silent && (pickUp || produced.length > 0))) {
@@ -597,8 +599,9 @@ export class Chat {
     if (!assistant) return;
     if (shown.some((s) => s.waiting)) return;
     this.#results.push(...shown);
+    const questions = this.#tools.workbench.questions().length;
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
-    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Was dort über Belege und Buchungen steht, kommt vom Programm und stimmt. Stell davon nichts richtig.'} Ob in der Buchhaltung sonst noch etwas offen ist, weißt du daraus nicht, behaupte es also nicht. Ist zu diesem Auftrag nichts mehr zu tun, antworte nur: NICHTS)`, { pickUp: true }));
+    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Was dort über Belege und Buchungen steht, kommt vom Programm und stimmt. Stell davon nichts richtig.'} ${questions > 0 ? `Sollten Belege gebucht oder aufgeräumt werden, ${questions === 1 ? 'gehört dazu noch eine offene Rückfrage' : `gehören dazu noch ${questions} offene Rückfragen`}: Sieh mit „rueckfragen“ nach und leg dem Nutzer gleich die erste vor.` : ''} Ob in der Buchhaltung sonst noch etwas offen ist, weißt du daraus nicht, behaupte es also nicht. Ist zu diesem Auftrag nichts mehr zu tun, antworte nur: NICHTS)`, { pickUp: true }));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -1465,11 +1468,20 @@ export class Chat {
     this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${oneOrMany(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
   }
 
-  async #sumPeriod({ period, name }: OrderOf<'sumPeriod'>): Promise<void> {
+  async #sumPeriod({ period, name, category }: OrderOf<'sumPeriod'>): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
-    const { income, expenses, unbooked, aside, names } = await workbench.sums(period, name);
     const { from, to } = period, year = from.slice(0, 4), when = from === `${year}-01` && to === `${year}-12` ? year : span(period);
+    if (category) {
+      const { count, cents: spent, categories, names, unbooked } = await workbench.spent(period, category);
+      const missing = unbooked > 0 ? [`${oneOrMany(unbooked, 'Eine Ausgabe ist', 'Ausgaben sind')} noch nicht gebucht. Ob davon etwas dazugehört, steht erst danach fest.`] : [];
+      if (count === 0) return this.#lack('none', { text: `${when}: Unter „${category}“ ist nichts gebucht.`, ...(missing.length > 0 ? { items: missing } : {}) });
+      return this.#say({
+        text: `${when}, ${categories.join(' und ')}: ${euro(spent)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}, nach Belegdatum${workbench.taxFree ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
+        items: [`Gezählt habe ich: ${cut(names).join(', ')}`, ...missing],
+      });
+    }
+    const { income, expenses, unbooked, aside, names } = await workbench.sums(period, name);
     const line = (label: string, { count, cents }: { count: number; cents: number }) => `${label}: ${euro(cents)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}`;
     if (income.count + expenses.count + unbooked + aside === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
     this.#say({

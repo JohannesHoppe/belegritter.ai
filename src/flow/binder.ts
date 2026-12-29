@@ -19,7 +19,7 @@ export const binderFolder = 'mappen';
 const titles = { expenses: 'Belege', income: 'Einnahmen', all: 'Alle Belege' };
 
 interface Sale { totalPrice: { totalTaxAmount?: number } }
-interface Voucher { taxType: string; totalTaxAmount?: number; files: string[]; voucherItems: { amount: number; taxAmount: number; categoryId: string }[] }
+export interface Voucher { taxType: string; totalTaxAmount?: number; files: string[]; voucherItems: { amount: number; taxAmount: number; categoryId: string }[] }
 interface Line { entry: Entry; sign: number; categories: string[]; matchingCents: number; taxCents: number; files: string[]; /** Wo Lexware selbst geschriebene Rechnungen dieser Art führt. */ own?: string }
 
 const cents = (euros: number) => Math.round(euros * 100);
@@ -33,6 +33,27 @@ function ending(file: Uint8Array): string {
   return starts(0x25, 0x50, 0x44, 0x46) ? '.pdf' : starts(0xff, 0xd8, 0xff) ? '.jpg' : starts(0x89, 0x50, 0x4e, 0x47) ? '.png' : isXml(file) ? '.xml' : '.bin';
 }
 
+/** Alle Kategorien von Lexware und die, die der Nutzer meint. Ohne Wunsch fehlt `wanted`, dann zählt jede. */
+export async function categoriesLike(api: Pick<PublicApi, 'get'>, category: string): Promise<{ names: Map<string, string>; wanted: Set<string> }>;
+export async function categoriesLike(api: Pick<PublicApi, 'get'>, category?: string): Promise<{ names: Map<string, string>; wanted: Set<string> | undefined }>;
+export async function categoriesLike(api: Pick<PublicApi, 'get'>, category?: string): Promise<{ names: Map<string, string>; wanted: Set<string> | undefined }> {
+  const names = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
+  if (!category) return { names, wanted: undefined };
+  const named = (text: string) => new Set([...names].filter(([, name]) => plain(name).includes(plain(text))).map(([id]) => id));
+  let wanted = named(category);
+  // „Tankbelege“ sagt jeder, in Lexware heißt die Kategorie „Kraftstoff/Ladestrom“.
+  const meant = wanted.size === 0 ? categoryWords.find(([pattern]) => pattern.test(category))?.[1] : undefined;
+  if (meant) wanted = named(meant);
+  if (wanted.size === 0) throw new Error(`Eine Kategorie „${category}“ gibt es in Lexware nicht. Schreib sie bitte so, wie sie dort heißt.`);
+  return { names, wanted };
+}
+
+/** Der Teil eines Belegs, der in die gesuchten Kategorien gehört, mit Umsatzsteuer. */
+export function inCategories({ taxType, voucherItems }: Voucher, wanted?: Set<string>): { items: Voucher['voucherItems']; cents: number } {
+  const items = voucherItems.filter((i) => !wanted || wanted.has(i.categoryId));
+  return { items, cents: items.reduce((sum, i) => sum + cents(i.amount) + (taxType === 'net' ? cents(i.taxAmount) : 0), 0) };
+}
+
 /**
  * Sammelt gebuchte Ausgaben und Einnahmen samt Dateien in einem neuen Ordner, dazu eine Übersicht als Tabelle. In Lexware wird nur gelesen.
  * Der Ordner erscheint erst, wenn er vollständig ist: Eine halbe Mappe sähe aus wie eine ganze.
@@ -40,13 +61,7 @@ function ending(file: Uint8Array): string {
 export async function collectBinder(api: Pick<PublicApi, 'get' | 'download'>, root: string, wish: BinderWish, mayContinue: () => void = () => {}): Promise<Binder> {
   const kind = wish.kind ?? 'expenses';
   if (wish.category && kind !== 'expenses') throw new Error('Nach einer Kategorie suche ich nur bei Ausgaben. Rechnungen, die du in Lexware schreibst, haben dort keine.');
-  const names = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
-  const named = (text: string) => new Set([...names].filter(([, name]) => plain(name).includes(plain(text))).map(([id]) => id));
-  let wanted = wish.category ? named(wish.category) : undefined;
-  // „Tankbelege“ sagt jeder, in Lexware heißt die Kategorie „Kraftstoff/Ladestrom“.
-  const meant = wanted?.size === 0 ? categoryWords.find(([pattern]) => pattern.test(wish.category!))?.[1] : undefined;
-  if (meant) wanted = named(meant);
-  if (wanted && wanted.size === 0) throw new Error(`Eine Kategorie „${wish.category}“ gibt es in Lexware nicht. Schreib sie bitte so, wie sie dort heißt.`);
+  const { wanted, names } = await categoriesLike(api, wish.category);
 
   const inPeriod = (await readEntries(api)).filter((e) => ((kind !== 'income' && isExpense(e.type)) || (kind !== 'expenses' && isIncome(e.type))) && e.date && e.date.slice(0, 7) >= wish.from && e.date.slice(0, 7) <= wish.to
     && (!wish.supplier || containsName(e.name, wish.supplier)));
@@ -59,12 +74,11 @@ export async function collectBinder(api: Pick<PublicApi, 'get' | 'download'>, ro
       lines.push({ entry, sign, own, files: [entry.id], categories: [], taxCents: sign * cents(totalPrice.totalTaxAmount ?? 0), matchingCents: sign * entry.grossCents });
       continue;
     }
-    const { taxType, totalTaxAmount, voucherItems, files } = await api.get<Voucher>(`/vouchers/${entry.id}`);
-    const matching = voucherItems.filter((i) => !wanted || wanted.has(i.categoryId));
-    if (matching.length === 0) continue;
+    const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`), { totalTaxAmount, voucherItems, files } = voucher, matching = inCategories(voucher, wanted);
+    if (matching.items.length === 0) continue;
     lines.push({
       entry, sign, files, categories: [...new Set(voucherItems.map((i) => names.get(i.categoryId) ?? 'Unbekannt'))], taxCents: sign * cents(totalTaxAmount ?? 0),
-      matchingCents: sign * matching.reduce((sum, i) => sum + cents(i.amount) + (taxType === 'net' ? cents(i.taxAmount) : 0), 0),
+      matchingCents: sign * matching.cents,
     });
   }
   const unchecked = inPeriod.filter((e) => ['unchecked', 'blank'].includes(e.status)).length;

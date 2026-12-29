@@ -39,7 +39,7 @@ interface Fields {
   show: Which & { kind: 'document' | 'transaction'; /** Die Arten der Belegliste von Lexware. */ types?: string[]; drafts?: true; period?: Period; /** Der Assistent sieht nur selbst nach. Dann springt beim Nutzer kein Fenster auf. */ quiet?: true };
   openInvoices: { name?: string }; prepareTransfers: { name?: string }; unpaidBills: { name?: string };
   readMonth: OneMonth; exportMonth: OneMonth; prepareVat: OneMonth; fetchBwa: OneMonth;
-  sumPeriod: { period: Period; name?: string };
+  sumPeriod: { period: Period; name?: string; /** Nur Ausgaben dieser Buchungskategorie. */ category?: string };
   collectBinder: { period?: Period; kind: 'expenses' | 'income' | 'all'; name?: string; category?: string };
   recallWork: { days?: Days; /** Nur, was ohne Rückfrage geschah. */ alone: boolean };
   explainBooking: Which;
