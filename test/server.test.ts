@@ -355,7 +355,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'pitfalls', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'taxFree', 'spent', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
+  'pitfalls', 'look', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'taxFree', 'spent', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
   'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.

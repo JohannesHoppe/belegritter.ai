@@ -68,7 +68,7 @@ import { referencesOf, withSources } from '../knowledge/sources.ts';
 import { tips } from '../knowledge/tips.ts';
 import { isStop, LexwareError, troubleIn, Stopped } from '../lexware/publicApi.ts';
 import { LimitReached, NoAnswer } from '../agent/ledger.ts';
-import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
+import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, ReceiptRow, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
 import type { Named } from '../flow/processReceipts.ts';
 import { tradeText } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
@@ -1026,6 +1026,20 @@ export class Chat {
     return remarks?.length ? [`Auf dem Beleg von ${name} steht: ${remarks.map((r) => `„${r}“`).join(' ')}`] : [];
   }
 
+  /** Was er zu passenden Belegen sagt, die noch nicht gebucht sind. Ungelesene liest er dafür: Eine fremde Bankverbindung muss auffallen, bevor der Nutzer überweist, nicht erst beim Buchen. */
+  async #notBooked(fits: (row: ReceiptRow) => boolean): Promise<string[]> {
+    const { workbench } = this.#tools, rows = () => workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful', 'question'].includes(r.state) && fits(r)).slice(0, fewFound);
+    const unread = rows().filter((r) => r.state === 'waiting').map((r) => r.id);
+    let failed = '';
+    if (unread.length > 0) {
+      try { await workbench.look(unread); } catch (error) {
+        if (isStop(error)) throw error;
+        failed = ` Lesen konnte ich ihn gerade nicht: ${explain(error)} Ob die Bankverbindung stimmt, weiß ich deshalb nicht.`;
+      }
+    }
+    return rows().map((r) => `${[r.supplier, r.number, amountOf(r)].filter(Boolean).join(', ')}, noch nicht gebucht: ${r.reason}${r.state === 'waiting' ? failed : ''}`);
+  }
+
   /** Sucht heraus, was der Nutzer sehen will. Ist es eindeutig, geht es gleich auf. */
   async #show({ kind, name, number, day, cents: amounts = [], newest, types, drafts, period, quiet, unseen }: OrderOf<'show'>): Promise<void> {
     const { workbench, live } = this.#tools;
@@ -1048,7 +1062,8 @@ export class Chat {
       const entries = number ? numbered : workbench.documentsLike((e, alsoCalled) => (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!types || types.includes(e.type)) && (!drafts || e.status === 'draft') && inTime(e.date) && (amounts.length === 0 || amounts.includes(e.grossCents)));
       found = entries.map((e) => ({ kind: 'document', id: e.id, label: documentLabel(e) }));
       known = entries.map((e) => [documentLabel(e), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
-      if (entries.length <= fewFound) known.push(...entries.flatMap((e) => (e.status === 'unchecked' && workbench.remarks(e.id) === undefined ? [`Den Beleg von ${e.name} habe ich noch nicht gelesen. Was darauf steht, erfährst du mit „starten“ und belege_ansehen.`] : this.#printed(e.name, e.id))));
+      if (entries.length <= fewFound && this.#watched) known.push(...await this.#notBooked((r) => entries.some((e) => e.id === r.id)));
+      if (entries.length <= fewFound) known.push(...entries.flatMap((e) => this.#printed(e.name, e.id)));
     }
     // Ohne die Positionen fragt der Assistent den Nutzer nach Preisen, die im Beleg stehen.
     if (kind !== 'transaction' && this.#watched && (found.length === 1 || newest) && found[0]) known.splice(1, 0, ...await workbench.soldItems(found[0].id));
@@ -1559,11 +1574,11 @@ export class Chat {
     // Eine frische Abbuchung kann eine Rechnung schon bezahlt haben. Eine zweite Überweisung wäre echtes Geld.
     const { ok, stopped } = await workbench.begin({ job: 'readTransactions' });
     if (stopped) return this.#say({ text: 'Angehalten.' });
-    const { rows, left } = await workbench.planTransfers(name);
-    if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Es gibt nichts zu überweisen. Kein gebuchter Beleg ist noch offen.' });
+    const { rows, left } = await workbench.planTransfers(name), fresh = name ? await this.#notBooked((r) => containsName(r.supplier, name)) : [];
+    if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein ${fresh.length > 0 ? 'gebuchter ' : ''}Beleg offen.` : 'Es gibt nichts zu überweisen. Kein gebuchter Beleg ist noch offen.', ...(fresh.length > 0 ? { items: fresh } : {}) });
     const ready = rows.flatMap(({ voucherId, supplier, number, plan }) => (plan.action === 'prepare' ? [{ voucherId, supplier, ...(number ? { number } : {}), transfer: plan.transfer }] : []));
     const unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
-    const rest = [...restLines(unsure, none, left), ...(ok ? [] : [unreadPayments])];
+    const rest = [...fresh, ...restLines(unsure, none, left), ...(ok ? [] : [unreadPayments])];
     if (ready.length > 0) {
       return this.#ask({
         text: `Soll ich ${ready.length === 1 ? 'diese Überweisung' : `diese ${ready.length} Überweisungen über zusammen ${euro(ready.reduce((sum, r) => sum + r.transfer.cents, 0))}`} in Lexware vorbereiten? An die Bank geht nichts. Übermitteln musst du sie dort selbst.`,
@@ -1574,7 +1589,7 @@ export class Chat {
     const [only] = unsure;
     if (only && unsure.length === 1 && only.plan.action === 'ask' && only.plan.transfer) {
       const order = { voucherId: only.voucherId, supplier: only.supplier, ...(only.number ? { number: only.number } : {}), transfer: only.plan.transfer };
-      return this.#ask({ text: `${only.plan.why.join(' ')} Soll ich die Überweisung trotzdem vorbereiten? An die Bank geht nichts.`, ...forBoth((told) => [orderLine(order, told), ...(ok ? [] : [unreadPayments])]), yes: 'Überweisung vorbereiten' }, { kind: 'transfers', transfers: [order] });
+      return this.#ask({ text: `${only.plan.why.join(' ')} Soll ich die Überweisung trotzdem vorbereiten? An die Bank geht nichts.`, ...forBoth((told) => [orderLine(order, told), ...fresh, ...(ok ? [] : [unreadPayments])]), yes: 'Überweisung vorbereiten' }, { kind: 'transfers', transfers: [order] });
     }
     this.#say({ text: unsure.length > 0 ? 'Eindeutig ist keine Überweisung. Nenn mir einen Lieferanten, dann gehen wir ihn einzeln durch.' : 'Es gibt nichts zu überweisen.', items: rest });
   }
@@ -1586,8 +1601,8 @@ export class Chat {
     const { ok, stopped } = await workbench.begin({ job: 'readTransactions' });
     if (stopped) return this.#say({ text: 'Angehalten.' });
     const { rows, left } = await workbench.planTransfers(name), unbooked = name ? 0 : workbench.unbooked;
-    const more = [...(ok ? [] : [unreadPayments]), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Auch ${unbooked === 1 ? 'das kann eine offene Rechnung' : 'darunter können offene Rechnungen'} sein.`] : [])];
-    if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Du musst gerade nichts bezahlen. Alle gebuchten Belege sind bezahlt.', ...(more.length > 0 ? { items: more } : {}) });
+    const fresh = name ? await this.#notBooked((r) => containsName(r.supplier, name)) : [], more = [...fresh, ...(ok ? [] : [unreadPayments]), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Auch ${unbooked === 1 ? 'das kann eine offene Rechnung' : 'darunter können offene Rechnungen'} sein.`] : [])];
+    if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein ${fresh.length > 0 ? 'gebuchter ' : ''}Beleg offen.` : 'Du musst gerade nichts bezahlen. Alle gebuchten Belege sind bezahlt.', ...(more.length > 0 ? { items: more } : {}) });
     const pay = rows.filter((r) => r.plan.action === 'prepare'), unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
     const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}: ${euro(r.openCents)}${r.due ? (r.due < today() ? `, war am ${german(r.due)} fällig` : `, fällig am ${german(r.due)}`) : ''}`;
     // Fehlt eine Zahlung, ist die Rechnung offen, oder das Geld kam aus einer anderen Quelle, etwa bar oder vor dem ältesten gelesenen Umsatz.

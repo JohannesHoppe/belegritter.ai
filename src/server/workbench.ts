@@ -501,6 +501,9 @@ export class Workbench {
     return this.inbox();
   }
 
+  /** Liest einzelne neue Belege, ohne sie zu buchen. So fällt eine fremde Bankverbindung auf, bevor der Nutzer überweist. */
+  look(ids: string[]): Promise<void> { return this.#safely(() => this.#receiptsJob(false, ids)); }
+
   /** Was der Beleg zu Steuer und Zahlung sagt. Fehlt, solange er nicht gelesen ist. */
   remarks(voucherId: string): string[] | undefined { const text = this.#tools.texts.ofVoucher(voucherId); return text === undefined ? undefined : remarksOf(text); }
 

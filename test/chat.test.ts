@@ -1796,6 +1796,23 @@ test('ohne Tageseinnahmen nennt er keine Erstattung', async (t) => {
   assert.doesNotMatch(`${last().text} ${last().items!.join(' ')}`, /zurück|111,51|91,59/);
 });
 
+test('lässt sich eine neue Rechnung nicht lesen, sagt er, dass er die Bankverbindung nicht kennt', async (t) => {
+  const talk = setUp(t, { receipts: [{ id: 'b1', supplier: 'Stadtwerke Zinne', number: 'SZ-1', grossCents: 9900, state: 'waiting', shares: [], reason: 'Noch nicht angesehen.' }] });
+  Object.assign(talk.workbench, { look: () => Promise.reject(new Error('Der Beleg hat keine Datei.')) });
+  await carryAndRead(talk, { command: 'unpaidBills', name: 'Stadtwerke' });
+  assert.match(talk.last().items!.join(' '), /SZ-1.*noch nicht gebucht.*keine Datei.*Ob die Bankverbindung stimmt, weiß ich deshalb nicht/);
+});
+
+test('auch vor dem Überweisen liest er neue Rechnungen dieses Lieferanten und nennt, was dagegen spricht', async (t) => {
+  const bill = { id: 'b1', supplier: 'Stadtwerke Zinne', number: 'SZ-1', grossCents: 9900, state: 'waiting', shares: [], reason: 'Noch nicht angesehen.' };
+  const talk = setUp(t, { receipts: [bill, { ...bill, id: 'b2', supplier: 'Mühle Grünwald', number: 'MG-1' }] }), looked: string[][] = [];
+  Object.assign(talk.workbench, { look: (ids: string[]) => { looked.push(ids); Object.assign(bill, { state: 'doubtful', reason: 'Vorsicht, möglicher Betrug: andere Bankverbindung.' }); return Promise.resolve(); } });
+  await carryAndRead(talk, { command: 'prepareTransfers', name: 'Stadtwerke' });
+  assert.deepEqual(looked, [['b1']]);
+  assert.match(talk.last().text, /kein gebuchter Beleg offen/);
+  assert.match(talk.last().items!.join(' '), /SZ-1.*noch nicht gebucht: Vorsicht, möglicher Betrug/);
+});
+
 test('eine Bareinzahlung: Steht der Ausgang schon im Kassenbuch, weiß der Assistent, woher das Geld kam', async (t) => {
   const seenWith = async (cashBook: () => Promise<object>, more: object = {}) => {
     let seen: { items?: string[] }[] = [];

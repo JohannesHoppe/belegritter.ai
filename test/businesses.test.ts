@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Order } from '../src/core/orders.ts';
 import { readText } from '../src/core/readText.ts';
 import { howPaid } from '../src/core/transfer.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
@@ -69,11 +70,24 @@ test('sieht sich der Assistent neue Belege an, erfährt er auch, was sie zu Steu
   t.after(close);
   chat.say('Was steht auf der Rechnung von Nestwärme?');
   await chat.settled();
-  assert.match(before[0]!.items!.at(-1)!, /Nestwärme.*noch nicht gelesen.*belege_ansehen/);
+  assert.match(before[0]!.items!.join('\n'), /Nestwärme.*noch nicht gebucht[\s\S]*Auf dem Beleg von Nestwärme.*No VAT ID on file for this host/);
   const told = seen.flatMap((s) => s.items ?? []).filter((line) => line.startsWith('Auf dem Beleg von'));
   assert.ok(told.some((line) => /Nestwärme.*No VAT ID on file for this host\. Will be debited from your account\./.test(line)), told.join('\n'));
   assert.ok(told.some((line) => /Gemeinde Musterstadt.*Abgabe laut Satzung, keine Umsatzsteuer\./.test(line)), told.join('\n'));
   assert.doesNotMatch(chat.page().messages.map((m) => m.text).join(), /debited/);
+});
+
+test('fragt jemand, ob er eine neue Rechnung überweisen kann, erfährt der Assistent von der fremden Bankverbindung, auch wenn der Beleg noch nicht gebucht ist', async (t) => {
+  const orders: Order[] = [{ command: 'show', said: '', kind: 'document', name: 'Stadtwerke', cents: [253470] }, { command: 'unpaidBills', said: '', name: 'Stadtwerke' }];
+  for (const order of orders) {
+    let seen: Shown[] = [];
+    const { chat, workbench, close } = await openPractice({ business: businesses['baeckerei']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { seen = await run({ ...order, unseen: true }, 'Nachsehen'); return 'Gut.'; } } });
+    t.after(close);
+    chat.say('Kann ich die Rechnung der Stadtwerke überweisen?');
+    await chat.settled();
+    assert.match(seen.flatMap((s) => [s.text, ...s.items ?? []]).join('\n'), /SB-40026.*noch nicht gebucht: .*Vorsicht, möglicher Betrug.*andere Bankverbindung/, order.command);
+    assert.ok(workbench.receipts().some((r) => r.number === 'SB-40026' && r.state === 'doubtful'), 'gebucht ist damit nichts');
+  }
 });
 
 test('alle Bankverbindungen der Übungsbetriebe haben eine richtige Prüfziffer', () => {
