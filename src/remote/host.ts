@@ -20,12 +20,11 @@ const nameMs = 10_000;
 const maxUpload = 6_000_000, maxRequests = 32, maxSessions = 16;
 
 /** Was vom Handy aus geht. Alles andere bleibt am Rechner, vor allem Schlüssel, die Wahl der KI und das Umschalten auf Arbeiten. */
-const allowed: readonly (readonly [string, RegExp])[] = [
-  ['GET', /^\/api\/(setup|overview|receipts|documents|inbox|mail|assistant|business|reports|questions|transactions|rules|suggestions|log|speech|chat|notes|followUps|events)(\/[^/]+)?$/],
-  ['POST', /^\/api\/(chat|questions|suggestions|reading|reminders|log|transactions|rules)\/[^/]+$/],
-  ['POST', /^\/api\/(chat|inbox|speech|jobs|pause|resume|stop)$/],
+export const phoneRoutes = [
+  ...['setup', 'overview', 'receipts', 'documents/:id', 'inbox', 'mail', 'assistant', 'business', 'reports', 'questions', 'transactions', 'rules', 'suggestions', 'log', 'speech', 'chat', 'notes', 'followUps', 'events'].map((path) => `GET ${path}`),
+  ...['chat', 'chat/:id', 'questions/:id', 'suggestions/:id', 'reading/:id', 'reminders/:id', 'log/:id', 'transactions/:id', 'rules/:id', 'inbox', 'speech', 'speech/:id', 'jobs', 'pause', 'resume', 'stop'].map((path) => `POST ${path}`),
   // Regeln ändert der Nutzer auch im Gespräch, deshalb gehen sie hier ebenso.
-  ['DELETE', /^\/api\/(notes|followUps|rules)\/[^/]+$/],
+  ...['notes/:id', 'followUps/:id', 'rules/:id'].map((path) => `DELETE ${path}`),
 ];
 /** Der Pfad, wie ihn der eigene Server bekommt: genau der geprüfte, nicht der vom Handy geschickte. */
 export function phonePath(method: string, path: string): string | undefined {
@@ -33,7 +32,8 @@ export function phonePath(method: string, path: string): string | undefined {
   const { pathname, search, origin } = new URL(path, 'http://127.0.0.1');
   // Ein verschlüsselter Schrägstrich könnte beim Server ein anderer Pfad werden.
   if (origin !== 'http://127.0.0.1' || /%(2f|5c)/i.test(pathname)) return undefined;
-  return allowed.some(([m, p]) => m === method && p.test(pathname)) ? pathname + search : undefined;
+  const [, area, id, ...more] = pathname.slice(1).split('/');
+  return pathname.startsWith('/api/') && id !== '' && more.length === 0 && phoneRoutes.includes(`${method} ${area}${id === undefined ? '' : '/:id'}`) ? pathname + search : undefined;
 }
 
 /** Eine Anfrage des Handys an den eigenen Server auf diesem Rechner. */

@@ -59,7 +59,16 @@ export class Connection {
   readonly #store: AccessStore;
   readonly #api: Pick<PublicApi, 'get' | 'useKey'>;
   readonly #start: () => Promise<void>;
-  #setup: Setup = { state: 'missing' };
+  #state: Setup = { state: 'missing' };
+  #left = new AbortController();
+  get #setup(): Setup { return this.#state; }
+  set #setup(next: Setup) {
+    const now = this.#state;
+    this.#state = next;
+    if (now.state !== 'ready' || (next.state === 'ready' && now.practice === next.practice)) return;
+    this.#left.abort();
+    this.#left = new AbortController();
+  }
   readonly #practice: Practising;
   readonly #owned: Owned;
   #opening: Promise<void> | undefined;
@@ -78,6 +87,8 @@ export class Connection {
     this.#start = start;
   }
 
+  /** Endet, sobald er den jetzigen Betrieb verlässt, auch den Übungsbetrieb. */
+  get left(): AbortSignal { return this.#left.signal; }
   get ready(): boolean { return this.#setup.state === 'ready'; }
 
   /** Der Stand, sobald ein laufender Versuch zu Ende ist. */

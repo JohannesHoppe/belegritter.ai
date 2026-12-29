@@ -27,6 +27,7 @@ import type { DraftView } from '../src/lexware/finishDraft.ts';
 import type { InvoiceView } from '../src/lexware/correctInvoice.ts';
 import type { MailPreview } from '../src/lexware/sendSales.ts';
 import type { StandingPlan } from '../src/lexware/standingDraft.ts';
+import { phonePath, phoneRoutes } from '../src/remote/host.ts';
 import { readOnlyText, Workbench, type Tools } from '../src/server/workbench.ts';
 import { ChatStore } from '../src/storage/chatStore.ts';
 import { FollowUpStore } from '../src/storage/followUpStore.ts';
@@ -80,7 +81,8 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const postbox = new Postbox({ app: { clientId: '1-a.apps.googleusercontent.com' }, access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, searches: { clear: () => {} }, changed: () => {}, signIn: async (_app, open) => { await open('https://accounts.google.com/x'); return new Promise(() => {}); } });
   const about = new AboutStore(new OwnStore(':memory:', 'business'));
   const requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt'), thinker = new Thinker({ access: { read: async () => access, write: async (value) => { Object.assign(access, value); } }, requests, prompts, local: { choices: async () => [], withRoom: async (m) => m.id }, build: () => ({ helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }), today: () => '2026-12-24', changed: () => {}, check: async ({ key }) => { if (key !== 'sk-gueltig-1') throw new Error('Mistral kennt diesen Schlüssel nicht.'); } });
-  const { url, close } = await serve({ speech: { state: { state: 'ready' }, load: async () => {}, warm: () => {}, listen: async (sound) => `${sound.length} Werte, der erste ${sound[0]}` }, about: () => about, thinker, connection: { ready: connected, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }), agree: () => ({ state: 'missing', waiting: 'create' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
+  let left = new AbortController();
+  const { url, ask, close } = await serve({ speech: { state: { state: 'ready' }, load: async () => {}, warm: () => {}, listen: async (sound) => `${sound.length} Werte, der erste ${sound[0]}` }, about: () => about, thinker, connection: { get ready() { return connected; }, get left() { return left.signal; }, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }), agree: () => ({ state: 'missing', waiting: 'create' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
   t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
@@ -89,7 +91,9 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   });
   const get = async <T>(path: string) => await (await call(path)).json() as T;
   const idle = async () => { while (live.busy) await new Promise((r) => setTimeout(r, 5)); };
-  return { list, restart, workbench, live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
+  const phone = (method: string, path: string, body?: unknown) => ask({ method, path, signal: AbortSignal.timeout(5000), ...(body === undefined ? {} : { type: 'application/json', body: body instanceof Uint8Array ? new Uint8Array(body) : new TextEncoder().encode(JSON.stringify(body)) }) });
+  const leave = () => { connected = false; left.abort(); left = new AbortController(); };
+  return { phone, leave, chat, list, restart, workbench, live, stores, origin, url, cookie, call, get, idle, seen: () => seen };
 }
 
 test('niemand sonst bedient Belegritter: Geheimnis, Herkunft und Adresse müssen stimmen', async (t) => {
@@ -477,6 +481,96 @@ test('wer sich verbindet, bekommt sofort den Stand', async (t) => {
   assert.match(text, /"type":"activity".*"browserOpen":true/);
 });
 
+test('ans Handy gehen keine Bilder vom Lexware-Fenster, auch nicht das letzte, am Rechner bleiben sie', async (t) => {
+  const { call, phone, live } = await setUp(t);
+  live.show('TEVUWlRFUw==', 800, 600);
+  const until = async (response: Response, word: string) => {
+    const reader = response.body!.getReader();
+    let text = '';
+    while (!text.includes(word)) { const { done, value } = await reader.read(); assert.ok(!done, text); text += new TextDecoder().decode(value); }
+    await reader.cancel();
+    return text;
+  };
+  // Auch mit einem Wunsch in der Adresse bleibt es dabei.
+  const [there, here] = await Promise.all([phone('GET', '/api/events?pictures=true'), call('/api/events')]);
+  live.show('TkVVRVM=', 800, 600);
+  live.note('local', 'Schritt in Worten');
+  const [onPhone, atComputer] = await Promise.all([until(there, 'Schritt in Worten'), until(here, 'Schritt in Worten')]);
+  assert.doesNotMatch(onPhone, /"frame"|TEVUWlRFUw|TkVVRVM|"browserOpen":true/);
+  assert.match(atComputer, /"browserOpen":true[^]*TEVUWlRFUw[^]*TkVVRVM/);
+});
+
+test('verlässt der Rechner den Betrieb, endet der offene Strom des Handys, und einen neuen gibt es erst wieder mit Lexware', async (t) => {
+  const { call, phone, live, leave } = await setUp(t);
+  const open = await phone('GET', '/api/events'), here = (await call('/api/events')).body!.getReader();
+  leave();
+  live.note('local', 'schon der nächste Betrieb');
+  assert.doesNotMatch(await open.text(), /nächste Betrieb/);
+  assert.equal((await phone('GET', '/api/events')).status, 409);
+  let text = '';
+  while (!text.includes('nächste Betrieb')) text += new TextDecoder().decode((await here.read()).value);
+  await here.cancel();
+});
+
+test('was am Rechner bleibt, erreicht kein Handy, weder über die Liste noch am Server', async (t) => {
+  const { phone, stores } = await setUp(t, { mode: 'read' });
+  for (const area of ['mode', 'setup', 'phones', 'assistant', 'mail', 'prompt', 'business', 'subscription', 'reports', 'paypal']) {
+    for (const path of [`/api/${area}`, `/api/${area}/x`]) for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      assert.equal(phonePath(method, path), undefined, `${method} ${path}`);
+      assert.equal((await phone(method, path, { mode: 'work' })).status, 403, `${method} ${path}`);
+    }
+  }
+  for (const [method, path] of [['GET', '/api/phones'], ['GET', '/api/prompt'], ['GET', '/api/requests'], ['GET', '/api/providers'], ['GET', '/api/signin'], ['POST', '/api/inbox/folder'], ['GET', '/'], ['GET', '/start']] as const) {
+    assert.equal(phonePath(method, path), undefined, path);
+    assert.notEqual((await phone(method, path)).status, 200, path);
+  }
+  assert.equal(stores.permissions.mayWork('betrieb'), false);
+});
+
+/** Jeder Weg vom Handy, der nicht nur liest. `changes`: ändert etwas in Lexware oder schickt etwas an die KI. `own`: ändert nur etwas auf diesem Rechner. */
+const fromPhone: Record<string, { kind: 'changes' | 'own'; path: string; body?: unknown }> = {
+  'POST questions/:id': { kind: 'changes', path: 'questions/1', body: { answer: 'book' } },
+  'POST reading/:id': { kind: 'changes', path: 'reading/1', body: { agreed: true } },
+  'POST reminders/:id': { kind: 'changes', path: 'reminders/r1', body: {} },
+  'POST transactions/:id': { kind: 'changes', path: 'transactions/u-1', body: { shown: 'x' } },
+  'POST jobs': { kind: 'changes', path: 'jobs', body: { job: 'bookReceipts' } },
+  'POST chat': { kind: 'changes', path: 'chat', body: { press: 'bookReceipts' } },
+  'POST chat/:id': { kind: 'changes', path: 'chat/1', body: { yes: true } },
+  'POST suggestions/:id': { kind: 'own', path: 'suggestions/1', body: { accept: false } },
+  'POST log/:id': { kind: 'own', path: 'log/1', body: { happened: true } },
+  'POST rules/:id': { kind: 'own', path: 'rules/1', body: { autonomous: false } },
+  'POST inbox': { kind: 'own', path: 'inbox?name=x.txt', body: new Uint8Array(3) },
+  'POST speech': { kind: 'own', path: 'speech', body: new Uint8Array(4) },
+  'POST speech/:id': { kind: 'own', path: 'speech/warm' },
+  'POST pause': { kind: 'own', path: 'pause' }, 'POST resume': { kind: 'own', path: 'resume' }, 'POST stop': { kind: 'own', path: 'stop' },
+  'DELETE notes/:id': { kind: 'own', path: 'notes/1' }, 'DELETE followUps/:id': { kind: 'own', path: 'followUps/1' }, 'DELETE rules/:id': { kind: 'own', path: 'rules/1' },
+};
+
+test('„Nur ansehen“ gilt auch vom Handy: Jeder Weg ist eingeordnet, und was etwas ändert, wird abgelehnt', async (t) => {
+  assert.deepEqual(phoneRoutes.filter((r) => !r.startsWith('GET ')).sort(), Object.keys(fromPhone).sort(), 'jeder Weg vom Handy steht in der Liste');
+  const { phone, stores, chat, idle, get } = await setUp(t);
+  const said = async () => { await chat.settled(); await idle(); return (await get<{ messages: { text: string; state?: string; id: number }[] }>('/api/chat')).messages.at(-1)!; };
+  // Diese Frage stammt noch aus der Zeit, als er arbeiten durfte.
+  await phone('POST', '/api/chat', { press: 'bookReceipts' });
+  const waiting = await said();
+  assert.equal(waiting.state, 'waiting');
+  stores.permissions.set('betrieb', false);
+  const { id } = stores.questions.ask({ id: 'a', kind: 'invoice', supplier: 'Turmfunk', grossCents: 3990, ibans: [], positions: [] }, { action: 'ask', shares: [], questions: [{ reason: 'amount', message: 'ungewöhnlich' }] });
+  for (const [route, { kind, path, body }] of Object.entries(fromPhone)) {
+    const [method, area] = route.split(' ') as [string, string], inChat = area.startsWith('chat');
+    const answer = await phone(method, `/api/${area === 'chat/:id' ? `chat/${waiting.id}` : area === 'questions/:id' ? `questions/${id}` : path}`, body);
+    if (inChat) for (const end = Date.now() + 3000; (await said()).text !== readOnlyText; await new Promise((r) => setTimeout(r, 10))) assert.ok(Date.now() < end, `${route}: ${(await said()).text}`);
+    else if (kind === 'changes') assert.deepEqual([answer.status, (await answer.json() as ApiError).code], [409, 'readOnly'], route);
+    else assert.ok(answer.status < 500, `${route} ${answer.status}`);
+    // Das nächste Nein zählt nur, wenn es neu ist.
+    if (inChat) await phone('POST', '/api/chat', { press: 'openQuestions' });
+    if (inChat) assert.notEqual((await said()).text, readOnlyText);
+  }
+  for (const job of (Object.keys(jobs) as Job[]).filter((j) => jobs[j] === 'changes')) assert.equal((await (await phone('POST', '/api/jobs', { job, ...(job === 'exportMonth' ? { month: '2026-11' } : {}) })).json() as ApiError).code, 'readOnly', job);
+  await idle();
+  assert.deepEqual([stores.logbook.list(), stores.questions.open().length], [[], 1]);
+});
+
 test('Zahlungserinnerung: nur für überfällige Rechnungen, danach steht sie im Logbuch', async (t) => {
   const listed = (id: string, dueDate: string) => ({ id, voucherType: 'invoice', voucherStatus: 'open', voucherNumber: id, voucherDate: '2026-11-30', createdDate: '2026-11-30', dueDate, contactName: 'Zugbrücke', totalAmount: 119, openAmount: 100, archived: false });
   const { call, get } = await setUp(t, { more: [listed('r1', '2026-12-14'), listed('r2', '2026-12-31')] });
@@ -604,9 +698,10 @@ test('fehlt einem Beleg die Steuer, scheitert der Monat mit Grund, und die Beric
 });
 
 test('Postfach: verbinden geht ohne jede Eingabe, die Anmeldung geht bei Google weiter', async (t) => {
-  const { call, get } = await setUp(t);
+  const { phone, call, get } = await setUp(t);
   assert.deepEqual(await get('/api/mail'), { state: 'off' });
   assert.deepEqual(await (await call('/api/mail', { method: 'POST', body: {} })).json(), { state: 'waiting', url: 'https://accounts.google.com/x' });
+  assert.deepEqual([await get('/api/mail'), await (await phone('GET', '/api/mail')).json()], [{ state: 'waiting', url: 'https://accounts.google.com/x' }, { state: 'waiting' }], 'die Adresse der Anmeldung bleibt am Rechner');
   assert.deepEqual(await (await call('/api/mail', { method: 'DELETE' })).json(), { state: 'off' });
 });
 

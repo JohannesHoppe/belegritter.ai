@@ -12,13 +12,13 @@ import { maxFileBytes } from '../flow/inbox.ts';
 import type { Speech } from '../speech/speech.ts';
 import { Busy, type Live } from './live.ts';
 import type { Phones } from './phones.ts';
-import type { Local } from '../remote/host.ts';
+import { phoneRoutes, type Local } from '../remote/host.ts';
 import type { Postbox } from './postbox.ts';
 import { cloudIds } from '../agent/providers.ts';
 import { tradeNames } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
 import type { Thinker } from './thinker.ts';
-import type { ApiError, Remark, UiSeen, Heard, SpeechState } from './protocol.ts';
+import type { ApiError, Heard, MailSetup, Remark, SpeechState, UiSeen } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
 import { explain } from '../core/words.ts';
 import { Stopped } from '../lexware/publicApi.ts';
@@ -88,10 +88,11 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, postbox, phones, thinker, workbench: current, chat, about, live, assets, speech, remark, seen, port = 0 }: { speech: Pick<Speech, 'state' | 'load' | 'warm' | 'listen'>; about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; /** Der Zugang vom Handy. */ phones?: Pick<Phones, 'setup' | 'pair' | 'confirm' | 'cancel' | 'remove'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'setupFor' | 'signedIn' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
-  const secret = randomBytes(32).toString('base64url');
+export async function serve({ connection, postbox, phones, thinker, workbench: current, chat, about, live, assets, speech, remark, seen, port = 0 }: { speech: Pick<Speech, 'state' | 'load' | 'warm' | 'listen'>; about: () => AboutStore; connection: Pick<Connection, 'ready' | 'left' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; /** Der Zugang vom Handy. */ phones?: Pick<Phones, 'setup' | 'pair' | 'confirm' | 'cancel' | 'remove'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'setupFor' | 'signedIn' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+  // Handys fragen mit einem eigenen Geheimnis. Nur daran erkennt der Server, wer fragt, denn alles Übrige an der Anfrage könnte vom Handy kommen.
+  const secret = randomBytes(32).toString('base64url'), phoneSecret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
-  const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
+  const matches = (given: string | undefined, wanted = secret) => given !== undefined && Buffer.byteLength(given) === wanted.length && timingSafeEqual(Buffer.from(given), Buffer.from(wanted));
   const cookieOf = (req: IncomingMessage) => req.headers.cookie?.split('; ').find((c) => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -102,8 +103,10 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
       res.writeHead(303, { ...headers, Location: '/', 'Set-Cookie': `${cookie}=${secret}; HttpOnly; SameSite=Strict; Path=/` }).end();
       return;
     }
-    if (!matches(cookieOf(req))) throw new HttpError(401, 'Bitte öffne den Belegritter neu.');
+    const atComputer = matches(cookieOf(req));
+    if (!atComputer && !matches(cookieOf(req), phoneSecret)) throw new HttpError(401, 'Bitte öffne den Belegritter neu.');
     if (method !== 'GET' && req.headers.origin !== origin) throw new HttpError(403, 'Unbekannte Herkunft.');
+    if (!atComputer && !url.pathname.startsWith('/api/')) throw new HttpError(403, 'Das geht nur am Rechner.');
     if (!url.pathname.startsWith('/api/')) return method === 'GET' ? sendAsset(res, assets, url.pathname) : Promise.reject(new HttpError(405, 'Das geht hier nicht.'));
 
     const [, , area = '', id, extra] = url.pathname.split('/');
@@ -114,11 +117,13 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
       return Number(id);
     };
     if (extra !== undefined) throw new HttpError(404, 'Das gibt es nicht.');
+    // Der Rechner prüft das schon, bevor er für ein Handy fragt. Hier gilt es auch, falls dort einmal etwas fehlt.
+    if (!atComputer && !phoneRoutes.includes(`${method} ${area}${id === undefined ? '' : '/:id'}`)) throw new HttpError(403, 'Das geht nur am Rechner.');
     if (remark && method === 'POST' && area === 'remarks' && id === undefined) { remark(newRemark.parse(await body(req))); return empty(201); }
     if (seen && method === 'POST' && area === 'seen' && id === undefined) { seen(uiSeen.parse(await body(req, maxSeen))); return empty(201); }
     if (!connection.ready && !beforeLexware.has(area)) throw new Refused('setup', 'Verbinde den Belegritter zuerst mit Lexware.');
-    const workbench = current();
-    switch (`${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`) {
+    const route = `${method} ${area}${id === undefined ? '' : id === 'draft' ? '/draft' : '/:id'}`, workbench = current();
+    switch (route) {
       case 'GET setup': return json(await connection.setup());
       case 'POST setup': {
         const wish = z.union([practice, signIn, agree, newKey]).parse(await body(req));
@@ -140,7 +145,11 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
       case 'POST inbox/:id':
         if (id !== 'folder') throw new HttpError(404, 'Das gibt es nicht.');
         return json(await workbench.moveInbox());
-      case 'GET mail': return json(postbox.setup);
+      case 'GET mail': {
+        // Mit der Adresse der laufenden Anmeldung kann nur der Rechner etwas anfangen.
+        const { url: signInAt, ...known } = postbox.setup;
+        return json({ ...known, ...(atComputer && signInAt !== undefined ? { url: signInAt } : {}) } satisfies MailSetup);
+      }
       case 'POST mail':
         if (workbench.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Postfach.');
         return json(await postbox.connect());
@@ -217,7 +226,7 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
       case 'POST pause': chat().halt(); return empty();
       case 'POST resume': chat().resume(); return empty();
       case 'POST stop': { const work = url.searchParams.get('work'); if (work === null) chat().discard(); else live.stop(z.coerce.number().int().positive().parse(work)); return empty(); }
-      case 'GET events': return events(req, res, live);
+      case 'GET events': return atComputer ? events(req, res, live, { pictures: true }) : events(req, res, live, { until: connection.left });
       default: throw new HttpError(404, 'Das gibt es nicht. Öffne den Belegritter bitte neu.');
     }
   };
@@ -247,7 +256,7 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
   cookie = `belegritter-${actual}`;
   return {
     url: `${origin}/start?key=${secret}`, port: actual,
-    ask: ({ method, path, type, body, signal }) => fetch(new URL(path, origin), { method, signal, redirect: 'error', headers: { Cookie: `${cookie}=${secret}`, Origin: origin, ...(type ? { 'Content-Type': type } : {}) }, ...(body ? { body } : {}) }),
+    ask: ({ method, path, type, body, signal }) => fetch(new URL(path, origin), { method, signal, redirect: 'error', headers: { Cookie: `${cookie}=${phoneSecret}`, Origin: origin, ...(type ? { 'Content-Type': type } : {}) }, ...(body ? { body } : {}) }),
     close: () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }),
   };
 }
@@ -269,14 +278,18 @@ async function body(req: IncomingMessage, max = maxBody): Promise<unknown> {
   try { return JSON.parse(content.toString('utf8')); } catch { throw new HttpError(400, 'Diese Eingabe verstehe ich nicht.'); }
 }
 
-function events(req: IncomingMessage, res: ServerResponse, live: Live): void {
+/** Bilder vom Lexware-Fenster bleiben am Rechner: Darin stehen auch Zugangsdaten, etwa ein neuer Schlüssel oder eine TAN. Ein Handy sieht nur die Schritte in Worten und nur, solange `until` nicht eintritt. */
+function events(req: IncomingMessage, res: ServerResponse, live: Live, { pictures = false, until }: { pictures?: boolean; until?: AbortSignal }): void {
   res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream' });
   const stop = live.subscribe((event) => {
     // Kommt die Oberfläche nicht hinterher, fallen Bilder aus. Alles andere kommt immer an.
-    if (event.type === 'frame' && res.writableNeedDrain) return;
-    res.write(`data: ${JSON.stringify(event)}\n\n`);
+    if (event.type === 'frame' && (!pictures || res.writableNeedDrain)) return;
+    const told = event.type === 'activity' && !pictures ? { ...event, activity: { ...event.activity, browserOpen: false } } : event;
+    res.write(`data: ${JSON.stringify(told)}\n\n`);
   });
-  req.once('close', stop);
+  const end = () => { stop(); res.end(); };
+  until?.addEventListener('abort', end, { once: true });
+  req.once('close', () => { stop(); until?.removeEventListener('abort', end); });
 }
 
 async function sendAsset(res: ServerResponse, root: string, path: string): Promise<void> {

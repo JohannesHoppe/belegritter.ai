@@ -73,9 +73,12 @@ test('ohne Schlüsseldatei gibt es noch keinen Schlüssel', async () => {
 test('Übungsbetrieb: ohne Schlüssel hinein und zurück, verbunden nicht', async () => {
   const { connection, practice, saved, starts } = setUp();
   await connection.open();
+  const before = connection.left;
   assert.deepEqual(await connection.practise(true), { state: 'ready', practice: true });
   await assert.rejects(connection.open('neu'), refusal(/Übungsbetrieb/));
+  assert.deepEqual([connection.left === before, before.aborted], [true, false], 'solange er im selben Betrieb bleibt, endet nichts');
   assert.deepEqual(await connection.practise(false), { state: 'missing' });
+  assert.deepEqual([before.aborted, connection.left.aborted], [true, false]);
   assert.deepEqual([practice, saved(), starts()], [['auf', 'zu'], undefined, 0]);
   await connection.open('neu');
   await assert.rejects(connection.practise(true), refusal(/schon mit Lexware verbunden/));
