@@ -36,7 +36,7 @@ export const topics = {
   },
   trinkgeld: {
     title: 'Trinkgeld',
-    text: 'Entscheidend ist, wer es bekommt. Geht es an Angestellte, sind es „Durchlaufende Posten“, beim Eingang und bei der Auszahlung. Kartentrinkgeld nur, wenn es sich jedem zuordnen lässt. Sonst ist es Einnahme mit Umsatzsteuer, und die Auszahlung an Angestellte ist Arbeitslohn. Trinkgeld für den Chef selbst ist immer Einnahme mit Umsatzsteuer.',
+    text: 'Entscheidend ist, wer es bekommt. Geben Gäste oder Kunden den Angestellten freiwillig etwas dazu, ist das für die Angestellten steuerfrei, ohne Höchstbetrag im Gesetz. Der Betrieb zahlt darauf auch nichts: Es sind „Durchlaufende Posten“, beim Eingang und bei der Auszahlung. Kartentrinkgeld nur, wenn es sich jedem zuordnen lässt. Sonst ist es Einnahme mit Umsatzsteuer, und die Auszahlung an Angestellte ist Arbeitslohn. Trinkgeld für den Chef selbst ist immer Einnahme mit Umsatzsteuer.',
     sources: [register, 'estg/__3'],
   },
   auszahlungen: {

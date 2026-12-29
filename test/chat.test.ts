@@ -2623,9 +2623,9 @@ test('solange noch Rückfragen offen sind, unterbricht er nicht mit einer Erklä
   assert.deepEqual([...told], ['tipp:material_oder_ware']);
 });
 
-test('unter einer Antwort aus dem Wissen stehen die Quellen, auch wenn der Assistent sie vergisst', async (t) => {
+test('unter einer Antwort aus dem Wissen stehen die Quellen, auch wenn der Assistent sie vergisst und das Thema nicht sein erster Treffer war', async (t) => {
   let answer = 'Das ist Versicherungssteuer. [Quelle: versicherungen]';
-  const { say, last } = setUp(t, { assistant: async ({ found }) => { found?.('bewirtung'); return answer; } });
+  const { say, last } = setUp(t, { assistant: async ({ found }) => { found?.(['geschenke', 'bewirtung']); return answer; } });
   await say('Warum darf ich die 19 % nicht abziehen?');
   assert.equal(last().text, 'Das ist Versicherungssteuer.');
   assert.deepEqual(last().sources?.map((s) => s.label), ['§ 4 UStG', '§ 6 VersStG', 'Lexware-Hilfe: Die größten Buchhaltungs-Irrtümer']);

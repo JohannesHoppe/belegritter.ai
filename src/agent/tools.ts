@@ -58,8 +58,8 @@ export interface Reach {
   categories: () => Promise<string[]>;
   /** Was in den Zahlen dieses Jahres nach einem bekannten Fallstrick aussieht. */
   pitfalls: () => Promise<{ topic: string; text: string }[]>;
-  /** Erfährt das beste Ergebnis einer Suche im Wissen, falls die Antwort ihre Quelle vergisst. */
-  found?: (topic: string) => void;
+  /** Erfährt die Ergebnisse einer Suche im Wissen, falls die Antwort ihre Quelle vergisst. */
+  found?: (topics: readonly string[]) => void;
   search: (words: string) => Said;
   /** Alle Regeln, die gelten, die neuesten zuerst. */
   rules: () => { text: string; meaning: string; autonomous?: boolean }[];
@@ -412,10 +412,10 @@ const catalog: Record<string, Tool> = {
   nachschlagen: define('antwortet', 'Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist, einem Steuersatz, ob er etwas darf oder muss, oder wie etwas erfasst wird, oder geht es um Kurtaxe oder Bettensteuer, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.', z.object({ frage: z.string().min(2).describe('Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt. Bei Kurtaxe und Bettensteuer mit dem Ort oder Bundesland, falls er eins nennt, etwa „Kurtaxe Binz“') }), ({ frage }, { found, today }) => {
     const names = searchTopics(frage), places = guestTaxesFor(frage);
     if (places) {
-      found?.('kurtaxe_bettensteuer');
+      found?.(['kurtaxe_bettensteuer']);
       return { data: { wissen: (['kurtaxe_bettensteuer', 'kurtaxe'] as const).map((name) => ({ kennung: name, text: topics[name].text })), ...(places.length > 0 ? { orte: places } : { ueberblick: guestTaxOverview(frage), hinweis: 'Fragt der Nutzer, was das ist oder wo es gilt, erklär Kurtaxe und Bettensteuer zusammen in wenigen Sätzen und nenn zu beidem bekannte Orte. Der Überblick ist nicht vollständig: Fehlt ein Ort, den er nennt, sag, dass du es für ihn nicht weißt, nicht, dass dort nichts zu zahlen ist. Geht es um eine Rechnung und der Ort fehlt, frag danach.' }) } };
     }
-    if (names[0]) found?.(names[0]);
+    found?.(names);
     return { data: names.length > 0 ? { wissen: names.map((name) => ({ kennung: name, thema: topics[name].title, text: topics[name].text })), ...(names.includes('verspaetet') ? { voranmeldungFaelligAm: filingDays(today) } : {}), ...(names.includes('steuertermine') ? { termine: taxDays(today) } : {}) } : { wissen: [], hinweis: 'Dazu findest du nichts. Such einmal mit einem anderen Wort. Bleibt es dabei, sag dem Nutzer, dass du dazu keine Quelle hast.' } };
   }),
   fallstricke: define('antwortet', 'Prüft die Zahlen des Betriebs auf bekannte Fallstricke, die später teuer werden: Grenze für Kleinunternehmer, fehlende Rücklage für Steuern, zu niedriger Beitrag zur Krankenkasse, Gewerbesteuer, nur ein Auftraggeber, und was sich vor Jahresende noch lohnen kann. Nimm es, wenn der Nutzer fragt, worauf er achten soll, wie das Jahr läuft oder ob er Geld zurücklegen muss. Es sind Schätzungen: Verweise immer an die Steuerberatung und nenne nie einen Betrag, den er zahlen muss. Schreib ans Ende [Quelle: kennung].', z.object({}), async (_, { pitfalls }) => { const found = await pitfalls(); return { data: { gefunden: found.map((p) => ({ kennung: p.topic, text: p.text })), ...(found.length === 0 ? { hinweis: 'Aus den gebuchten Zahlen lässt sich zu keinem Fallstrick etwas sagen. Das heißt nicht, dass alles in Ordnung ist, denn in Lexware steht vielleicht noch nicht alles.' } : {}), ...(found.some((p) => p.topic === 'steuer_ruecklage') ? {} : { ruecklage: 'Fragt der Nutzer, ob er genug für die Steuer zurückgelegt hat, sagt das Ergebnis dazu nichts aus, erwähne es dann gar nicht. Sag nur, dass du es nicht weißt: Es hängt von seinem ganzen Einkommen ab, und du kennst seine Rücklage nicht. Schlag „steuer_ruecklage“ nach und sag ihm, wann die nächste Vorauszahlung kommt und was er seine Steuerberatung fragen soll.' }) } }; }),

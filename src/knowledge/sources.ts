@@ -215,12 +215,12 @@ export function referencesOf(names: readonly string[]): Reference[] {
   return [...known.flatMap((t) => t.form ?? []), ...[...all].sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))).map(referenceTo)];
 }
 
-/** Der Assistent nennt am Ende seiner Antwort nur die Kennungen der Themen, etwa `[Quelle: bewirtung]`. Welche Adressen dazugehören, weiß allein der Code, denn Modelle erfinden sie. Vergisst er es, gilt `found`, das beste Ergebnis seiner Suche, aber nur, wenn die Antwort davon handelt. Fremde Quellen unter einer Antwort verunsichern mehr als keine. */
-export function withSources(answer: string, found?: string): { text: string; sources?: Reference[] } {
-  // Kleine Modelle lassen in der letzten Zeile manchmal die Klammern weg. Als Quelle gilt sie nur, wenn lauter Kennungen darin stehen.
-  answer = answer.replace(/(^|\n)[ \t]*Quellen?:[ \t]*([a-z_]+(?:[ \t]*[,;][ \t]*[a-z_]+)*)\s*$/i, (line, before: string, names: string) => names.split(/[,;]/).every((n) => n.trim() === 'keine' || Object.hasOwn(topics, n.trim())) ? `${before}[Quelle: ${names}]` : line);
+/** Der Assistent nennt am Ende seiner Antwort nur die Kennungen der Themen, etwa `[Quelle: bewirtung]`. Welche Adressen dazugehören, weiß allein der Code, denn Modelle erfinden sie. Vergisst er es, gilt aus `found`, den Ergebnissen seiner Suchen, das Thema, von dem die Antwort am meisten handelt. Fremde Quellen unter einer Antwort verunsichern mehr als keine. */
+export function withSources(answer: string, found: readonly string[] = []): { text: string; sources?: Reference[] } {
+  // Kleine Modelle lassen am Ende einer Zeile manchmal die Klammern weg. Als Quelle gilt sie nur, wenn lauter Kennungen darin stehen.
+  answer = answer.replace(/(^|\n|[.!?:)][ \t])[ \t]*Quellen?:[ \t]*([a-z_]+(?:[ \t]*[,;][ \t]*[a-z_]+)*)[ \t]*(?=\n|$)/gi, (line, before: string, names: string) => names.split(/[,;]/).every((n) => n.trim() === 'keine' || Object.hasOwn(topics, n.trim())) ? `${before}[Quelle: ${names}]` : line);
   const marks = [...answer.matchAll(/\[Quellen?:([^\]]*)\]/gi)];
-  const named = marks.length > 0 ? marks.flatMap((m) => m[1]!.split(/[,;]/).map((name) => name.trim())) : found && searchTopics(answer).some((name) => name === found) ? [found] : [];
+  const named = marks.length > 0 ? marks.flatMap((m) => m[1]!.split(/[,;]/).map((name) => name.trim())) : searchTopics(answer).filter((name) => found.includes(name)).slice(0, 1);
   const list = referencesOf(named);
   return { text: answer.replace(/[ \t]*\[Quellen?:[^\]]*\]/gi, '').trim(), ...(list.length > 0 ? { sources: list } : {}) };
 }

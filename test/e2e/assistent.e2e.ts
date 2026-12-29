@@ -105,11 +105,11 @@ function foundFor(order: Order): string {
 }
 
 /** Führt nichts aus, sondern merkt sich die Aufträge. `found` ist, was eine Suche findet. */
-async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string, _topic?: string) => {}, invented = [] as string[], open = '', business = '', mutes = undefined as Reach['mutes'] } = {}): Promise<string> {
+async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string, _topics?: readonly string[]) => {}, invented = [] as string[], open = '', business = '', mutes = undefined as Reach['mutes'] } = {}): Promise<string> {
   const ran: string[] = [];
-  let topic: string | undefined;
+  const topics: string[] = [];
   const answer = await assistant({
-    found: (name) => { topic = name; },
+    found: (names) => { topics.push(...names); },
     today: '2026-12-26', business, ...(mutes ? { mutes } : {}), before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), { by: 'user', text }], aliases: new Aliases(), relearn: async () => {}, said: () => text, signal: AbortSignal.timeout(120_000),
     run: async (order: Order, _title, unheard = []) => {
       invented.push(...unheard);
@@ -122,7 +122,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
     questions: { left: () => [], list: () => doubts, book: async (id, answer) => { ran.push(`book ${id} ${JSON.stringify(answer)}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, bookUsual: async () => { ran.push('bookUsual'); return [{ text: 'Soll ich diese Belege wie bisher buchen?', waiting: true }]; }, tell: async (id, told, category) => { ran.push(`tell ${id} ${JSON.stringify({ ...told, category })}`); return [{ text: 'Soll ich so buchen?', waiting: true }]; }, askAgain: () => 0, show: (id) => { ran.push(`show ${id}`); }, leave: async (ids, finished) => { ran.push(`leave ${ids.join()} ${finished ? 'finished' : 'later'}`); return 0; }, send: async () => [] },
     results: () => [], plan: { keep: (steps) => { ran.push(`plan ${JSON.stringify(steps)}`); return steps; }, finish: () => [] }, works: { list: () => (open ? [{ id: 'F7', text: open, state: 'wartet auf das Ja des Nutzers' }] : []), withdraw: () => '', accept: async (id) => { ran.push(`accept ${id}`); return [{ text: 'Gebucht: Turmfunk. 2 Rückfragen sind noch offen.', waiting: false }]; }, goOn: () => '' }, followUps: { list: () => [], add: (day, note) => { ran.push(`wiedervorlage ${day} ${note}`); }, remove: () => false },
   });
-  heard(answer, topic);
+  heard(answer, topics);
   return ran.join('\n');
 }
 
@@ -245,9 +245,10 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Warum darf ich die 19 % auf meiner Betriebshaftpflicht nicht als Mehrwertsteuer abziehen?', 'versicherungen', /Versicherungs?steuer/],
     ['Was ist der Unterschied zwischen Wareneinkauf und Materialeinkauf?', 'material_oder_ware', /weiterverkauf|verkauf/],
     ['Kann ich meinen neuen Labtop sofort ganz abschreiben?', 'abschreibung|anschaffungen', /Jahr/],
+    ['Muss ich für das Trinkgeld von meinen Leuten Steuern zahlen?', 'trinkgeld', /steuerfrei|keine Steuer/],
     ['Mein Jahr läuft echt mies, was kann ich machen damit ich weniger ans Finanzamt zahlen muss?', 'vorauszahlung_senken', /Vorauszahlung/],
   ] as const) test(`mit Quelle: ${question}`, async () => {
-    let answer = '', found: string | undefined;
+    let answer = '', found: readonly string[] | undefined;
     assert.equal(await ordersFor(question, { heard: (text, name) => { answer = text; found = name; } }), '');
     // Kleine Modelle vergessen die Angabe manchmal. Dann setzt der Code die Quelle, die er bei der Suche gefunden hat. Es zählt, was der Nutzer sieht.
     const seen = (withSources(answer, found).sources ?? []).map((s) => s.label);

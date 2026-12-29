@@ -391,13 +391,13 @@ export class Chat {
     this.#cause = unasked ? '' : orders(fresh) ?? this.#cause ?? orders(rows) ?? '';
     const said = () => this.#cause ?? '';
     const { mind } = this.#tools;
-    let found: string | undefined;
+    const found: string[] = [];
     /** Rückfragen, deren Beleg neben der Antwort stehen soll. */
     const beside = new Set<number>();
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
-          today: today(), unasked, mutes: this.mutes, found: (topic) => { found = topic; }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
+          today: today(), unasked, mutes: this.mutes, found: (topics) => { found.push(...topics); }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
           results: () => handOver(this.#results.splice(0)),
           overheard: () => {
             const said = store.list({ limit: remembered }).filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));

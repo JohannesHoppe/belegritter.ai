@@ -91,6 +91,7 @@ test('die Quellenzeile wird auch ohne Klammern zu Quellen, alles andere bleibt i
     assert.equal(text, 'Ware verkaufst du weiter.', line);
     assert.ok(list.length > 0, line);
   }
+  assert.deepEqual(withSources('Die Rechnung bleibt bestehen. Quelle: storno_gast\n\nNimm also ein Storno.').text, 'Die Rechnung bleibt bestehen.\n\nNimm also ein Storno.');
   assert.deepEqual(withSources('Dazu habe ich nichts.\nQuelle: keine'), { text: 'Dazu habe ich nichts.' });
   for (const own of ['Das steht im Brief.\nQuelle: finanzamt', 'Die Quelle: bewirtung steht mitten im Satz und bleibt.']) assert.deepEqual(withSources(own), { text: own });
 });
