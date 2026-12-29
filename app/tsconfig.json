@@ -10,7 +10,8 @@
     "isolatedModules": true,
     "rewriteRelativeImportExtensions": true,
     "experimentalDecorators": true,
-    "importHelpers": true,
+    // Hilfsfunktionen stehen in jeder Datei selbst: Von `src/remote` aus ist `tslib` nicht zu finden, wenn nur `app/` installiert ist.
+    "importHelpers": false,
     "target": "ES2022",
     "module": "preserve",
     "paths": { "@protocol": ["../src/server/protocol.ts"] }
