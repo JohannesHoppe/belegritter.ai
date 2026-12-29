@@ -419,7 +419,8 @@ export class Chat {
           },
           rules: () => workbench.rules().reverse(), search: (words) => told(store.list({ search: words, limit: 20 })), works: { list: () => this.#open(), withdraw: (id) => this.#withdraw(id), goOn: (discard) => this.#goOn(discard), accept: async (id) => handOver(await this.#accept(id, fresh)) },
           questions: {
-            list: () => workbench.questions(), left: () => workbench.leftOpen(),
+            // Ob ein Beleg doppelt ist oder zweimal gekauft wurde, zeigt oft erst das Konto.
+            list: async () => { if (workbench.questions().some((q) => q.twin)) await this.#knowPayments(); return workbench.questions(); }, left: () => workbench.leftOpen(),
             send: async (id) => handOver(await this.#collect(async () => this.#askToSend(id), 'Beleg ablesen lassen')),
             book: async (id, answer) => handOver(await this.#collect(() => this.#askToBook(id, answer), 'Rückfrage beantworten')),
             tell: async (id, told, category, unheard) => handOver(await this.#collect(async () => { this.#outdate(id); return this.#afterReading(await workbench.tellReceipt(id, told), category); }, 'Angaben übernehmen', unheard)),
@@ -2617,10 +2618,13 @@ export class Chat {
         text: `${monthLabel(sums.month)}: Gewinn und Umsatzsteuer kann ich noch nicht schätzen, denn deine Tageseinnahmen fehlen.`,
         items: [`Bisher gebuchte Einnahmen: ${euro(sums.income.grossCents)}`, `Ausgaben: ${euro(sums.expenses.grossCents)}`, ...sums.todos.map((t) => t.message)], page: 'reports',
       };
+      // Eine Null sähe aus wie ein Ergebnis, dabei ist nur noch nichts gebucht.
+      const missing = sums.todos.some((t) => t.kind === 'unchecked');
+      if (missing && sums.income.grossCents === 0 && sums.expenses.grossCents === 0) return { text: `Für ${monthLabel(sums.month)} ist noch nichts gebucht. Den Gewinn kann ich dir sagen, sobald die Belege gebucht sind.`, items: sums.todos.map((t) => t.message), page: 'reports' };
       const withTax = workbench.taxFree ? '' : ' mit Umsatzsteuer';
       const vat = sums.vatCents >= 0 ? `Umsatzsteuer ans Finanzamt: ${euro(sums.vatCents)}, geschätzt` : `Umsatzsteuer zurück vom Finanzamt: ${euro(-sums.vatCents)}, geschätzt`;
       return {
-        text: `${monthLabel(sums.month)}: ${sums.profitCents >= 0 ? `${euro(sums.profitCents)} Gewinn` : `${euro(-sums.profitCents)} Verlust`} ohne Umsatzsteuer und vor Einkommensteuer, geschätzt nach Belegdatum.`,
+        text: `${monthLabel(sums.month)}${missing ? ', vorläufig' : ''}: ${sums.profitCents >= 0 ? `${euro(sums.profitCents)} Gewinn` : `${euro(-sums.profitCents)} Verlust`} ohne Umsatzsteuer und vor Einkommensteuer, geschätzt nach Belegdatum.`,
         items: [`Einnahmen: ${euro(sums.income.grossCents)}${withTax}`, `Ausgaben: ${euro(sums.expenses.grossCents)}${withTax}`, vat, ...sums.todos.map((t) => t.message)], page: 'reports',
       };
     }

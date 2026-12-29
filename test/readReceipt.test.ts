@@ -74,7 +74,7 @@ async function setUp(t: TestContext, { withReader = true, fails = false } = {}) 
     } as unknown as PublicApi, live),
   });
   await workbench.start();
-  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, mind, today: () => '2026-12-24', assistant: async ({ questions }) => { await questions.send(questions.list()[0]!.id); return ''; } });
+  const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, mind, today: () => '2026-12-24', assistant: async ({ questions }) => { await questions.send((await questions.list())[0]!.id); return ''; } });
   t.after(async () => { chat.close(); for (const s of Object.values(stores)) s.close(); await rm(inbox, { recursive: true, force: true }); });
   const look = async () => { await workbench.begin({ job: 'bookReceipts' }); return workbench.questions()[0]!; };
   return { workbench, stores, sent, state, look, chat, mind };

@@ -46,6 +46,7 @@ import { fixRule } from '../core/fixRule.ts';
 import { ruleHits, ruleNotes } from '../core/ruleNotes.ts';
 import type { Takings } from '../core/takings.ts';
 import { containsName, bothWays, plain, type Rule } from '../core/rules.ts';
+import { paidLikeTwo } from '../core/twinPaid.ts';
 import { targetCategory } from '../core/targetCategory.ts';
 import type { Known } from '../core/aliases.ts';
 import type { AdaptedTexts, Adaption } from '../agent/adaptTexts.ts';
@@ -502,11 +503,17 @@ export class Workbench {
   questions(): QuestionRow[] {
     const remarks = (voucherId: string) => { const found = this.remarks(voucherId); return found?.length ? { remarks: found } : {}; };
     return this.#tools.questions.open().map(({ id, askedAt, receipt, decision }) => ({
-      id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => q.message), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'duplicate') ? { twin: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'fewComparisons') ? { few: true as const } : {}),
+      id, receipt: receipt.id, askedAt, ...facts(receipt), ...this.#debitOf(receipt.id), doubts: decision.questions.map((q) => this.#doubt(receipt, q)), ...(decision.questions.some((q) => q.reason === 'iban') ? { fraud: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'duplicate') ? { twin: true as const } : {}), ...(decision.questions.some((q) => q.reason === 'fewComparisons') ? { few: true as const } : {}),
       ...(receipt.positions.length > 1 ? { positions: receipt.positions.map((p) => ({ text: p.text, grossCents: grossOf(p), taxPercent: p.taxPercent })) } : {}), ...remarks(receipt.id),
       ...(decision.shares.length > 0 && receipt.supplier ? { proposal: shares(decision.shares, this.#taxFree) } : {}), ...(onlyConfirm(decision) && !needsMeal(decision) ? { asUsual: true as const } : {}), ...(needsMeal(decision) ? { needsMeal: true as const } : {}),
       ...(poorlyRead(receipt, decision) ? { poor: true as const, ...(this.#tools.reader ? { maySend: true as const } : {}) } : {}),
     }));
+  }
+
+  /** Der Zweifel, wie der Nutzer ihn liest. Was das Konto dazu sagt, kann nach dem Fragen dazukommen. */
+  #doubt(receipt: Receipt, { reason, message }: Decision['questions'][number]): string {
+    const paid = reason === 'duplicate' ? paidLikeTwo(receipt, this.#transactions.map((r) => r.transaction)) : undefined;
+    return paid ? `${message} ${paid}` : message;
   }
 
   /** Was der Nutzer vor dem Ja sieht. `said` sind die Kategorien, die er statt des Vorschlags nennt. Ändert nichts. */
@@ -514,7 +521,8 @@ export class Workbench {
     this.#mustMayWrite();
     const question = this.#tools.questions.open().find((q) => q.id === id), row = this.questions().find((q) => q.id === id);
     if (!question || !row) throw new Refused('settled', 'Diese Frage ist schon erledigt.');
-    const answered = new Set(separate ? question.decision.questions.flatMap((q) => (q.reason === 'duplicate' ? [q.message] : [])) : []), open = (doubts: string[]) => doubts.filter((d) => !answered.has(d));
+    const twin = question.decision.questions.find((q) => q.reason === 'duplicate'), told = twin && this.#doubt(question.receipt, twin);
+    const open = (doubts: string[]) => doubts.flatMap((d) => (!told || (d !== told && d !== twin.message) ? [d] : separate ? [] : [told]));
     if (said.category === undefined && !said.parts?.length) {
       if (!row.proposal) throw new Refused('noProposal', 'Zu diesem Beleg habe ich keinen Vorschlag. Auf welche Kategorie gehört er?');
       return { row, shares: row.proposal, doubts: open(row.doubts), needsMeal: row.needsMeal ?? false };
@@ -2641,6 +2649,13 @@ export class Workbench {
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
       },
     });
+    // Ob ein Beleg doppelt ist oder zweimal gekauft wurde, zeigt oft erst das Konto. Die Belege sind dann schon fertig, deshalb scheitert der Auftrag daran nicht.
+    if (write && !this.#transactionsRead && results.some((r) => r.did === 'asked' && r.decision.questions.some((q) => q.reason === 'duplicate'))) {
+      try { await this.#readTransactions(); } catch (error) {
+        if (error instanceof Stopped) throw error;
+        live.note('local', `Ein Beleg ist vielleicht doppelt. Auf dem Konto konnte ich dazu nicht nachsehen: ${explain(error)}`, 'failed');
+      }
+    }
     const looked = results.filter((r) => r.did !== 'left').length, booked = results.filter((r) => r.did === 'booked' && r.booking.outcome === 'done').length, all = count(looked, 'Beleg', 'Belege');
     // Wer buchen lassen wollte, will wissen, wie viel davon geschafft ist. „Fertig“ heißt es nur, wenn nichts übrig bleibt.
     const seen = !write || looked === 0 ? `Fertig. ${all} angesehen.` : booked === looked ? `Fertig. ${all} gebucht.` : `${all} angesehen, ${booked === 0 ? 'noch nichts' : booked === 1 ? 'einen' : booked} davon gebucht.`;

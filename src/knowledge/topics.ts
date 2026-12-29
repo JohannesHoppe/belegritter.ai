@@ -325,9 +325,9 @@ export const topics = {
   },
   verspaetet: {
     title: 'Zu spät beim Finanzamt: was es kostet',
-    text: 'Wer eine Steuer zu spät zahlt, zahlt je angefangenem Monat 1 % dazu. Bis zu drei Tage Verspätung bleiben bei einer Überweisung ohne Folgen. Kommt eine Steuererklärung zu spät, kann das Finanzamt einen Verspätungszuschlag verlangen, bei Jahreserklärungen muss es das ab einem gewissen Verzug sogar. Die Umsatzsteuer-Voranmeldung ist am 10. Tag nach dem Monat oder Quartal fällig. Wird es eng, vorher beim Finanzamt melden statt abwarten.',
-    sources: ['ao_1977/__240', 'ao_1977/__152', 'ustg_1980/__18'],
-    words: 'Säumniszuschlag Mahnung Finanzamt Frist verpasst vergessen Strafe Zinsen',
+    text: 'Wer eine Steuer zu spät zahlt, zahlt je angefangenem Monat 1 % dazu. Bis zu drei Tage Verspätung bleiben bei einer Überweisung ohne Folgen. Kommt eine Steuererklärung zu spät, kann das Finanzamt einen Verspätungszuschlag verlangen, bei Jahreserklärungen muss es das ab einem gewissen Verzug sogar. Die Umsatzsteuer-Voranmeldung ist am 10. Tag nach dem Monat oder Quartal fällig, am Wochenende oder Feiertag erst am nächsten Werktag. Mit einer Dauerfristverlängerung hast du einen Monat länger Zeit. Wird es eng, vorher beim Finanzamt melden statt abwarten.',
+    sources: ['ustg_1980/__18', 'ao_1977/__108', 'ustdv_1980/__46', 'ao_1977/__240', 'ao_1977/__152'],
+    words: 'Säumniszuschlag Mahnung Finanzamt Voranmeldung abgeben wann fällig Termin Dauerfristverlängerung Frist verpasst vergessen Strafe Zinsen',
   },
   bilanzpflicht: {
     title: 'Ab wann eine Bilanz nötig wird',

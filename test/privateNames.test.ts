@@ -63,3 +63,7 @@ test('weiß, bei welchen Berufen die Daten besonders heikel sind', () => {
   for (const text of ['Ich baue Webseiten für Handwerker.', 'Ich repariere Fahrräder.', 'Meine Steuerberaterin macht den Jahresabschluss.', 'Notarztwagen lackiere ich nicht']) assert.equal(by({ text }), false, text);
   assert.equal(new AboutStore({ own: JSON.stringify({ trades: ['heilberuf'], text: '' }) }).sensitive, true);
 });
+
+test('ein Zahlungsdienst ist ein Betrieb: Als Person verdeckt, hielte die KI seine Auszahlungen für privat', () => {
+  assert.deepEqual(privateNames({ customers: [], payers: ['Kartenfix Zahlungsdienst', 'Nordlicht Bezahldienst', 'Mira Kleindienst'], companies: [], strict: false }), ['Mira Kleindienst']);
+});

@@ -35,7 +35,8 @@ test('Dollar-Rechnung: Die Abbuchung nennt den Betrag, nach dem Ja steht sie unt
   const { workbench, close } = await openPractice({ business, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
-  await workbench.begin({ job: 'bookReceipts' });
+  // Ohne den vielleicht doppelten Beleg, denn für ihn liest er gleich die Umsätze.
+  await workbench.begin({ job: 'bookReceipts', receipts: workbench.receipts().filter((r) => !r.supplier.startsWith('Blechkiste')).map((r) => r.id) });
   const asked = () => workbench.questions().find((q) => q.number === 'PF-30417');
   assert.deepEqual([asked()?.supplier, asked()?.grossCents, asked()?.proposal], ['Pixel Forge Inc.', undefined, undefined]);
   await workbench.begin({ job: 'readTransactions' });

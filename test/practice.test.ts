@@ -616,7 +616,8 @@ test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweise
   const unread = workbench.receipts().find((r) => r.supplier.startsWith('Pixel Forge'))!;
   assert.equal(unread.foreign, '45,00', 'ungelesen steht die Währung noch nicht fest');
   assert.equal((await workbench.viewDocument(unread.id)).foreign, '45,00 ungeprüft');
-  await workbench.begin({ job: 'bookReceipts' });
+  // Ohne den vielleicht doppelten Beleg, denn für ihn liest er gleich die Umsätze.
+  await workbench.begin({ job: 'bookReceipts', receipts: workbench.receipts().filter((r) => !r.supplier.startsWith('Blechkiste')).map((r) => r.id) });
   const dollar = workbench.receipts().find((r) => r.supplier.startsWith('Pixel Forge'))!;
   assert.deepEqual([dollar.foreign, dollar.grossCents], ['45,00 USD', undefined]);
   assert.equal((await workbench.viewDocument(dollar.id)).foreign, '45,00 USD');
@@ -638,6 +639,10 @@ test('zwei gleiche Notebooks: Hat der Nutzer gesagt, dass es zwei sind, steht de
   assert.match((await workbench.planAnswer(twin.id, { category })).doubts.join(), /zweiter Kauf/);
   const plan = await workbench.planAnswer(twin.id, { category, separate: true });
   assert.deepEqual([plan.doubts, plan.named], [[], { category }]);
+  const paid = /genau der Betrag beider Belege zusammen/;
+  assert.match(workbench.questions().find((q) => q.id === twin.id)!.doubts.join(), paid);
+  assert.match((await workbench.planAnswer(twin.id, { category })).doubts.join(), paid);
+  assert.deepEqual((await workbench.planAnswer(twin.id, { category, separate: true })).doubts, []);
 });
 
 test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt daran offen', async (t) => {
@@ -1090,11 +1095,12 @@ test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner'
 
 test('wer schon überwiesen hat, gilt nicht als überfällig, auch wenn die Umsätze noch nicht gelesen waren', async (t) => {
   for (const command of ['status', 'openInvoices', 'remind'] as const) {
-    const { workbench, chat, close } = await openPractice({ business: businesses.praxis!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+    const live = new Live(), { workbench, chat, close } = await openPractice({ business: businesses.praxis!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
     t.after(close);
     await workbench.start();
     assert.equal(workbench.overview().transactionsRead, false);
     await chat.order(command === 'remind' ? { command, said: '', name: 'Sandkorn', wish: { kind: 'reminder', feeCents: 0 } } : { command, said: '' });
+    assert.ok(workbench.overview().transactionsRead, live.activity.steps.map((s) => `${s.state}: ${s.text}`).join(' | '));
     const { text, items = [], yes } = chat.page().messages.at(-1)!;
     if (command === 'remind') { assert.equal(yes, undefined, text); assert.match(text, /120,00.€|Sandkorn/); continue; }
     const late = items.filter((i) => /überfällig/i.test(i)).join(' | ');

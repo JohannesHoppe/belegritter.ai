@@ -35,7 +35,8 @@ function stopAt(live: Live, text: RegExp): () => void {
 
 test('ein Stopp nach dem Ja, aber vor dem Schreiben: Es ändert sich nichts, an keiner Stelle', async (t) => {
   const { live, workbench } = await open(t);
-  await workbench.begin({ job: 'readTransactions' });
+  const read = await workbench.begin({ job: 'readTransactions' });
+  assert.ok(read.ok, [read.text, ...read.problems].join(' '));
   const row = (name: string) => workbench.transactions().find((r) => r.name.startsWith(name))!;
   const before = workbench.log().length;
   const cinema = row('Kino').id;

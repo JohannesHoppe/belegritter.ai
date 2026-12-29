@@ -1,3 +1,4 @@
+import { filingDays } from '../core/filingDay.ts';
 import { z } from 'zod';
 import type { ItemsWish, NamedItemsWish } from '../core/applyItems.ts';
 import type { Position } from '../core/changeItems.ts';
@@ -58,7 +59,7 @@ export interface Reach {
   /** Alle Regeln, die gelten, die neuesten zuerst. */
   rules: () => { text: string; meaning: string; autonomous?: boolean }[];
   questions: {
-    list: () => OpenDoubt[];
+    list: () => OpenDoubt[] | Promise<OpenDoubt[]>;
     /** Ungebuchte Belege, die der Nutzer selbst machen will. */
     left: () => { question: number; supplier: string; number?: string; grossCents?: number; foreign?: string; reason: string }[];
     /** Zeigt, wie der Beleg gebucht würde, und fragt. Ohne Kategorie gilt der Vorschlag. */
@@ -297,12 +298,12 @@ export const tools: Record<string, Tool> = {
   gutschrift: orders('fragt', 'Gutschrift', 'Schreibt einem Kunden eine Rechnung ganz oder zum Teil gut, als Entwurf.', z.object({ kunde: name, rechnungsnummer: nummer, betrag: z.number().positive().nullable().describe('Brutto in Euro. null: die ganze Rechnung') }), (f) => ({ command: 'creditInvoice', ...which({ name: f.kunde, nummer: f.rechnungsnummer, betrag: f.betrag }) })),
 
   // Belege und Buchungen
-  rueckfragen: define('antwortet', 'Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts. Steht kein „abgebucht“ dabei, ist nur keine passende Abbuchung bekannt. Sag dann nicht, es gebe keine, sondern sieh bei den Umsätzen nach. „aufDemBeleg“ ist, was der Lieferant zu Steuer und Zahlung druckt. Frag den Nutzer nicht danach, was dort schon steht.', z.object({ beleg: z.int().describe('Nummer der Rückfrage, zu der du den Nutzer gleich etwas in eigenen Worten fragst: Dann sieht er den Beleg neben deiner Frage. Sonst 0') }), ({ beleg }, { questions }) => {
+  rueckfragen: define('antwortet', 'Zeigt dir die offenen Rückfragen zu Belegen, die ältesten zuerst. Der Nutzer sieht davon nichts. Steht kein „abgebucht“ dabei, ist nur keine passende Abbuchung bekannt. Sag dann nicht, es gebe keine, sondern sieh bei den Umsätzen nach. „aufDemBeleg“ ist, was der Lieferant zu Steuer und Zahlung druckt. Frag den Nutzer nicht danach, was dort schon steht.', z.object({ beleg: z.int().describe('Nummer der Rückfrage, zu der du den Nutzer gleich etwas in eigenen Worten fragst: Dann sieht er den Beleg neben deiner Frage. Sonst 0') }), async ({ beleg }, { questions }) => {
     if (beleg !== 0) {
       questions.show(beleg);
       return { data: { beleg, sichtbar: 'Der Nutzer sieht den Beleg neben deiner Antwort.' } };
     }
-    const all = questions.list();
+    const all = await questions.list();
     const own = questions.left();
     return { data: { ...(own.length > 0 ? { machtDerNutzerSelbst: own.map((r) => ({ nummer: r.question, von: r.supplier, ...(r.number ? { belegnummer: r.number } : {}), ...(r.foreign ? { betrag: r.foreign } : r.grossCents === undefined ? {} : { betrag: euro(r.grossCents) }), warum: r.reason })) } : {}), offen: all.length, belege: all.slice(0, 20).map((q) => ({
       nummer: q.id, von: q.supplier, ...(q.number ? { belegnummer: q.number } : {}), ...(q.date ? { datum: german(q.date) } : {}), ...(q.foreign ? { betrag: q.foreign, euroBetragFehlt: true } : q.grossCents === undefined ? {} : { betrag: euro(q.grossCents) }),
@@ -393,14 +394,14 @@ export const tools: Record<string, Tool> = {
     return { data: { angelegt: german(day), hinweis: 'Der Nutzer sieht das im Gespräch nicht. Sag ihm, an welchem Tag du dich meldest.' } };
   }),
   wiedervorlagen: define('merkt', 'Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.', z.object({ streichen: z.int().describe('Nummer, sonst 0') }), ({ streichen }, { followUps }) => ({ data: { ...(streichen > 0 ? { gestrichen: followUps.remove(streichen) } : {}), liste: followUps.list().map((f) => ({ nummer: f.id, tag: f.day, text: f.text })) } })),
-  nachschlagen: define('antwortet', 'Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, oder geht es um Kurtaxe oder Bettensteuer, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.', z.object({ frage: z.string().min(2).describe('Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt. Bei Kurtaxe und Bettensteuer mit dem Ort oder Bundesland, falls er eins nennt, etwa „Kurtaxe Binz“') }), ({ frage }, { found }) => {
+  nachschlagen: define('antwortet', 'Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, oder geht es um Kurtaxe oder Bettensteuer, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.', z.object({ frage: z.string().min(2).describe('Worum es geht, in ein paar Wörtern, auch wie der Nutzer es sagt. Bei Kurtaxe und Bettensteuer mit dem Ort oder Bundesland, falls er eins nennt, etwa „Kurtaxe Binz“') }), ({ frage }, { found, today }) => {
     const names = searchTopics(frage), places = guestTaxesFor(frage);
     if (places) {
       found?.('kurtaxe_bettensteuer');
       return { data: { wissen: (['kurtaxe_bettensteuer', 'kurtaxe'] as const).map((name) => ({ kennung: name, text: topics[name].text })), ...(places.length > 0 ? { orte: places } : { ueberblick: guestTaxOverview(frage), hinweis: 'Fragt der Nutzer, was das ist oder wo es gilt, erklär Kurtaxe und Bettensteuer zusammen in wenigen Sätzen und nenn zu beidem bekannte Orte. Der Überblick ist nicht vollständig: Fehlt ein Ort, den er nennt, sag, dass du es für ihn nicht weißt, nicht, dass dort nichts zu zahlen ist. Geht es um eine Rechnung und der Ort fehlt, frag danach.' }) } };
     }
     if (names[0]) found?.(names[0]);
-    return { data: names.length > 0 ? { wissen: names.map((name) => ({ kennung: name, thema: topics[name].title, text: topics[name].text })) } : { wissen: [], hinweis: 'Dazu findest du nichts. Such einmal mit einem anderen Wort. Bleibt es dabei, sag dem Nutzer, dass du dazu keine Quelle hast.' } };
+    return { data: names.length > 0 ? { wissen: names.map((name) => ({ kennung: name, thema: topics[name].title, text: topics[name].text })), ...(names.includes('verspaetet') ? { voranmeldungFaelligAm: filingDays(today) } : {}) } : { wissen: [], hinweis: 'Dazu findest du nichts. Such einmal mit einem anderen Wort. Bleibt es dabei, sag dem Nutzer, dass du dazu keine Quelle hast.' } };
   }),
   fallstricke: define('antwortet', 'Prüft die Zahlen des Betriebs auf bekannte Fallstricke, die später teuer werden: Grenze für Kleinunternehmer, fehlende Rücklage für Steuern, zu niedriger Beitrag zur Krankenkasse, Gewerbesteuer, nur ein Auftraggeber, und was sich vor Jahresende noch lohnen kann. Nimm es, wenn der Nutzer fragt, worauf er achten soll, wie das Jahr läuft oder ob er Geld zurücklegen muss. Es sind Schätzungen: Verweise immer an die Steuerberatung und nenne nie einen Betrag, den er zahlen muss. Schreib ans Ende [Quelle: kennung].', z.object({}), async (_, { pitfalls }) => { const found = await pitfalls(); return { data: { gefunden: found.map((p) => ({ kennung: p.topic, text: p.text })), ...(found.length === 0 ? { hinweis: 'In den Zahlen dieses Jahres fällt nichts davon auf. Alles steht in Lexware vielleicht noch nicht.' } : {}) } }; }),
   rechnen: define('antwortet', 'Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“. Kommazahlen immer mit Komma: 1.035 ist eintausendfünfunddreißig.', z.object({ aufgabe: z.string() }), ({ aufgabe }) => ({ data: { ergebnis: calculate(aufgabe).toLocaleString('de-DE', { maximumFractionDigits: 6 }) } })),
