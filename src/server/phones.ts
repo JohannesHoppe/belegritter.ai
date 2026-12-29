@@ -37,7 +37,7 @@ export class Phones {
   async pair(): Promise<PhoneSetup> {
     if (!this.#tools.addresses) return this.setup;
     const host = this.#host ?? this.#start(this.#tools.addresses.relay, await newPhoneAccess());
-    const url = `${new URL('/', this.#tools.addresses.app).href}#${host.pair()}`;
+    const url = `${new URL(this.#tools.addresses.app).href}#${host.pair()}`;
     return { ...this.#now, code: { url, rows: qrCode(url).map((row) => row.map(Number).join('')) } };
   }
 

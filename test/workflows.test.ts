@@ -30,7 +30,20 @@ test('von Hand gestartet wird nur auf Wunsch signiert', () => {
 });
 
 test('nur die Landingpage behält das Zugriffstoken, denn sie schiebt ihren Stand auf gh-pages', () => {
-  const steps = jobs.filter((j) => !j.name.startsWith('website/')).flatMap((j) => j.body.split(/\n(?=\s*- )/)).filter((step) => step.includes('uses: actions/checkout@'));
+  const steps = jobs.filter((j) => j.name !== 'website/website').flatMap((j) => j.body.split(/\n(?=\s*- )/)).filter((step) => step.includes('uses: actions/checkout@'));
   assert.ok(steps.length > 10);
   for (const step of steps) assert.match(step, /\n\s+persist-credentials: false(\n|$)/);
+});
+
+test('wer die Handy-App baut, darf nichts schreiben, und wer schreibt, baut nichts', () => {
+  const website = workflows.find((w) => w.name === 'website')!.text;
+  assert.match(website.split('\njobs:\n')[0]!, /^permissions:\n  contents: read\n$/m);
+  assert.doesNotMatch(job('website/app'), /permissions:|: write|token/i);
+  assert.match(job('website/website'), /^      contents: write$/m);
+  assert.doesNotMatch(job('website/website'), /\b(npm|node|setup-node)\b/);
+});
+
+test('die Handy-App kommt aus genau einem eingetragenen Commit oder gar nicht', () => {
+  assert.match(readFileSync('.github/handy-app.txt', 'utf8'), /^([0-9a-f]{40}\n)?$/);
+  assert.match(job('website/app'), /git merge-base --is-ancestor "\$commit" "\$GITHUB_SHA"\n\s+git checkout --detach "\$commit"/);
 });

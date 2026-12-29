@@ -14,13 +14,13 @@ import { buildPhoneApp } from '../../scripts/phoneApp.ts';
 import { relay } from '../../vermittler/server.ts';
 
 const root = join(import.meta.dirname, '..', '..');
-/** Liefert die Handy-App aus wie GitHub Pages: Was keine Datei ist, bekommt 404.html. */
+/** Liefert die Handy-App aus wie GitHub Pages: /app/belege ist die Datei belege.html. */
 const pages = createServer((req, res) => {
-  const { pathname } = new URL(req.url!, 'http://127.0.0.1'), name = pathname === '/' ? '/index.html' : pathname;
+  const { pathname } = new URL(req.url!, 'http://127.0.0.1'), name = pathname.endsWith('/') ? `${pathname}index.html` : extname(pathname) ? pathname : `${pathname}.html`;
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   seen.push(req.url!);
-  readFile(join(directory, 'app', name)).then((file) => res.writeHead(200, { 'Content-Type': types[extname(name)] ?? 'application/octet-stream' }).end(file),
-    async () => res.writeHead(404, { 'Content-Type': 'text/html' }).end(await readFile(join(directory, 'app', '404.html'))));
+  readFile(join(directory, name)).then((file) => res.writeHead(200, { 'Content-Type': types[extname(name)] ?? 'application/octet-stream' }).end(file),
+    () => res.writeHead(404).end());
 });
 const seen: string[] = [];
 const problems: string[] = [];
@@ -31,7 +31,7 @@ const watch = (page: Page) => { page.setDefaultTimeout(15_000); page.on('console
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'belegritter-handy-'));
   const listen = async (one: Server) => { one.listen(0, '127.0.0.1'); await once(one, 'listening'); return `http://127.0.0.1:${(one.address() as AddressInfo).port}/`; };
-  base = await listen(pages);
+  base = `${await listen(pages)}app/`;
   middle = relay({ origin: new URL(base).origin });
   const relayAt = await listen(middle);
   await buildPhoneApp(join(directory, 'app'), { relay: relayAt });
@@ -88,6 +88,9 @@ test('koppeln, Belege ansehen, wiederkommen und gestrichen werden', async () => 
   await phone.getByTestId('nav-belege').click();
   await phone.locator('app-show-button button').first().click();
   await phone.getByRole('dialog').waitFor();
+  assert.equal(new URL(phone.url()).pathname, '/app/belege');
+  await phone.reload();
+  await phone.locator('app-show-button button').first().waitFor();
 
   await phone.goto(base);
   await phone.getByTestId('chat-text').waitFor();
@@ -97,7 +100,7 @@ test('koppeln, Belege ansehen, wiederkommen und gestrichen werden', async () => 
 
   // Eine fremde Seite, die ihn einbettet, bekommt nichts zu sehen.
   const foreign = await phone.context().newPage();
-  await foreign.goto(new URL('/handy/symbol-192.png', base).href);
+  await foreign.goto(new URL('handy/symbol-192.png', base).href);
   await foreign.evaluate((url) => { document.body.append(Object.assign(document.createElement('iframe'), { src: url })); }, base);
   await foreign.frameLocator('iframe').getByText('nicht in einer anderen Seite').waitFor();
   await foreign.close();
