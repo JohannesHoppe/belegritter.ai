@@ -4,6 +4,20 @@ export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ?
 export const wishOf = (said: string) => (said ? `Du hast geschrieben: „${said}“` : 'Ich habe es vorgeschlagen, und du hast Ja gesagt.');
 /** Ein Vorschlag ohne die Frage am Ende. Nach dem Ja und in einer Liste, unter der schon gefragt wird, hat sie nichts mehr verloren. */
 export const unasked = (message: string) => message.replace(/ Stimmt das\?$/, '');
+const amounts = (text: string): string[] => text.match(/\d[\d.]*(?:,\d\d)?(?=\s*€)/g) ?? [];
+/**
+ * Was die KI zu einer Frage schreibt, die der Nutzer schon mit Knöpfen vor sich hat. Stellt sie dieselbe Frage im Text noch einmal, wüsste er nicht, worauf er antwortet.
+ * Als Wiederholung gilt ein Satz, der mehrere Beträge aus der Frage aufzählt, samt der Frage am Ende, ein Hinweis auf die Knöpfe und ein bloßes „Soll ich loslegen?“. Alles andere bleibt stehen: Es kann eine Warnung sein oder eine neue Frage.
+ */
+export function besideQuestion(said: string, question: string): string {
+  // „am 21. Dezember“, „e. V.“ und „Nr. 5“ sind kein Satzende.
+  const sentences = said.trim().split(/(?<=[.!?])(?<!(?:\d|(?<!\p{L})(?:\p{L}|Nr|Str|St|Co|Inc|Ltd))\.)\s+(?=[\p{Lu}„])/u), known = new Set(amounts(question));
+  const repeats = (s: string) => { const named = amounts(s); return named.length > 1 && named.every((a) => known.has(a)); };
+  const again = sentences.some(repeats) || /^(?:Soll|Darf) ich (?:(?:jetzt|damit|so|das|es|gleich) )*(?:loslegen|anfangen|beginnen|weitermachen|machen|buchen)\?$/.test(sentences.at(-1)!);
+  // Die Knöpfe sieht er selbst.
+  const buttons = /„?Ja“? (?:und|oder) „?Nein|\bKn[oö]pfe?n?\b|^Bitte bestätige\b/;
+  return sentences.filter((s, i) => !repeats(s) && !buttons.test(s) && !(again && i === sentences.length - 1 && s.endsWith('?'))).join(' ');
+}
 /** Dasselbe im Satz, mit ausgeschriebener Eins: „Ein Beleg ist“, „3 Belege sind“. */
 export const oneOrMany = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 /** Für zwei sagt niemand „Alle 2“. */

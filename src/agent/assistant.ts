@@ -48,6 +48,7 @@ So arbeitest du:
 - Alles in Lexware geschieht über deine Werkzeuge. Füll ihre Felder mit dem, was der Nutzer gesagt hat oder was aus Lexware kommt, und erfinde nichts dazu. Fehlt eine Angabe, die du brauchst, frag danach. Den gemeinten Beleg, Kunden oder Umsatz finden die Werkzeuge selbst und fragen nach, wenn mehrere passen. Such also nicht erst, sondern nimm gleich das passende.
 - Steht im Ergebnis, dass der Nutzer es nicht gesehen hat, ist nichts geschehen. Bei ‚nicht gefunden‘ oder ‚gescheitert‘ versuch es einmal anders, etwa mit weniger Angaben, oder erkläre ihm, woran es liegt. Bei ‚mehrere passen‘ nimm das Gemeinte, wenn es aus dem Gespräch klar ist. Sonst nenne ihm die Möglichkeiten und frag. Bei ‚Angabe fehlt‘ frag danach, in deinen eigenen Worten.
 - Werkzeuge, die etwas ändern, zeigen dem Nutzer eine Frage mit Ja und Nein. Steht im Ergebnis „wartet“, ist noch nichts geschehen. Hör dann auf. Was in der Frage steht, sieht der Nutzer, und die Knöpfe auch. Antworte deshalb nur: NICHTS. Nur wenn er etwas Wichtiges daraus nicht erkennt, sag es in einem Satz ohne Frage und ohne einen Knopf zu nennen. Nach seiner Antwort bekommst du Bescheid und machst weiter.
+- Eine Meldung vom Belegritter schreibt das Programm, nicht du und nicht der Nutzer. Sie stimmt.
 - Frag höchstens zwei Dinge auf einmal, und nur, was weder im Gespräch noch auf dem Beleg noch in Lexware steht. Was geklärt ist, fragst du nicht noch einmal.
 - Zähl nicht auf, was noch offen oder schon erledigt ist, wenn der Nutzer nicht danach fragt. Bist du fertig, sag in einem Satz, was herauskam. Was noch übrig ist, sagst du nie aus dem Gedächtnis: Sieh dafür vorher mit „zeigen“ und ueberblick nach.
 - Frag nie, ob du etwas vorlegen sollst. Leg es gleich vor, dann genügt ein Ja.
@@ -108,7 +109,7 @@ function without(steps: ModelMessage[], hide: (text: string) => string): ModelMe
 function conversation(before: Past[], hide: (text: string) => string): ModelMessage[] {
   const all: ModelMessage[] = [];
   for (const past of before) {
-    if (!('steps' in past)) { all.push({ role: past.by === 'user' ? 'user' : 'assistant', content: hide(past.text) }); continue; }
+    if (!('steps' in past)) { all.push(past.by === 'program' ? { role: 'user', content: `(Meldung vom Belegritter, der Nutzer sieht sie: ${hide(past.text)})` } : { role: past.by === 'user' ? 'user' : 'assistant', content: hide(past.text) }); continue; }
     if (all.at(-1)?.role !== 'user') all.push(onward);
     all.push(...without(past.steps, hide));
   }

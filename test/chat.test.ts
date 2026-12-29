@@ -2535,6 +2535,24 @@ test('viele Rückfragen von wenigen Lieferanten nennt er nach Lieferant, sonst z
   assert.equal(bySupplier(rows('a', 'b', 'c', 'd', 'e', 'f')), undefined);
 });
 
+test('Meldungen des Programms bekommt das Modell nicht als eigene Worte vorgelegt', async (t) => {
+  const heard: string[] = [];
+  const { chat, say } = setUp(t, { assistant: async ({ before }) => { heard.push(before.map((m) => ('by' in m ? m.by : 'schritte')).join()); return 'Gern.'; } });
+  chat.say('Hallo');
+  await chat.settled();
+  await chat.press({ press: 'openQuestions' });
+  await chat.settled();
+  await say('Danke');
+  assert.match(heard.at(-1)!, /^user,ritter,.*program,user$/);
+});
+
+test('stellt der Assistent die eben gezeigte Frage noch einmal in Worten, steht sie trotzdem nur einmal da', async (t) => {
+  const { say, chat } = setUp(t, { assistant: async ({ run }) => { await run({ command: 'addContact', said: '', facts: {}, name: 'Mühle Grünwald', role: 'customer' }, 'Kunde'); return 'Soll ich das so machen?'; } });
+  await say('Leg die Mühle als Kunden an');
+  const { messages, waiting } = chat.page();
+  assert.equal(messages.at(-1)!.id, waiting[0]!.id);
+});
+
 test('was der Assistent zu einer eben gestellten Frage sagt, gehört über sie, eine Antwort ohne Frage nicht', async (t) => {
   const { say, chat } = setUp(t, { assistant: async ({ before, run }) => {
     if (/hallo/i.test(textOf(before.at(-1)!))) return 'Hallo.';

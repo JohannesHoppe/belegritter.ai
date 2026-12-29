@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { unknown } from '../src/lexware/transactions.ts';
-import { explain } from '../src/core/words.ts';
+import { besideQuestion, explain } from '../src/core/words.ts';
 
 test('volle Festplatte: SQLite und das Dateisystem melden es auf Englisch, der Nutzer liest es auf Deutsch', () => {
   const db = new DatabaseSync(':memory:');
@@ -26,4 +26,16 @@ test('sieht die Seite von Lexware anders aus, liest der Nutzer den nächsten Sch
     assert.match(shown(what), /^Die Lexware-Seite sieht anders aus als erwartet\. Ich habe angehalten\. Sieh bitte im Lexware-Fenster nach/);
     assert.throws(() => unknown(what), (error: Error) => error.message.includes(what), 'im Mitschnitt steht es');
   }
+});
+
+test('steht die Frage schon mit Knöpfen da, fragt der Text daneben nicht noch einmal', () => {
+  const question = 'Soll ich die neuen Belege buchen? Burg GmbH, 1.130,50 € Turmfunk, 78,66 €';
+  assert.equal(besideQuestion('Ich soll diese Belege buchen: Burg (1.130,50 €) und Turmfunk (78,66 €). Soll ich loslegen?', question), '');
+  assert.equal(besideQuestion('Der Beleg über 78,66 € ist vielleicht doppelt. Soll ich loslegen?', question), 'Der Beleg über 78,66 € ist vielleicht doppelt.', 'eine Warnung geht nicht verloren');
+  for (const own of ['Burg kostet 1.130,50 €, bisher waren es 900,00 €. Passt das?', 'Soll ich auch gleich eine Mail schreiben?']) assert.equal(besideQuestion(own, question), own, 'eine neue Frage bleibt stehen');
+  assert.equal(besideQuestion('Ich bin bereit: Burg (1.130,50 €) und Turmfunk (78,66 €). Die Frage dazu siehst du gleich mit Ja und Nein.', question), '');
+  assert.equal(besideQuestion('Ich soll zwei Belege buchen: Burg e. V. (1.130,50 €) und Turmfunk Inc. (78,66 €). Ich buche nur, was eindeutig ist.', question), 'Ich buche nur, was eindeutig ist.', 'der Punkt in „e. V.“ trennt nicht');
+  assert.equal(besideQuestion('Bitte bestätige das mit Ja. War der andere privat?', question), 'War der andere privat?');
+  assert.equal(besideQuestion('Danach schreiben wir das Angebot.', question), 'Danach schreiben wir das Angebot.');
+  assert.equal(besideQuestion('Das war am 21. Dezember. Soll ich das so buchen?', question), 'Das war am 21. Dezember.');
 });

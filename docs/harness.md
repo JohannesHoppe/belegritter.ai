@@ -47,7 +47,7 @@ Laut [Doku Tool Approvals][ai-appr]: „By default, tools with an `execute` func
 Der Nutzer führt eine einzige, fortlaufende Unterhaltung und gibt darin Aufgaben in seinen Worten. Entschieden am 2026-12-24.
 
 - **Der Nutzer sieht alles.** Die ganze Unterhaltung liegt in der SQLite-Datenbank auf seinem Rechner und ist durchsuchbar.
-- **Das Modell sieht die letzten Nachrichten im Wortlaut.** Ältere fallen vorn heraus. Dazu kommen später die laufende Aufgabe und was es für die Frage nachschlägt: Regeln, Logbuch, frische Werte aus Lexware.
+- **Das Modell sieht die letzten Nachrichten im Wortlaut.** Was der Code geschrieben hat, kommt als Meldung vom Belegritter und nicht als Satz des Modells. Sonst hielte es fremde Angaben für eigene unbelegte und nähme sie zurück. Ältere fallen vorn heraus. Dazu kommen später die laufende Aufgabe und was es für die Frage nachschlägt: Regeln, Logbuch, frische Werte aus Lexware.
 - **Kein Modell fasst die Unterhaltung zusammen.** Ein falscher Betrag in einer Zusammenfassung fiele niemandem auf, und alles Weitere baute darauf auf. Beträge, Namen und Daten kommen deshalb immer aus der Quelle, nie aus dem Verlauf.
 - **Merkzettel:** Was über das Gespräch hinaus gelten soll und keine Regel ist, merkt sich Belegritter nur nach einem Ja. Der Nutzer sieht jeden Eintrag unter *Regeln → Merkzettel* und kann ihn löschen. Auf *Was hast du dir gemerkt?* liest Belegritter ihn vor. Ein Modell bekommt ihn nicht von selbst zu sehen, und gebucht wird nie danach, sondern nur nach Regeln.
 - **Wartet eine Aufgabe auf ein Ja,** steht sie in der Datenbank und übersteht jeden Neustart.

@@ -21,7 +21,8 @@ import { day } from './fields.ts';
 import { ruleFields, ruleFrom } from './ruleTool.ts';
 
 /** Was bisher gesagt wurde, das Neueste zuletzt. */
-export type Said = { by: 'user' | 'ritter'; text: string }[];
+/** `ritter`: die Worte des Modells. `program`: was der Code schrieb. Das Modell muss beides unterscheiden, sonst hält es fremde Meldungen für eigene unbelegte Behauptungen und nimmt sie zurück. */
+export type Said = { by: 'user' | 'ritter' | 'program'; text: string }[];
 /** Warum ein Auftrag so nicht geht: Nichts passt, mehreres passt, oder eine Angabe fehlt. */
 export type Lacks = 'none' | 'several' | 'missing';
 /** Was ein Auftrag im Gespräch gezeigt hat. */

@@ -71,7 +71,7 @@ import type { Named } from '../flow/processReceipts.ts';
 import { tradeText } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
 import { Refused, readOnlyText, type Outcome, type LinkPlan, type RuleFix, type Workbench } from './workbench.ts';
-import { allOf, explain, oneOrMany, unasked } from '../core/words.ts';
+import { allOf, besideQuestion, explain, oneOrMany, unasked } from '../core/words.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Die Felder bleiben dabei, denn Entwürfe überstehen keinen Neustart. */
@@ -200,7 +200,8 @@ const lackWords: Record<Lack, string> = {
   eInvoice: 'Ich habe angehalten: Der Kunde ist eine Firma, und für eine E-Rechnung fehlen noch Angaben. Lexware zeigt sie dir, wenn du den Entwurf bearbeitest und auf Weiter zur Vorschau gehst. Ohne sie entsteht eine gewöhnliche Rechnung als PDF.',
 };
 /** Eine Nachricht samt dem, was nur der Assistent dazu erfährt. */
-type Heard = Message & { known?: string[] };
+/** `own`: Das hat das Modell geschrieben, nicht der Code. */
+type Heard = Message & { known?: string[]; own?: true };
 /** So viele Treffer einer Suche bekommt der Assistent zu lesen. */
 const shownToAssistant = 15;
 /** Bei höchstens so vielen Treffern erfährt der Assistent auch, was auf den Belegen zu Steuer und Zahlung steht. */
@@ -361,8 +362,8 @@ export class Chat {
     this.#read = rows.at(-1)?.id ?? this.#read;
     // Er liest auch die Nachricht von vor dem Beenden mit. Die Frage danach hat sich damit erledigt.
     for (const { id } of store.waiting()) if (store.task(id)?.kind === 'again') store.settle(id, 'withdrawn');
-    const told = (list: Heard[]): Said => list.flatMap(({ by, text, items = [], known = items, state }) => [
-      { by, text: [text, ...known, ...(state === 'withdrawn' ? ['(Diese Frage ist zurückgenommen. Der Nutzer hat sie nicht beantwortet.)'] : [])].join('\n') },
+    const told = (list: Heard[]): Said => list.flatMap(({ by, text, items = [], known = items, own, state }) => [
+      { by: by === 'user' || own ? by : 'program', text: [text, ...known, ...(state === 'withdrawn' ? ['(Diese Frage ist zurückgenommen. Der Nutzer hat sie nicht beantwortet.)'] : [])].join('\n') },
       // Wie der Nutzer geantwortet hat, steht sonst nirgends. Es sind seine Worte, also stehen sie auch als seine da.
       ...(state === 'accepted' || state === 'declined' ? [{ by: 'user' as const, text: `(Antwort auf diese Frage: ${state === 'accepted' ? 'Ja' : 'Nein'})` }] : []),
     ]);
@@ -449,13 +450,13 @@ export class Chat {
         // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
         if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
         // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
-        const silent = /^NICHTS\W*$/.test(answer);
+        const asked = store.waiting().find((m) => produced.includes(m.id)), added = asked ? besideQuestion(answer, [asked.text, ...asked.items ?? []].join(' ')) : answer;
+        const silent = /^NICHTS\W*$/.test(answer) || (answer !== '' && added === '');
         // Er hat nur für sich nachgesehen und dann nichts gesagt. Ohne Antwort bliebe die Frage des Nutzers liegen.
         if (silent && produced.length === 0 && forHim) this.#say({ text: forHim.text, ...(forHim.items ? { items: forHim.items } : {}) });
-        else if (answer && !(silent && (pickUp || produced.length > 0))) {
-          const asked = store.waiting().find((m) => produced.includes(m.id));
+        else if (added && !(silent && (pickUp || produced.length > 0))) {
           const about = produced.length > 0 ? [] : questionsToShow(workbench.questions().filter((q) => beside.has(q.id)));
-          this.#say({ ...withSources(answer, found), ...(asked ? { ahead: asked.id } : {}), ...(about.length > 0 ? { show: about } : {}) });
+          this.#say({ own: true, ...withSources(added, found), ...(asked ? { ahead: asked.id } : {}), ...(about.length > 0 ? { show: about } : {}) });
         }
     } catch (error) {
         const message = unasked ? undefined : orders(fresh) ?? this.#cause;
@@ -762,14 +763,14 @@ export class Chat {
 
   #changed(): void { this.#tools.live.send({ type: 'changed', what: ['chat'] }); }
   /** `known` ist, was der Assistent statt der Zeilen erfährt: mehr, etwa die Einzelheiten zu Treffern, oder weniger, etwa keinen Mailtext. */
-  #say({ known, ...message }: Omit<Message, 'by'> & { known?: string[] }, task?: ChatTask): void {
+  #say({ known, own, ...message }: Omit<Message, 'by'> & { known?: string[]; own?: true }, task?: ChatTask): void {
     if (this.#closed) return;
     // „… Ltd.“ am Satzende brächte einen zweiten Punkt mit.
     message.text = message.text.replace(/(?<!\.)\.\.(?!\.)/g, '.');
     // Ein Fehlversuch geht nur an den Assistenten. Er versucht es anders oder erklärt selbst, woran es liegt.
     if (message.state === 'failed' && this.#watched) { this.#watched.shown.push({ text: message.text, waiting: false, failed: true }); return; }
     if (this.#watched?.unseen && message.state === undefined) { const rows = known ?? message.items; this.#watched.shown.push({ text: message.text, ...(rows ? { items: rows } : {}), waiting: false, unseen: true }); return; }
-    const waiting = message.state === 'waiting', id = this.#tools.store.add({ by: 'ritter', ...message, ...(known ? { known } : {}) }, task, waiting && !!this.#watched);
+    const waiting = message.state === 'waiting', id = this.#tools.store.add({ by: 'ritter', ...message, ...(known ? { known } : {}), ...(own ? { own } : {}) }, task, waiting && !!this.#watched);
     const items = known ?? [...message.items ?? [], ...(message.sales ? [`Gesamt ${euro(message.sales.grossCents)}, davon ${euro(message.sales.taxCents)} Umsatzsteuer`, ...(message.sales.serviceAssumed ? ['Der Nutzer hat keinen Leistungstag genannt, angenommen ist heute.'] : [])] : [])];
     this.#watched?.shown.push({ id, text: message.text, ...(items.length > 0 ? { items } : {}), waiting });
     this.#changed();
