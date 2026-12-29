@@ -1796,6 +1796,23 @@ test('ohne Tageseinnahmen nennt er keine Erstattung', async (t) => {
   assert.doesNotMatch(`${last().text} ${last().items!.join(' ')}`, /zurück|111,51|91,59/);
 });
 
+test('eine Bareinzahlung: Steht der Ausgang schon im Kassenbuch, weiß der Assistent, woher das Geld kam', async (t) => {
+  const seenWith = async (cashBook: () => Promise<object>, more: object = {}) => {
+    let seen: { items?: string[] }[] = [];
+    const line = bankLine('b1', 95000, { name: 'Bareinzahlung', ...more });
+    const { workbench, say } = setUp(t, { lines: [line], assistant: async ({ run }) => { seen = await run({ command: 'show', said: '', kind: 'transaction', cents: [95000], quiet: true, unseen: true }, 'Suche'); return 'Gut.'; } });
+    Object.assign(workbench, { cashBook, transactionsLike: (fits: (l: object) => boolean) => [line].filter(fits) });
+    await say('Was ist das für eine Einzahlung?');
+    return seen.flatMap((s) => s.items ?? []).join(' ').replace(/\s/g, ' ');
+  };
+  const book = (...cents: number[]) => () => Promise.resolve({ balance: 0, entries: cents.map((c) => ({ date: '2026-12-18', name: 'Geldtransit (1460)', purpose: '', cents: c })) });
+  assert.match(await seenWith(book(-95000)), /am 18\.12\.2026 schon, dass 950,00 € zur Bank gingen.*frag nicht, woher es kam\. Biete an/);
+  assert.match(await seenWith(book(-100000)), /dass 1\.000,00 € zur Bank gingen.*Auf der Bank fehlen 50,00 €/);
+  assert.match(await seenWith(book()), /kein passender Ausgang.*Frag, ob das Geld aus der Kasse kam/);
+  assert.match(await seenWith(() => Promise.reject(new Error('In Lexware hast du noch kein Kassenbuch eröffnet.'))), /Bareinzahlung.*noch kein Kassenbuch eröffnet.*Frag/);
+  assert.doesNotMatch(await seenWith(book(-95000), { state: 'assigned' }), /Kassenbuch/);
+});
+
 test('Kassenbuch: Er zeigt den Stand je Tag und trägt nichts ein, was die Kasse ins Minus brächte', async (t) => {
   const { workbench, order, last, did } = setUp(t);
   // Anfangs 100 €, am 10. gehen 80 € hinaus, am 20. kommen 500 € dazu.

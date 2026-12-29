@@ -54,6 +54,7 @@ import type { TripPlan } from '../lexware/trip.ts';
 import { describeItem, partCents, takingsName, tipsCategory } from '../core/takings.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
 import { isDeposit, shortDay, privateCash } from '../core/cash.ts';
+import { cashSideOf, transitAccount } from '../core/transit.ts';
 import { factsLines, factsText } from '../core/companyFacts.ts';
 import { isCorporation } from '../core/legalForm.ts';
 import type { ReminderWish } from '../core/reminder.ts';
@@ -65,7 +66,7 @@ import { Busy, type Live } from './live.ts';
 import type { Nudge } from '../core/nudges.ts';
 import { referencesOf, withSources } from '../knowledge/sources.ts';
 import { tips } from '../knowledge/tips.ts';
-import { LexwareError, troubleIn, Stopped } from '../lexware/publicApi.ts';
+import { isStop, LexwareError, troubleIn, Stopped } from '../lexware/publicApi.ts';
 import { LimitReached, NoAnswer } from '../agent/ledger.ts';
 import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
 import type { Named } from '../flow/processReceipts.ts';
@@ -1039,6 +1040,8 @@ export class Chat {
       const lines = workbench.transactionsLike((line) => fits(line) && inTime(line.date) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents))));
       found = lines.map((t) => ({ kind: 'transaction', id: t.id, label: `${t.name || t.purpose}, ${german(t.date)}, ${euro(t.cents)}` }));
       known = lines.map((t) => [t.name, german(t.date), euro(t.cents), t.purpose].filter(Boolean).join(', '));
+      const [only] = lines;
+      if (only && lines.length === 1 && this.#watched && isDeposit(only) && workbench.transactions().some((l) => l.id === only.id && l.state !== 'assigned')) known.push(await this.#fromTill(only));
     } else {
       await workbench.freshen();
       const numbered = number ? workbench.documentsLike((e) => !!e.number && containsName(e.number, number)) : [];
@@ -1065,6 +1068,20 @@ export class Chat {
       return;
     }
     this.#say({ text: `Ich finde ${found.length} ${kind === 'transaction' ? 'Umsätze' : 'Belege'}${time}${found.length > shown ? `, hier sind die ${shown} neuesten` : ''}. Welchen möchtest du sehen?`, show: found.slice(0, shown), known });
+  }
+
+  /** Woher eine Bareinzahlung kam, steht oft schon im Kassenbuch. Dann fragt der Assistent den Nutzer nicht danach. */
+  async #fromTill(line: { date: string; cents: number }): Promise<string> {
+    try {
+      const { entries } = await this.#tools.workbench.cashBook(), there = cashSideOf(line, entries.filter((e) => e.name.startsWith(transitAccount)));
+      if (!there) return 'Im Kassenbuch steht kein passender Ausgang zur Bank. Frag, ob das Geld aus der Kasse kam oder eigenes Geld war.';
+      const lost = -there.cents - line.cents;
+      return `Im Kassenbuch steht am ${german(there.date)} schon, dass ${euro(-there.cents)} zur Bank gingen. Das passt zu dieser Einzahlung, es ist also Geld aus der Kasse und keine neue Einnahme. Sag das und frag nicht, woher es kam.${lost > 0 ? ` Auf der Bank fehlen ${euro(lost)}, sag auch das.` : ''} Biete an, die Umbuchung zu buchen.`;
+    } catch (error) {
+      if (isStop(error)) throw error;
+      // Nicht jeder führt ein Kassenbuch in Lexware. Den Umsatz sieht der Nutzer trotzdem.
+      return `Ins Kassenbuch konnte ich nicht sehen: ${explain(error)} Frag, ob das Geld aus der Kasse kam oder eigenes Geld war.`;
+    }
   }
 
   /** Was der Assistent über diesen Betrieb von Anfang an weiß. */
