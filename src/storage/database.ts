@@ -79,6 +79,8 @@ export const mainMigrations = [`
   CREATE TABLE people (name TEXT PRIMARY KEY, also TEXT NOT NULL) STRICT; -- Personen aus dem Gespräch, deren Namen an keinen KI-Anbieter gehen, mit ihren Kurzformen als JSON
 `, `
   CREATE TABLE port (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- unter welcher Nummer die Oberfläche zuletzt zu erreichen war
+`, `
+  CREATE TABLE voucher_shares (id TEXT PRIMARY KEY, updated TEXT NOT NULL, shares TEXT NOT NULL) STRICT;
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie, die nach 30 Tagen verschwindet, denn auch darin steht, was an die KI ging. */

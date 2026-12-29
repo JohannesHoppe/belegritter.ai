@@ -25,6 +25,7 @@ import { storedTariff, tariffIsStale, tariffWarning, type StoredTariff } from '.
 import { readTariff } from '../lexware/tariff.ts';
 import type { Subscription } from './subscription.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
+import { ShareStore } from '../storage/shareStore.ts';
 import { apartFromCompanies, privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
 import { onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
@@ -151,6 +152,8 @@ export interface Tools {
   company?: Pick<OwnStore, 'own'>;
   /** Welche Version von Lexware Office gebucht ist. Fehlt es, prüft er sie nicht. */
   tariff?: Pick<OwnStore, 'own'>;
+  /** Die Kategorien schon gelesener Belege. Fehlt es, merkt er sie sich nur bis zum Beenden. */
+  shares?: ShareStore;
   /** Testzeit und Abo. Fehlt es, etwa im Übungsbetrieb, ist nichts begrenzt. */
   subscription?: Subscription;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
@@ -1113,6 +1116,7 @@ export class Workbench {
     await this.#safely(async () => {
       try {
         const { outcome, detail } = await live.step('local', `Ich buche ${plan.supplier} auf ${plan.to} um.`, () => rebook(api, logbook, plan, text));
+        this.#shares.forget(plan.voucherId);
         if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht umgebucht', 'ob umgebucht')}: ${detail}`);
         const row = this.#receipts.get(plan.voucherId);
         if (row) this.#receipts.set(row.id, { ...row, shares: row.shares.map((s) => ({ ...s, category: plan.to })), reason: 'Von dir umgebucht.' });
@@ -2438,10 +2442,13 @@ export class Workbench {
     return { ...periodSums(entries, period, (e) => !left.has(e.id) && fits(e)), aside: periodSums(own, period, fits).unbooked };
   }
 
+  #ownShares: ShareStore | undefined;
+  get #shares(): ShareStore { return this.#tools.shares ?? (this.#ownShares ??= new ShareStore(':memory:')); }
+
   /** Was in einem Zeitraum für eine Kategorie ausgegeben wurde, etwa für Miete. `unbooked` hat noch keine Kategorie und fehlt darin. */
   async spent(period: Period, category: string): Promise<Spent & { unbooked: number }> {
     const { live, api } = this.#tools, left = this.#left(), entries = this.#entries.filter((e) => !left.has(e.id));
-    const sum = await this.#safely(() => live.step('api', 'Ich lese, unter welcher Kategorie deine Ausgaben stehen.', () => spentOn(api, entries, { ...period, category }, () => live.mayContinue())));
+    const sum = await this.#safely(() => spentOn(api, this.#shares, entries, { ...period, category }, (text, work) => live.step('api', text, work), () => live.mayContinue()));
     return { ...sum, unbooked: periodSums(entries, period, (e) => isExpense(e.type)).unbooked };
   }
 

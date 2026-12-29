@@ -16,6 +16,8 @@ export interface Entry {
   /** JJJJ-MM-TT */
   date?: string;
   created: string;
+  /** Wann Lexware den Beleg zuletzt geändert hat. */
+  updated?: string;
   due?: string;
   grossCents: number;
   /** Fehlt bei Entwürfen und ungeprüften Belegen. */

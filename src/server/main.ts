@@ -21,6 +21,7 @@ import { ChatStore } from '../storage/chatStore.ts';
 import { readGoogleApp } from '../mail/googleApp.ts';
 import { MailStore } from '../storage/mailStore.ts';
 import { OwnStore } from '../storage/ownStore.ts';
+import { ShareStore } from '../storage/shareStore.ts';
 import { createKey } from '../lexware/createKey.ts';
 import { folderIn } from '../flow/inbox.ts';
 import { RequestStore } from '../storage/requestStore.ts';
@@ -96,10 +97,10 @@ try {
     return adaptTexts(adaption, helper, aliases, signal);
   };
   const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models, live.signal) }, 'local');
-  const searches = new MailStore(path);
+  const searches = new MailStore(path), shares = new ShareStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, signal: () => live.signal, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
   const workbench = watch(new Workbench({
-    ...stores, company, tariff, subscription, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
+    ...stores, company, tariff, subscription, shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());
       if (chosen) folders.own = await folderIn(chosen);
     } : undefined, api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
@@ -176,6 +177,7 @@ try {
     chat.close();
     rhythmStore.close();
     searches.close();
+    shares.close();
     requests.close();
     prompts.close();
     business.close();

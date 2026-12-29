@@ -7,7 +7,7 @@ export type Reader = Pick<PublicApi, 'get'>;
 
 interface Page<T> { content: T[]; last: boolean }
 interface ListedVoucher {
-  id: string; voucherType: string; voucherStatus: string; voucherNumber?: string; voucherDate?: string; createdDate: string; dueDate?: string;
+  id: string; voucherType: string; voucherStatus: string; voucherNumber?: string; voucherDate?: string; createdDate: string; updatedDate?: string; dueDate?: string;
   contactName?: string; totalAmount?: number; openAmount?: number | null; archived: boolean;
 }
 export interface ListedContact { id: string; archived: boolean; roles?: { customer?: { number?: number }; vendor?: { number?: number } }; company?: { name: string; vatRegistrationId?: string; contactPersons?: { firstName?: string; lastName?: string }[] }; person?: { firstName?: string; lastName: string }; addresses?: { billing?: { countryCode?: string; zip?: string; city?: string }[] } }
@@ -46,7 +46,7 @@ export async function readEntries(api: Reader): Promise<Entry[]> {
   const unique = [...new Map(listed.map((v) => [v.id, v])).values()];
   return unique.map((v) => ({
     id: v.id, type: v.voucherType, status: v.voucherStatus, name: v.contactName ?? '', created: v.createdDate.slice(0, 10), grossCents: cents(v.totalAmount ?? 0),
-    ...(v.voucherNumber ? { number: v.voucherNumber } : {}), ...(v.voucherDate ? { date: v.voucherDate.slice(0, 10) } : {}), ...(v.dueDate ? { due: v.dueDate.slice(0, 10) } : {}),
+    ...(v.updatedDate ? { updated: v.updatedDate } : {}), ...(v.voucherNumber ? { number: v.voucherNumber } : {}), ...(v.voucherDate ? { date: v.voucherDate.slice(0, 10) } : {}), ...(v.dueDate ? { due: v.dueDate.slice(0, 10) } : {}),
     ...(typeof v.openAmount === 'number' ? { openCents: cents(v.openAmount) } : {}),
   }));
 }
