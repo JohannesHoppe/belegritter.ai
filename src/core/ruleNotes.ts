@@ -25,7 +25,10 @@ export function ruleHits({ when }: Rule & { type: 'book' }, { supplier, grossCen
 export function ruleNotes(rule: Rule, others: Rule[], open: Known[]): string[] {
   if (rule.type !== 'book') return [];
   // Eine genauere Regel geht vor. Nur gleich genaue widersprechen sich.
-  const against = others.filter((o) => o.type === 'book' && plain(o.category) !== plain(rule.category) && weight(o) === weight(rule) && overlap(o.when, rule.when));
+  // Nennt die eine nur Lieferanten und die andere nur Posten, träfe fast jedes Paar auf irgendeinen denkbaren Beleg zu. Dann zählt nur einer, den es gibt. Beim Buchen fragt er bei einem Widerspruch immer.
+  const alike = ({ when }: Rule & { type: 'book' }) => !!(when.suppliers && rule.when.suppliers) || !!(when.words && rule.when.words);
+  const met = (o: Rule & { type: 'book' }) => open.some((r) => r.positions.some((p) => { const one = { ...r, positions: [p] }; return ruleHits(o, one) && ruleHits(rule, one); }));
+  const against = others.filter((o) => o.type === 'book' && plain(o.category) !== plain(rule.category) && weight(o) === weight(rule) && overlap(o.when, rule.when) && (alike(o) || met(o)));
   const { words, ...rest } = rule.when, hit: Item[] = [], missed: Item[] = [];
   for (const { supplier, grossCents, positions } of open) {
     if (!supplier || grossCents === undefined || !fits(rest, supplier, grossCents, '')) continue;

@@ -22,5 +22,8 @@ test('vor dem Speichern sagt er, was widerspricht und welche offenen Posten pass
   assert.equal(against({ suppliers: ['Mühle'] }), 0, 'die genauere geht vor');
   assert.equal(against({ suppliers: ['Mühle'], words: ['Mehl'] }), 0, 'andere Posten');
   assert.equal(against({ suppliers: ['Rabenpost'], words: ['Silo'] }), 0, 'anderer Lieferant');
+  const post = book('Rabenpost ist Porto.', 'Porto', { suppliers: ['Rabenpost'] }), onlyWood = book('Holz ist Material.', 'Materialeinkauf', { words: ['Holz'] });
+  assert.deepEqual(ruleNotes(onlyWood, [post], [wood('Leimholz')]), ['Passt bei den offenen Belegen auf „Leimholz“ von Holzhandel Jahresring.'], 'ein bloß denkbarer Beleg ist kein Widerspruch');
+  assert.match(ruleNotes(onlyWood, [post], [wood('Altholz', 'Rabenpost')])[0]!, /Widerspricht deiner Regel „Rabenpost ist Porto\.“/);
   assert.equal(ruleNotes(goods({ suppliers: ['Mühle'], toCents: 999 }), [book('Teures', 'Miete', { suppliers: ['Mühle'], fromCents: 1000 })], []).length, 0, 'andere Beträge');
 });

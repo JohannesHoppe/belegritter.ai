@@ -128,6 +128,10 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.deepEqual(invented, []);
   });
 
+  for (const [text, about] of [['Buch die neuen Belege, Kistenwerk ist immer Büromaterial', 'Kistenwerk'], ['Buch die neuen Belege, Holz ist immer Material', 'Holz']] as const) test(`eine Regel im selben Satz wie ein Auftrag geht nicht unter: ${about}`, async () => {
+    assert.match(await ordersFor(text, { categories: ['Porto', 'Büromaterial', 'Materialeinkauf', 'Wareneinkauf'] }), new RegExp(`newRule.*${about}|plan .*${about}`));
+  });
+
   test('einen Auftrag aus mehreren Teilen hält er fest und fängt mit dem ersten an', async () => {
     assert.match(await ordersFor('Schreib der Burg Zinne ein Angebot über zwei Tage Workshop zu je 1.200 Euro netto, schick es gleich raus und fass in zwei Wochen nach'), /^plan \["[^]*","[^]*"\]\n.*(draftSales).*120000/);
   });
