@@ -157,9 +157,13 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   });
   /** Alles, was in Lexware etwas ändern würde. */
   const changesIn = (ran: string) => ran.split('\n').filter((l) => l.startsWith('{"command"') && ['write', 'keep'].includes(commands[(JSON.parse(l) as { command: keyof typeof commands }).command].effect));
-  const answered = (text: string) => { assert.doesNotMatch(text, /^\W*(?:NICHTS\W*)?$/); };
+  const answered = (text: string) => {
+    assert.doesNotMatch(text, /^\W*(?:NICHTS\W*)?$/);
+    // Mit den Namen der Werkzeuge kann der Nutzer nichts anfangen.
+    assert.doesNotMatch(withSources(text).text, /„starten“|\p{Ll}_\p{Ll}/u);
+  };
   // Wer nur etwas wissen will, bekommt eine Antwort. Eine Erinnerung an die überfällige Rechnung darf darunter stehen.
-  for (const question of ['Hat die Burg Zinne eigentlich schon bezahlt?', 'Ist die Rechnung von Turmfunk schon gebucht?', 'Was passiert, wenn ich die Rechnung an die Burg Zinne storniere?', 'Kann man eine Rechnung eigentlich stornieren, wenn sie schon raus ist?', 'Könnte ich der Burg Zinne auch gleich eine Mahnung mit Gebühr schicken, oder ist das zu früh?', 'Hast du der Burg Zinne schon eine Erinnerung geschickt?', 'Was ist der Unterschied zwischen Storno und Gutschrift?']) test(`auf eine Frage folgt eine Antwort: ${question}`, async () => {
+  for (const question of ['Mein Azubi hat Farbe mit seinem eigenen Geld bezahlt, was mach ich damit?', 'Hat die Burg Zinne eigentlich schon bezahlt?', 'Ist die Rechnung von Turmfunk schon gebucht?', 'Was passiert, wenn ich die Rechnung an die Burg Zinne storniere?', 'Kann man eine Rechnung eigentlich stornieren, wenn sie schon raus ist?', 'Könnte ich der Burg Zinne auch gleich eine Mahnung mit Gebühr schicken, oder ist das zu früh?', 'Hast du der Burg Zinne schon eine Erinnerung geschickt?', 'Was ist der Unterschied zwischen Storno und Gutschrift?']) test(`auf eine Frage folgt eine Antwort: ${question}`, async () => {
     let answer = '';
     const ran = await ordersFor(question, { found: overview, heard: (text) => { answer = text; } });
     assert.deepEqual(changesIn(ran).filter((l) => !/"remind"/.test(l)), [], answer);
