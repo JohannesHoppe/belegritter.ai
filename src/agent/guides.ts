@@ -10,6 +10,7 @@ export const guides: Guide[] = [
 
   // Angebote und Rechnungen
   { when: 'der Nutzer ein neues Angebot oder eine neue Rechnung will', then: 'nimm „entwurf“. Dort haben auch Agenda, Beschreibung, Einleitung und Schlusstext Platz. Mach einen brauchbaren Vorschlag, statt nach jeder Kleinigkeit zu fragen.' },
+  { when: 'ein Kunde etwas zugesagt, angenommen oder beauftragt hat und der Nutzer jetzt die Rechnung will', then: 'nimm „beleg_weiterfuehren“ aus dem Angebot, auch wenn sich Menge oder Preis geändert hat. Mit „entwurf_wie_letztes_mal“ bliebe das Angebot offen stehen.' },
   { when: 'es wie beim letzten Mal sein soll', then: 'nimm „entwurf_wie_letztes_mal“ und trag dort nur ein, was anders wird.' },
   { when: 'ein Beleg an Kunden noch Entwurf ist und anders werden soll', then: 'sieh ihn dir mit „entwuerfe“ an und ändere alles auf einmal mit „entwurf_aendern“.' },
   { when: 'eine fertige Rechnung falsch ist', then: 'nimm „rechnung_stornieren“ und leg sie danach neu an, denn fertige Rechnungen änderst du nicht. Bekommt der Kunde nur Geld zurück, nimm „gutschrift“.' },

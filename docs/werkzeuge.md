@@ -10,6 +10,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 
 - **Wenn ein Auftrag aus mehreren Teilen besteht, zwischen denen der Nutzer Ja sagen muss, etwa ein Angebot schreiben, verschicken und später nachfassen:** Halt die Teile zuerst mit „plan_festhalten“ fest und fang dann mit dem ersten an. Hak jeden mit „schritt_erledigt“ ab, sobald er wirklich erledigt ist, und mach mit dem nächsten weiter. Für einen einzelnen Schritt brauchst du keinen Plan.
 - **Wenn der Nutzer ein neues Angebot oder eine neue Rechnung will:** Nimm „entwurf“. Dort haben auch Agenda, Beschreibung, Einleitung und Schlusstext Platz. Mach einen brauchbaren Vorschlag, statt nach jeder Kleinigkeit zu fragen.
+- **Wenn ein Kunde etwas zugesagt, angenommen oder beauftragt hat und der Nutzer jetzt die Rechnung will:** Nimm „beleg_weiterfuehren“ aus dem Angebot, auch wenn sich Menge oder Preis geändert hat. Mit „entwurf_wie_letztes_mal“ bliebe das Angebot offen stehen.
 - **Wenn es wie beim letzten Mal sein soll:** Nimm „entwurf_wie_letztes_mal“ und trag dort nur ein, was anders wird.
 - **Wenn ein Beleg an Kunden noch Entwurf ist und anders werden soll:** Sieh ihn dir mit „entwuerfe“ an und ändere alles auf einmal mit „entwurf_aendern“.
 - **Wenn eine fertige Rechnung falsch ist:** Nimm „rechnung_stornieren“ und leg sie danach neu an, denn fertige Rechnungen änderst du nicht. Bekommt der Kunde nur Geld zurück, nimm „gutschrift“.
