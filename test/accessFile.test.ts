@@ -8,15 +8,16 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { newPhoneAccess } from '../src/remote/host.ts';
 import { shellPhones, shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
+import { NoSafeStore } from '../src/server/phoneStore.ts';
 import { Connection, keep, type Access, type AccessStore } from '../src/server/connection.ts';
 
 const electron = `export const safeStorage = {
-  getSelectedStorageBackend: () => 'nachgestellt',
+  getSelectedStorageBackend: () => globalThis.backend ?? 'nachgestellt',
   encryptStringAsync: async (text) => { await globalThis.beforeEncrypting?.(); return Buffer.from(text, 'utf8').reverse(); },
   decryptStringAsync: async (stored) => ({ result: Buffer.from(stored).reverse().toString('utf8') }),
 };`;
 registerHooks({ resolve: (name, context, next) => name === 'electron' ? { url: `data:text/javascript,${encodeURIComponent(electron)}`, shortCircuit: true } : next(name, context) });
-const { clearPhones, readAccess, readPhones, writeAccess, writePhones } = await import('../desktop/access.ts');
+const { clearPhones, noSafeStore, readAccess, readPhones, writeAccess, writePhones } = await import('../desktop/access.ts');
 
 /** Jedes Feld, das es gibt. Kommt eines dazu, verlangt die Typprüfung es auch hier. */
 const everything: Required<Access> = {
@@ -40,7 +41,7 @@ async function setUp(t: TestContext, stored?: Access) {
         else { if (message.phones === 'write') await writePhones(handys, message.value); else clearPhones(handys); data = { id }; }
       } else if (message.access === 'read') { const access = await readAccess(path); await sleep(broken.slowRead); data = access ? { id, access } : { id }; }
       else { if (broken.write) throw new Error('Kein sicherer Speicher.'); await writeAccess(path, message.value); data = { id }; }
-    } catch (error) { data = { id, problem: (error as Error).message }; }
+    } catch (error) { data = { id, problem: (error as Error).message, ...(noSafeStore() ? { noSafeStore: true } : {}) }; }
     for (const listener of [...listeners]) listener({ data });
   };
   const shell: Shell = { postMessage: (message) => { void answer(message); }, on: (_, l) => { listeners.add(l); }, off: (_, l) => { listeners.delete(l); } };
@@ -126,4 +127,18 @@ test('ein Schreiben, das am Schlüsselbund hängt, legt nach dem Löschen nichts
   unlocked.resolve();
   await late;
   assert.deepEqual([await phones.read(), await readdir(directory)], [undefined, ['zugang']]);
+});
+
+test('nur wo es nie einen sicheren Speicher gibt, sagt die Hülle das dazu', async (t) => {
+  const { phones, store } = await setUp(t), machine = globalThis as { backend?: string | undefined }, { platform } = process;
+  t.after(() => { machine.backend = undefined; slow.beforeEncrypting = undefined; Object.defineProperty(process, 'platform', { value: platform }); });
+  // Ein gesperrter Schlüsselbund geht wieder auf.
+  slow.beforeEncrypting = () => Promise.reject(new Error('gesperrt'));
+  await assert.rejects(phones.write(two), (error) => !(error instanceof NoSafeStore));
+  slow.beforeEncrypting = undefined;
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  await phones.write(two);
+  machine.backend = 'basic_text';
+  await assert.rejects(phones.write(two), NoSafeStore);
+  await assert.rejects(store.write(everything), /keinen sicheren Speicher/);
 });

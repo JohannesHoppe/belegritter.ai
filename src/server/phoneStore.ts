@@ -9,6 +9,9 @@ export interface PhoneStore {
   clear(): Promise<void>;
 }
 
+/** Dieser Rechner hat keinen sicheren Speicher. Ein neuer Versuch hilft nicht. */
+export class NoSafeStore extends Error {}
+
 /** Merkt sich die Handys nur, bis der Belegritter endet. */
 export function memoryPhones(): PhoneStore {
   let kept: PhoneAccess | undefined;

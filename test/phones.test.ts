@@ -8,7 +8,7 @@ import { newPair } from '../src/remote/channel.ts';
 import type { PhoneAccess } from '../src/remote/host.ts';
 import { PhoneLine, readCode } from '../src/remote/phone.ts';
 import { phoneAddresses, Phones } from '../src/server/phones.ts';
-import { memoryPhones, type PhoneStore } from '../src/server/phoneStore.ts';
+import { memoryPhones, NoSafeStore, type PhoneStore } from '../src/server/phoneStore.ts';
 import { relay } from '../vermittler/server.ts';
 
 test('koppeln, merken, nach dem Neustart wieder da sein, entfernen und vergessen', async (t) => {
@@ -113,6 +113,13 @@ test('lässt sich das Koppeln nicht speichern, bleibt das Handy draußen, und de
   disk.full = true;
   await assert.rejects(phones.confirm(second.number));
   assert.deepEqual([names(phones), kept(), await again(first)], [['Pixel'], ['Pixel'], 200]);
+});
+
+test('hat der Rechner keinen sicheren Speicher, bittet er nicht um einen neuen Versuch', async (t) => {
+  const { disk, start, asks } = await setUp(t), phones = await start(), phone = await asks(phones, 'Pixel');
+  disk.slow = Promise.reject(new NoSafeStore('Kein sicherer Speicher.'));
+  await assert.rejects(phones.confirm(phone.number), { message: 'Auf diesem Rechner lässt sich kein Handy koppeln.' });
+  assert.equal(disk.stored, undefined);
 });
 
 test('das letzte Handy ist auch dann für immer draußen, wenn sich nichts speichern lässt', async (t) => {

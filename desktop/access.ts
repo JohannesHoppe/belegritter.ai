@@ -6,10 +6,12 @@ import { dirname } from 'node:path';
 import type { PhoneAccess } from '../src/remote/host.ts';
 import type { Access } from '../src/server/connection.ts';
 
+/** Unter Linux verschlüsselt Electron ohne Schlüsselspeicher mit einem Kennwort, das in seinem Quellcode steht. Das schützt nichts. */
+export const noSafeStore = (): boolean => process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
+
 async function encrypt(text: string): Promise<Buffer> {
   try {
-    // Unter Linux verschlüsselt Electron ohne Schlüsselspeicher mit einem Kennwort, das in seinem Quellcode steht. Das schützt nichts.
-    if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') throw new Error('kein Schlüsselspeicher');
+    if (noSafeStore()) throw new Error('kein Schlüsselspeicher');
     return await safeStorage.encryptStringAsync(text);
   } catch (error) {
     // Auch ein gesperrter Schlüsselbund zeigt sich erst hier.

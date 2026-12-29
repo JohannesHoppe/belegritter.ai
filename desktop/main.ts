@@ -2,7 +2,7 @@
 import { app, BrowserWindow, dialog, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
-import { clearPhones, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
+import { clearPhones, noSafeStore, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
 
 let server: UtilityProcess | undefined;
 let window: BrowserWindow | undefined;
@@ -25,7 +25,7 @@ async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { i
     } else if (message.access === 'write') { await writeAccess(accessPath(), message.value); answer = { id }; }
     else { const access = await readAccess(accessPath()); answer = access ? { id, access } : { id }; }
   } catch (error) {
-    answer = { id, problem: (error as Error).message };
+    answer = { id, problem: (error as Error).message, ...(noSafeStore() ? { noSafeStore: true } : {}) };
   }
   child.postMessage(answer);
 }

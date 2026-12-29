@@ -1,7 +1,7 @@
 import { dayOf } from '../core/day.ts';
 import { qrCode } from '../core/qr.ts';
 import { newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../remote/host.ts';
-import { PhoneKeeper, type PhoneStore } from './phoneStore.ts';
+import { NoSafeStore, PhoneKeeper, type PhoneStore } from './phoneStore.ts';
 import type { PhoneSetup } from './protocol.ts';
 import { Refused } from './workbench.ts';
 
@@ -52,7 +52,7 @@ export class Phones {
     try { await this.#host.confirm(number); } catch (error) {
       if (this.#host?.needed === false) this.close();
       console.error('Handy nicht gekoppelt:', error instanceof Error ? error.message : '');
-      throw new Refused('phone', 'Das Handy konnte nicht gekoppelt werden. Versuch es bitte noch einmal.');
+      throw new Refused('phone', error instanceof NoSafeStore ? 'Auf diesem Rechner lässt sich kein Handy koppeln.' : 'Das Handy konnte nicht gekoppelt werden. Versuch es bitte noch einmal.');
     }
     return this.setup;
   }
