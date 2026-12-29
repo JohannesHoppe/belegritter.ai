@@ -500,3 +500,7 @@ code {
 .feld-rot-hell {
   background: var(--farbe-rot-hell);
 }
+
+.hb-weg {
+  gap: 8px;
+}
