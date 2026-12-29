@@ -195,6 +195,13 @@ test('was im Hintergrund fertig wurde, bekommt er als Ergebnis eines Werkzeugs, 
   await assistant(turn('(Hinweis)', { results: () => [{ text: '3 Belege gebucht, auch der von Zita Amboss', waiting: false }] }));
   assert.match(seen[1]!, /3 Belege gebucht/);
   assert.doesNotMatch(seen[1]!, /Amboss/);
+  assert.doesNotMatch(seen[1]!, /steht schon genau so/, 'ohne Nachricht im Gespräch hat der Nutzer es nicht gelesen');
+});
+
+test('was schon im Gespräch steht, ist so gekennzeichnet, damit er es nicht wiederholt', async () => {
+  const { seen, assistant } = played([{ tool: 'ergebnis_abholen', input: {} }, 'NICHTS']);
+  await assistant(turn('(Hinweis)', { results: () => [{ id: 4, text: '3 Belege gebucht', waiting: false }] }));
+  assert.match(seen[1]!, /"text":"3 Belege gebucht","stand":"steht schon genau so im Gespräch/);
 });
 
 test('wartet eine Frage auf den Nutzer, läuft kein weiteres Kommando daran vorbei', async () => {
