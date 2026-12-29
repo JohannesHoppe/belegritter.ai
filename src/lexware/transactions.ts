@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { appears, hasRows } from './loading.ts';
 import { highestFee, type FeeTax } from '../core/payout.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -71,31 +72,33 @@ const field = (value: unknown, name: string): unknown => (typeof value === 'obje
 /** Lexware nennt in vielen eigenen Antworten, zu welchem Konto sie gehören. */
 const ownersIn = (body: unknown): string[] => [body, field(body, 'organization'), field(body, 'currentOrganization')].map((part) => field(part, 'organizationId')).filter((id) => typeof id === 'string');
 
-/** Hört mit, während Lexware seine Startseite lädt, und ruft nichts ab. `other`: Es kamen nur Antworten zu einem anderen Konto. */
-function heardAccount(page: Page, organizationId: string, timeout: number): Promise<'own' | 'other' | 'none'> {
-  let others = false;
-  const answer = page.waitForResponse(async (r) => {
+/** Hört mit, während Lexware seine Startseite lädt, und ruft nichts ab. Die Frist beginnt erst mit der Frage nach dem Ergebnis, denn bis die Seite offen ist, dauert es auf einem langsamen Rechner. `other`: Es kamen nur Antworten zu einem anderen Konto. */
+function heardAccount(page: Page, organizationId: string): (withinMs: number) => Promise<'own' | 'other' | 'none'> {
+  let others = false, over = false;
+  const own = page.waitForResponse(async (r) => {
+    if (over) return true;
     if (!['xhr', 'fetch'].includes(r.request().resourceType())) return false;
     const owners = ownersIn(await r.json().catch(() => undefined));
     others ||= owners.length > 0;
     return owners.includes(organizationId);
-  }, { timeout }).then(() => 'own' as const, (error: unknown) => {
-    if (error instanceof Error && error.name === 'TimeoutError') return others ? 'other' as const : 'none' as const;
-    throw error;
-  });
-  answer.catch(() => {});
-  return answer;
+  }, { timeout: 0 }).then(() => 'own' as const);
+  own.catch(() => {});
+  return async (withinMs) => {
+    const late = once(AbortSignal.timeout(withinMs), 'abort').then(() => (others ? 'other' as const : 'none' as const));
+    try { return await Promise.race([own, late]); } finally { over = true; }
+  };
 }
 
 /** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. Zwei Konten können gleich heißen, deshalb zählt auch die Kennung. */
 export async function checkAccount(page: Page, { companyName, organizationId }: Account, waitMs = 20_000): Promise<void> {
-  const heard = heardAccount(page, organizationId, waitMs);
+  const heardWithin = heardAccount(page, organizationId);
   // Lädt sich die vorige Seite im selben Augenblick selbst neu, steht dort noch deren Überschrift. Deshalb zählt erst der zweite Blick.
   const first = await shownAccount(page), shown = first === companyName ? first : await shownAccount(page);
   if (shown.startsWith('Ups!')) throw new Error('Lexware zeigt gerade nur eine Fehlerseite. Versuch es bitte in ein paar Minuten noch einmal.');
   if (shown === 'Firmenname bearbeiten') throw new Error('In Lexware fehlt der Name deines Betriebs, deshalb kann ich nicht prüfen, ob es das richtige Konto ist. Trag ihn dort bitte unter Einstellungen, Firmendaten ein.');
-  if (shown !== companyName || await heard === 'other') throw new Error('Im Lexware-Fenster ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
-  if (await heard === 'none') unknown('Kennung des Kontos');
+  const heard = shown === companyName ? await heardWithin(waitMs) : 'other';
+  if (heard === 'other') throw new Error('Im Lexware-Fenster ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
+  if (heard === 'none') unknown('Kennung des Kontos');
 }
 
 /** Alle Umsätze, die Lexware unter „Finanzen → Umsätze“ führt. Liest nur. Mit `until` hört er bei diesem Umsatz auf, der dann auf der Seite zu sehen ist. */

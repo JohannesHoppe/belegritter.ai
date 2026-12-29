@@ -246,6 +246,13 @@ test('heißen zwei Konten gleich, entscheidet die Kennung', async () => {
   await assert.rejects(checkAccount(page, account, 1000), /Kennung des Kontos/, 'ohne Kennung ist es nicht sicher');
 });
 
+test('öffnet sich Lexware nur langsam, wartet er danach trotzdem noch auf die Kennung', async () => {
+  set({ vouchers: [], lines: [] });
+  const slow = '**/dashboard/';
+  await page.route(slow, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.fallback(); });
+  try { await checkAccount(page, account, 1000); } finally { await page.unroute(slow); }
+});
+
 test('eine Zahlung für zwei Belege: genaue Nummern, erst rechnen, dann klicken, dann zurücklesen', async () => {
   // Der Umsatz steht so weit unten, dass die Seite ihn erst beim Blättern und Rollen zeichnet.
   set({ perPage: 30, lines: [...Array.from({ length: 50 }, (_, i) => line(`n${i}`, '-1,00')), line('a', '-79,80')], vouchers: [{ id: '1', number: 'T-1', cents: 3990 }, { id: '10', number: 'T-10', cents: 3990 }] });

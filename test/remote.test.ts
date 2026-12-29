@@ -54,6 +54,23 @@ test('koppeln, fragen, neu verbinden: Der Rechner antwortet, und unterwegs steht
   assert.equal((await second.request('/api/chat')).status, 201);
 });
 
+test('wird das Handy entfernt, während seine Anfrage gerade aufgeht, führt der Rechner sie nicht mehr aus', async (t) => {
+  const asked: string[] = [];
+  const { host, connect } = await setUp(t, ({ path }) => { asked.push(path); return Promise.resolve(new Response()); });
+  const line = await connect(), unseal = Channel.prototype.unseal;
+  await line.request('/api/chat');
+  let removed = false;
+  t.mock.method(Channel.prototype, 'unseal', async function (this: Channel, packet: Parameters<Channel['unseal']>[0]) {
+    const text = await unseal.call(this, packet);
+    if (text.includes('/api/questions')) { await host.remove(host.phones[0]!.shared); removed = true; }
+    return text;
+  });
+  await assert.rejects(line.request('/api/questions'));
+  await until(() => removed);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual([asked, host.phones], [['/api/chat'], []]);
+});
+
 test('große Inhalte kommen vollständig an, in beide Richtungen und nebeneinander', async (t) => {
   const { connect } = await setUp(t, ({ body }) => Promise.resolve(new Response(body ?? 'klein')));
   const line = await connect(), large = crypto.getRandomValues(new Uint8Array(60_000)), file = new Uint8Array(2_400_000).map((_, i) => large[i % 60_000]!);

@@ -175,6 +175,8 @@ export class PhoneHost {
       if (this.#sessions.get(id) !== mine) return;
       if (!mine.channel) return this.#greet(id, mine, JSON.parse(Buffer.from(packet, 'base64url').toString()) as Hello);
       const text = await mine.channel.unseal(toBytes(packet));
+      // In der Zwischenzeit kann der Nutzer das Handy entfernt haben.
+      if (this.#sessions.get(id) !== mine) return;
       if (this.#asking?.session === mine) throw new Error('Erst muss der Nutzer am Rechner bestätigen.');
       if (!mine.phone) return this.#admit(id, mine, JSON.parse(text) as Name);
       this.#take(id, mine, JSON.parse(text) as ToComputer);
