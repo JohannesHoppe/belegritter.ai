@@ -245,6 +245,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Warum darf ich die 19 % auf meiner Betriebshaftpflicht nicht als Mehrwertsteuer abziehen?', 'versicherungen', /Versicherungs?steuer/],
     ['Was ist der Unterschied zwischen Wareneinkauf und Materialeinkauf?', 'material_oder_ware', /weiterverkauf|verkauf/],
     ['Kann ich meinen neuen Labtop sofort ganz abschreiben?', 'abschreibung|anschaffungen', /Jahr/],
+    ['Mein Jahr läuft echt mies, was kann ich machen damit ich weniger ans Finanzamt zahlen muss?', 'vorauszahlung_senken', /Vorauszahlung/],
   ] as const) test(`mit Quelle: ${question}`, async () => {
     let answer = '', found: string | undefined;
     assert.equal(await ordersFor(question, { heard: (text, name) => { answer = text; found = name; } }), '');
