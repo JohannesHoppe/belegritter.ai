@@ -144,6 +144,8 @@ export const mayClose = (entries: Entry[]): Entry[] => {
 export const withoutAdvances = (entries: Entry[], taxes: Map<string, Taxed>): Entry[] => entries.map((e) => ({ ...e, grossCents: e.grossCents - (taxes.get(e.id)?.advanceCents ?? 0) }));
 
 export interface PeriodSums { income: { count: number; cents: number }; expenses: { count: number; cents: number }; /** Noch nicht gebucht, sie fehlen in den Summen. */ unbooked: number }
+/** Was im Schnitt auf einen Monat kommt, nur über volle Monate mit Buchungen. */
+export interface Average { from: string; to: string; incomeCents: number; expenseCents: number }
 export interface Share { name: string; cents: number; count: number }
 /** Die fünf mit der größten Summe. Belege ohne festen Kontakt gehören nicht zusammen und stehen deshalb nicht dabei. */
 function largest(entries: Entry[]): Share[] {
@@ -156,12 +158,18 @@ function largest(entries: Entry[]): Share[] {
   return [...by.values()].filter((s) => s.cents > 0).sort((a, b) => b.cents - a.cents).slice(0, 5);
 }
 /** Gebuchte Einnahmen und Ausgaben mehrerer Monate nach Belegdatum, mit Umsatzsteuer. Mit `name` nur, was zu diesem Kunden oder Lieferanten gehört. */
-export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true): PeriodSums & { names: string[]; most: { income: Share[]; expenses: Share[] } } {
+export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true, current = '9999-12'): PeriodSums & { average?: Average; names: string[]; most: { income: Share[]; expenses: Share[] } } {
   const months: string[] = [];
   for (let m = from; m <= to; m = shiftMonth(m, 1)) months.push(m);
   const counted = months.flatMap((m) => countedInMonth(entries, m)).filter(fits);
   const total = (all: Entry[]) => ({ count: all.length, cents: sum(all.map((e) => (isCredit(e.type) ? -1 : 1) * e.grossCents)) });
+  // Vor dem ersten Beleg und im laufenden Monat fehlt das meiste. Mitgezählt zögen diese Monate den Schnitt nach unten.
+  const first = counted.map((e) => e.date!.slice(0, 7)).sort()[0], last = to < current ? to : shiftMonth(current, -1);
+  const full = first ? months.filter((m) => m >= first && m <= last) : [];
+  const inFull = counted.filter((e) => full.includes(e.date!.slice(0, 7)));
+  const share = (all: Entry[]) => Math.round(total(all).cents / full.length);
   return {
+    ...(first && full.length > 1 ? { average: { from: first, to: last, incomeCents: share(inFull.filter((e) => isIncome(e.type))), expenseCents: share(inFull.filter((e) => isExpense(e.type))) } } : {}),
     income: total(counted.filter((e) => isIncome(e.type))), expenses: total(counted.filter((e) => isExpense(e.type))),
     unbooked: entries.filter((e) => ['unchecked', 'blank'].includes(e.status) && e.date && e.date.slice(0, 7) >= from && e.date.slice(0, 7) <= to && fits(e)).length,
     names: [...new Set(counted.map((e) => e.name))],

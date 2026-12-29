@@ -283,7 +283,7 @@ test('Einnahmen eines Zeitraums zählen Abschläge nicht noch einmal in der Schl
     if (path.startsWith('/invoices/')) { asked.push(path); return { totalPrice: { totalTaxAmount: 950 }, closingInvoice: true, claimedGrossAmount: 3570, downPaymentDeductions: [{ receivedTaxAmount: 380 }] }; }
     return { content: path.startsWith('/voucherlist') ? content : [], last: true, totalPages: 1 };
   } };
-  const workbench = new Workbench({ live: new Live(), logbook: new Logbook(':memory:'), api, page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  const workbench = new Workbench({ live: new Live(), logbook: new Logbook(':memory:'), api, today: () => '2026-12-24', page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
   await workbench.start();
   const income = async (from: string, to: string) => (await workbench.sums({ from, to })).income;
   assert.deepEqual(await income('2026-01', '2026-12'), { count: 4, cents: 610000 });
@@ -297,7 +297,7 @@ test('„Bahn“ zählt nicht die Bahnhofsapotheke, und wer unter dem Sammelkont
   const api = { get: async (path: string) => (path === '/profile' ? { companyName: 'Elektro', organizationId: 'o' } : { content: path.startsWith('/voucherlist') ? content : [], last: true, totalPages: 1 }) };
   const logbook = new Logbook(':memory:');
   logbook.conclude(logbook.intend({ kind: 'booking', voucherId: 'c', subject: 'Tankhof, Nr. 7, 60,00 €', before: {}, after: {}, reason: 'Regel', trigger: user, rules: [] } as unknown as Parameters<Logbook['intend']>[0]), 'done');
-  const workbench = new Workbench({ live: new Live(), logbook, api, page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  const workbench = new Workbench({ live: new Live(), logbook, api, today: () => '2026-12-24', page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
   await workbench.start();
   const sums = async (name: string) => { const { expenses, names } = await workbench.sums({ from: '2026-01', to: '2026-12' }, name); return [expenses.cents, names]; };
   assert.deepEqual(await sums('Bahn'), [5000, ['Bahn Musterland']]);
@@ -310,7 +310,7 @@ test('nach dem Start klärt sich auch, was schon Tage her ist', async () => {
   let now = new Date('2026-12-18T17:00:00Z');
   const logbook = new Logbook(':memory:', () => now), id = logbook.intend({ cancelled: { id: 'r1' }, subject: 'RE-7', reason: 'Falsche Adresse', trigger: user } as unknown as Parameters<Logbook['intend']>[0]);
   now = new Date();
-  const workbench = new Workbench({ live: new Live(), logbook, api, inbox: await mkdtemp(join(tmpdir(), 'belegritter-')), page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  const workbench = new Workbench({ live: new Live(), logbook, api, inbox: await mkdtemp(join(tmpdir(), 'belegritter-')), today: () => '2026-12-24', page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
   await workbench.start();
   assert.equal(logbook.entry(id)!.outcome, 'done');
 });

@@ -51,8 +51,8 @@ export const topics = {
   },
   gutscheine: {
     title: 'Gutscheine',
-    text: 'Für verkaufte oder verschenkte Gutscheine an Kunden hat Lexware Office keine passende Buchung und gibt keine Empfehlung. Das bucht die Steuerberatung außerhalb um. Gutscheine für Angestellte: Kategorie Sachzuwendungen, ohne Steuer, mit Name und Anlass in der Notiz. Steuerfrei sind 50 € im Monat für alle Sachbezüge zusammen, zu einem persönlichen Anlass wie einem Geburtstag zusätzlich 60 €. Ein Euro mehr, und der ganze Betrag ist steuerpflichtig. Einen Gutschein für den eigenen Betrieb erfasst man als sonstige Ausgabe, beim Einlösen den vollen Einkauf und dazu eine Ausgabenminderung über den Gutschein.',
-    sources: ['547932-wie-buche-ich-gutscheine', 'estg/__8'],
+    text: 'Für verkaufte oder verschenkte Gutscheine an Kunden hat Lexware Office keine passende Buchung, das bucht die Steuerberatung außerhalb um. Steht beim Verkauf schon fest, wofür und mit welchem Steuersatz der Gutschein gilt, etwa für Haarschnitte mit 19 %, wird die Umsatzsteuer gleich beim Verkauf fällig, und das Einlösen ist kein neuer Umsatz. Ist das offen, erst beim Einlösen. Gutscheine für Angestellte: Kategorie Sachzuwendungen, ohne Steuer, mit Name und Anlass in der Notiz. Steuerfrei sind 50 € im Monat für alle Sachbezüge zusammen, zu einem persönlichen Anlass wie einem Geburtstag zusätzlich 60 €. Ein Euro mehr, und der ganze Betrag ist steuerpflichtig. Einen Gutschein für den eigenen Betrieb erfasst man als sonstige Ausgabe, beim Einlösen den vollen Einkauf und dazu eine Ausgabenminderung über den Gutschein.',
+    sources: ['547932-wie-buche-ich-gutscheine', 'ustg_1980/__3', 'estg/__8'],
   },
   kleinunternehmer: {
     title: 'Kleinunternehmer',
@@ -69,6 +69,18 @@ export const topics = {
     title: 'Steuerfreie Leistungen',
     text: 'Von der Umsatzsteuer befreit sind unter anderem Heilbehandlungen von Ärzten, Heilpraktikern und Physiotherapeuten, die dauerhafte Vermietung von Wohnräumen, die Vermittlung von Versicherungen und bestimmte Unterrichts- und Bildungsleistungen. Nicht befreit ist die kurzfristige Vermietung an Gäste, etwa eine Ferienwohnung: Sie hat 7 %, und was nicht unmittelbar dazugehört, hat seinen eigenen Satz. Für Befreites gibt es in der Regel keine Vorsteuer aus Ausgaben, und auf der Rechnung steht der Grund der Befreiung. Wer steuerfreie und steuerpflichtige Umsätze hat, muss die Vorsteuer aufteilen. Das kann Lexware Office nicht, solche Fälle gehören zur Steuerberatung.',
     sources: ['548150-mein-unternehmen-ist-umsatzsteuerbefreit-kann-ich-die-anwendung-trotzdem-nutzen', 'ustg_1980/__4', 'ustg_1980/__12'],
+  },
+  essen_steuersatz: {
+    title: 'Essen und Trinken: 7 oder 19 % Umsatzsteuer',
+    text: 'Speisen haben 7 %, egal ob der Gast sie mitnimmt oder am Tisch isst. Das gilt für Brötchen und Gebäck ebenso wie für den Imbiss, das Restaurant und das Catering. Getränke haben in der Regel 19 %, auch Kaffee im Becher und Mineralwasser. 7 % gelten nur für Milchgetränke zum Mitnehmen, wenn sie zu mindestens 75 % aus Milch bestehen. Ein Cappuccino oder Milchkaffee kann darunter liegen. Gemahlener Kaffee und Tee im Päckchen haben auch 7 %. Kleinunternehmer weisen keine Umsatzsteuer aus.',
+    sources: ['ustg_1980/__12', 'ustg_1980/anlage_2'],
+    words: 'Steuersatz Mehrwertsteuer Prozent Brötchen Brot Gebäck Speisen Restaurant Imbiss vor Ort mitnehmen Getränke Kaffee Catering Lebensmittel',
+  },
+  rechnung_vorjahr: {
+    title: 'Eine Rechnung aus dem letzten Jahr noch buchen',
+    text: 'Ja, das geht, auch wenn der Zeitraum in Lexware schon festgeschrieben ist. Bei Einnahmenüberschussrechnung zählt die Ausgabe in dem Jahr, in dem du sie bezahlt hast. Die Vorsteuer gehört in den Zeitraum, in dem die Leistung da war und dir auch die Rechnung vorlag. Kam sie erst dieses Jahr an, ist das dieses Jahr. Lag sie schon letztes Jahr vor, gehört die Vorsteuer dorthin. Ist die Voranmeldung dafür schon abgegeben, weist Lexware auf die Änderung hin, und sie muss berichtigt werden. Ist auch die Steuererklärung für das alte Jahr schon abgegeben, frag vorher die Steuerberatung.',
+    sources: ['estg/__11', 'ustg_1980/__15', 'https://datenbank.nwb.de/Dokument/378652_15___2/', '548165-festschreibung-richtig-gemacht'],
+    words: 'letztes Jahr Vorjahr alte Rechnung vergessen gefunden nachträglich verspätet noch buchen Vorsteuer nachholen',
   },
   uebernachtung_steuersatz: {
     title: 'Übernachtung: 7 oder 19 % Umsatzsteuer',
@@ -93,6 +105,12 @@ export const topics = {
     text: 'Meist gehört das geleaste Gerät oder Auto auch steuerlich dem Leasinggeber. Dann ist jede Rate sofort Betriebsausgabe, und abzuschreiben gibt es nichts. Anders ist es zum Beispiel, wenn der Vertrag etwa so lange läuft, wie das Gerät üblicherweise hält, oder wenn du es am Ende sehr billig kaufen kannst. Dann behandelt das Finanzamt es wie einen Kauf auf Raten: Du schreibst es ab, und nur der Zinsanteil der Rate ist sofort Ausgabe. Eine Sonderzahlung für mehr als 5 Jahre im Voraus wird bei Einnahmenüberschussrechnung auf die Zeit verteilt. Im Zweifel sieht die Steuerberatung in den Vertrag.',
     sources: ['831839-leasing-in-der-buchhaltung-wem-gehort-dein-leasinggegenstand-steuerlich'],
     words: 'Leasingrate Leasingvertrag geleast Auto Fahrzeug Maschine Gerät Liege Sonderzahlung Finanzierung mieten absetzen',
+  },
+  mitarbeiter_geht: {
+    title: 'Jemand aus dem Team hört auf',
+    text: 'Eine Kündigung gilt nur auf Papier mit Unterschrift, eine E-Mail reicht nicht. Ohne andere Abmachung beträgt die Frist vier Wochen zum 15. oder zum Monatsende, in der Probezeit zwei Wochen, und wenn der Betrieb kündigt, wird sie ab zwei Jahren Beschäftigung länger. Danach stehen an: die letzte Lohnabrechnung, die Abmeldung bei der Sozialversicherung mit dieser Abrechnung, spätestens sechs Wochen nach dem Ende der Beschäftigung, und auf jeden Fall ein schriftliches Zeugnis. Urlaub, der nicht mehr genommen werden kann, wird ausgezahlt. Das gilt auch für Aushilfen. Die Abmeldung macht, wer die Löhne abrechnet. Für einen Streit ist eine Rechtsberatung da.',
+    sources: ['bgb/__622', 'bgb/__623', 'de_v/__8', 'burlg/__7', 'gewo/__109'],
+    words: 'Aushilfe Minijob Angestellte Mitarbeiter kündigt gekündigt Kündigung hört auf aufhören Abmeldung Zeugnis Resturlaub',
   },
   bauleistung: {
     title: 'Bauleistungen zwischen Bauunternehmen (§13b)',

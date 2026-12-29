@@ -2439,7 +2439,7 @@ export class Workbench {
     const fits = name === undefined ? () => true : this.#entries.some(whole) ? whole : (e: Entry) => named(e).some((n) => plain(n).includes(plain(name)));
     const left = this.#left(), own = this.#entries.filter((e) => left.has(e.id) && !left.get(e.id)!.finished);
     const entries = listed.map((e) => (collectiveContact.test(e.name) && real(e) ? { ...e, name: real(e) } : e));
-    return { ...periodSums(entries, period, (e) => !left.has(e.id) && fits(e)), aside: periodSums(own, period, fits).unbooked };
+    return { ...periodSums(entries, period, (e) => !left.has(e.id) && fits(e), this.#tools.today().slice(0, 7)), aside: periodSums(own, period, fits).unbooked };
   }
 
   #ownShares: ShareStore | undefined;

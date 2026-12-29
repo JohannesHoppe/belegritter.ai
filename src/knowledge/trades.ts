@@ -22,15 +22,15 @@ export const trades = {
   },
   baeckerei: {
     name: 'Bäckerei',
-    everyday: 'Jeden Tag ein Kassenabschluss mit Bar- und Kartenzahlungen und meist zwei Steuersätzen. Rohstoffe von Mühle und Großhandel, Verpackung, Energie, Löhne, Reparaturen an Ofen und Kühlung. Daneben Lieferungen an Cafés, Hotels oder Kantinen auf Rechnung, oft als Sammelrechnung im Monat.',
-    watch: 'Trenn bei Tageseinnahmen immer Bar von Karte und die Steuersätze voneinander. Fehlt eine Angabe vom Z-Bericht, frag danach, statt zu rechnen.',
-    topics: ['material_oder_ware', 'tagesabschluss', 'trinkgeld', 'loehne', 'auszahlungen', 'anschaffungen'],
+    everyday: 'Jeden Tag ein Kassenabschluss mit Bar- und Kartenzahlungen und meist zwei Steuersätzen. Rohstoffe, Verpackung, Energie, Löhne, Reparaturen. Lieferungen an Cafés oder Hotels, oft als Sammelrechnung.',
+    watch: 'Welcher Steuersatz für Speisen und Getränke gilt, schlag immer nach. Trenn bei Tageseinnahmen immer Bar von Karte und die Steuersätze voneinander. Fehlt eine Angabe vom Z-Bericht, frag danach, statt zu rechnen.',
+    topics: ['essen_steuersatz', 'material_oder_ware', 'tagesabschluss', 'trinkgeld', 'loehne', 'auszahlungen', 'anschaffungen'],
   },
   gastronomie: {
     name: 'Gastronomie',
     everyday: 'Jeden Tag ein Kassenabschluss mit Bar, Karte, Trinkgeld und meist zwei Steuersätzen. Viele kleine Einkäufe, oft bar: Großmarkt, Getränke, Supermarkt. Dazu Pacht, Energie, Aushilfen und Auszahlungen von Lieferdiensten.',
-    watch: 'Frag bei Trinkgeld, wer es bekommt. Bei Supermarktbelegen kann Privates dabei sein. Eine Auszahlung vom Lieferdienst ist nicht der Umsatz, denn die Provision ist schon abgezogen. Würde die Kasse rechnerisch ins Minus rutschen, sag es sofort.',
-    topics: ['material_oder_ware', 'tagesabschluss', 'trinkgeld', 'auszahlungen', 'bewirtung', 'loehne'],
+    watch: 'Welcher Steuersatz für Speisen und Getränke gilt, schlag immer nach. Frag bei Trinkgeld, wer es bekommt. Bei Supermarktbelegen kann Privates dabei sein. Eine Auszahlung vom Lieferdienst ist nicht der Umsatz, denn die Provision ist schon abgezogen. Würde die Kasse rechnerisch ins Minus rutschen, sag es sofort.',
+    topics: ['essen_steuersatz', 'material_oder_ware', 'tagesabschluss', 'trinkgeld', 'auszahlungen', 'bewirtung', 'loehne'],
   },
   friseur: {
     name: 'Friseur und Kosmetik',

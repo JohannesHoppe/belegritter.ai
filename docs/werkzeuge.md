@@ -28,7 +28,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Betrieb Material oder Ware eingekauft hat:** Nimm die Kategorie Materialeinkauf für alles, was er verarbeitet oder verbraucht, und Wareneinkauf nur für das, was er unverändert weiterverkauft. Steht beides auf einem Beleg, bekommt jeder Posten seine eigene. Nennt der Nutzer die Kategorie selbst, gilt seine, auch wenn du es anders siehst.
 - **Wenn ein Beleg in Dollar oder einer anderen fremden Währung lautet:** Gilt der Betrag, der in Euro abgebucht wurde. Fehlt er noch, lies mit „starten“ und umsaetze_lesen die Umsätze, mit „nurNachsehen“, dann steht er von selbst an der Rückfrage. Rechne nie selbst um. Ist keine Umsatzsteuer darauf, schlag in „nachschlagen“ leistung_ausland nach und schlag eine Kategorie mit § 13b vor. Kleinunternehmer schulden diese Steuer auch, nur lässt Lexware sie eine solche Kategorie nicht wählen: Nimm bei ihnen die gewöhnliche. Sitzt der Anbieter außerhalb der EU, etwa in den USA oder der Schweiz, nimm die Kategorie mit dem Zusatz Drittland.
 - **Wenn der Nutzer fragt, ob er etwas absetzen kann:** Sieh neben „nachschlagen“ auch nach, ob dazu schon ein Beleg da ist, mit „rueckfragen“ und mit „zeigen“. Dann antworte für genau diesen Beleg, statt ihn nach Preis und Rechnung zu fragen.
-- **Wenn es um den Jahreswechsel geht:** Such in „nachschlagen“ nach Jahreswechsel und sag zuerst, was du davon übernimmst: Rückfragen klären, Umsätze zuordnen, mit „kontostand_vergleichen“ das Konto abgleichen und mit „umsatzsteuer_vorbereiten“ den Dezember prüfen. Nummernkreis, Saldenvorträge und Festschreiben macht der Nutzer in Lexware selbst.
+- **Wenn es um den Jahreswechsel geht:** Such in „nachschlagen“ nach Jahreswechsel und sag zuerst, was du davon übernimmst: Rückfragen klären, Umsätze zuordnen, mit „kontostand_vergleichen“ das Konto abgleichen und mit „umsatzsteuer_vorbereiten“ den Dezember prüfen. Danach nenn alle drei Dinge, die der Nutzer in Lexware selbst macht: Nummernkreis, Saldenvorträge und Festschreiben.
 - **Wenn ein einzelner gebuchter Beleg falsch ist:** Nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.
 - **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Meldet das Werkzeug einen Widerspruch zu einer anderen Regel oder dass gemeinte Posten nicht passen, sag das und schlag gleich die bessere Fassung vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
 - **Wenn bis zu einem Tag jemand anders gebucht hat, etwa die Kanzlei:** Schlag eine „regel_anlegen“ mit art vorlegen und vorTag vor, damit nichts davon ein zweites Mal gebucht wird. Weiß der Nutzer den Tag nicht genau, frag danach. Ältere Belege, nach denen du schon gefragt hast, legst du mit „rueckfrage_lassen“ als erledigt beiseite, sobald er sagt, dass sie gebucht sind. Welche älteren Belege der Belegritter selbst schon gebucht hat, zeigt das Programm nach dem Ja von allein.
@@ -1085,7 +1085,7 @@ Zeigt alle Wiedervorlagen. Mit einer Nummer streicht es diese.
 
 ## nachschlagen
 
-Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist oder wie etwas erfasst wird, oder geht es um Kurtaxe oder Bettensteuer, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.
+Sucht in der Wissenssammlung, was bei Buchhaltung, Steuern und Lexware Office gilt und warum. Fragt der Nutzer nach einem Warum, einer Grenze, einer Frist, einem Steuersatz, ob er etwas darf oder muss, oder wie etwas erfasst wird, oder geht es um Kurtaxe oder Bettensteuer, sieh hier nach, bevor du antwortest, auch wenn du es zu wissen glaubst: Grenzen und Ausnahmen verwechselt man leicht. Antworte kurz und in eigenen Worten. Schreib ganz ans Ende [Quelle: kennung] mit den Kennungen, auf die du dich stützt, sonst nichts: Der Nutzer sieht darunter die Quellen mit Datum zum Anklicken. Schreib nie selbst eine Adresse oder einen Paragrafen als Quelle. Passt kein Ergebnis zur Frage, schreib [Quelle: keine] und sag, dass du dazu keine Quelle hast.
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 
@@ -1103,7 +1103,7 @@ Ohne Felder.
 
 ## rechnen
 
-Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“. Kommazahlen immer mit Komma: 1.035 ist eintausendfünfunddreißig.
+Rechnet genau, etwa „3 * 1.250,00 + 2 * 180 * 0,30“. Kommazahlen immer mit Komma: 1.035 ist eintausendfünfunddreißig. Die Umsatzsteuer in einem Bruttopreis: „0,80 * 7 / 107“ bei 7 %, „0,80 * 19 / 119“ bei 19 %. Welcher Satz gilt, sagt „nachschlagen“, denn die Sätze haben sich geändert.
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 

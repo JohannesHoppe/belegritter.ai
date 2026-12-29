@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catchUp, readEntries, readTaxCents } from '../src/lexware/readBooks.ts';
 import { answer } from '../src/ask.ts';
-import { countedInMonth, monthReport, openInvoices, reviewBooks, type Entry } from '../src/core/books.ts';
+import { countedInMonth, monthReport, openInvoices, periodSums, reviewBooks, type Entry } from '../src/core/books.ts';
 import { shiftDay } from '../src/core/period.ts';
 
 const today = '2026-12-23';
@@ -123,4 +123,13 @@ test('liest auch mehr als 10.000 Belege, obwohl jede Suche dort endet', async ()
     return { content: Array.from({ length: Math.max(0, Math.min(250, end - first - at)) }, (_, i) => ({ id: String(first + at + i), voucherType: 'invoice', voucherStatus: 'open', createdDate: `${day(first + at + i)}T10:00:00.000+01:00`, totalAmount: 1 })), last: first + at + 250 >= end } as T;
   };
   assert.equal((await readEntries({ get })).length, total);
+});
+
+test('der Monatsschnitt zählt nur volle Monate ab der ersten Buchung', () => {
+  const rent = (date: string) => entry('purchaseinvoice', 'paid', 90000, { date });
+  const booked = [rent('2026-09-03'), rent('2026-10-03'), entry('invoice', 'paid', 60000, { date: '2026-10-05' }), rent('2026-11-03'), rent('2026-12-03')], year = { from: '2026-01', to: '2026-12' };
+  assert.deepEqual(periodSums(booked, year, undefined, '2026-12').average, { from: '2026-09', to: '2026-11', incomeCents: 20000, expenseCents: 90000 });
+  assert.equal(periodSums(booked, year, undefined, '2027-02').average?.to, '2026-12', 'ein vergangenes Jahr zählt bis zum Ende');
+  assert.equal(periodSums(booked, { from: '2026-10', to: '2026-10' }, undefined, '2026-12').average, undefined, 'ein Monat hat keinen Schnitt');
+  assert.equal(periodSums([], year).average, undefined);
 });
