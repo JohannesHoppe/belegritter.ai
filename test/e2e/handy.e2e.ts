@@ -1,4 +1,4 @@
-/** Der Zugang vom Handy über die ganze Strecke: Vermittler, Rechner im Übungsbetrieb und ein Handy im Browser. Braucht `npm --prefix app run build`, aber kein Testkonto und keine KI. */
+/** Der Zugang vom Handy über die ganze Strecke: Vermittler, Rechner im Übungsbetrieb und ein Handy im Browser. `npm run test:handy` baut vorher die Oberfläche. Braucht kein Testkonto und keine KI. */
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';

@@ -79,7 +79,7 @@
     "test:steuern": "node --test test/e2e/steuern.e2e.ts",
     "test:umbuchung": "node --test test/e2e/umbuchung.e2e.ts",
     "test:stornieren": "node --test test/e2e/stornieren.e2e.ts",
-    "test:handy": "node --test test/e2e/handy.e2e.ts",
+    "test:handy": "npm run -s app:bauen && node --test test/e2e/handy.e2e.ts",
     "vermittler": "node vermittler/server.ts",
     "handy": "node scripts/phoneApp.ts",
     "test:assistent": "node --test test/e2e/assistent.e2e.ts"
