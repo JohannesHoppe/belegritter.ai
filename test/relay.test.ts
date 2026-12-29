@@ -30,15 +30,19 @@ async function setUp(t: TestContext, tools: { beat?: number; addressHeader?: str
     socket.pause();
     return socket;
   };
-  /** Kündigt ein Paket an und schickt es nie. Kehrt zurück, sobald der Vermittler den Platz dafür vergeben hat. */
-  const announce = async (path: string, headers: OutgoingHttpHeaders = {}) => {
+  /** Kündigt ein Paket an und schickt es nie. */
+  const announced = (path: string, headers: OutgoingHttpHeaders) => {
     const req = request({ port, host: '127.0.0.1', method: 'POST', path: `/r/${path}`, headers: { ...headers, 'Content-Length': packet.length, Expect: '100-continue' }, agent: false });
     open.add(req);
     req.on('error', () => undefined).flushHeaders();
-    await once(req, 'continue');
+    return req;
   };
+  /** Kehrt zurück, sobald der Vermittler den Platz dafür vergeben hat. */
+  const announce = async (path: string, headers: OutgoingHttpHeaders = {}) => { await once(announced(path, headers), 'continue'); };
+  /** Die Antwort auf ein Paket, das er schon bei der Ankündigung abweist. */
+  const refusal = async (path: string, headers: OutgoingHttpHeaders = {}) => { const [res] = await once(announced(path, headers), 'response') as [IncomingMessage]; return res.statusCode; };
   const token = randomText(), room = roomOf(token), session = randomText(16), auth = { Authorization: `Bearer ${token}` };
-  return { server, port, ask, deaf, announce, token, room, session, auth, open };
+  return { server, port, ask, deaf, announce, refusal, token, room, session, auth, open };
 }
 const packet = 'a'.repeat(390_000);
 
@@ -67,25 +71,66 @@ test('verbindet sich ein Rechner neu, der nichts abnimmt, endet die alte Verbind
 });
 
 test('für einen Empfänger warten nur wenige Pakete, der Rest wird abgewiesen', async (t) => {
-  const { ask, announce, room, session, auth } = await setUp(t);
+  const { ask, announce, refusal, room, session, auth } = await setUp(t);
   await ask('GET', room, auth);
   await ask('GET', `${room}/${session}`);
   for (let i = 0; i < 8; i++) await announce(`${room}/${session}`);
-  assert.equal((await ask('POST', `${room}/${session}`, {}, packet)).statusCode, 429, 'an den Rechner');
+  assert.equal(await refusal(`${room}/${session}`), 429, 'an den Rechner');
   for (let i = 0; i < 2; i++) await announce(`${room}/${session}`, auth);
-  assert.equal((await ask('POST', `${room}/${session}`, auth, packet)).statusCode, 429, 'an das Handy');
+  assert.equal(await refusal(`${room}/${session}`, auth), 429, 'an das Handy');
 });
 
 test('auch alle Räume zusammen halten nicht mehr als die Grenze, und ein abgebrochenes Paket macht Platz', { timeout: 20_000 }, async (t) => {
-  const { ask, announce, room, session, auth, open } = await setUp(t, { limits: { held: 1_000_000 } });
+  const { ask, announce, refusal, room, session, auth, open } = await setUp(t, { limits: { held: 1_000_000 } });
   await ask('GET', room, auth);
   await ask('GET', `${room}/${session}`);
   await announce(`${room}/${session}`);
   await announce(`${room}/${session}`);
-  const send = async () => (await ask('POST', `${room}/${session}`, {}, packet)).statusCode;
-  assert.equal(await send(), 503);
+  assert.equal(await refusal(`${room}/${session}`), 503);
   for (const one of [...open].slice(2, 4)) one.destroy();
+  // Weist er ein Paket ab, legt er auf, während es noch unterwegs ist.
+  const send = () => ask('POST', `${room}/${session}`, {}, packet).then((r) => r.statusCode, () => undefined);
   while (await send() !== 204) await sleep(10);
+});
+
+test('ein Anschluss belegt nur seinen Anteil, auch mit Paketen, die er ankündigt und nie schickt', async (t) => {
+  // Ohne eigene Grenzen: So läuft er auch im Netz.
+  const { ask, announce, refusal } = await setUp(t, { addressHeader: 'CF-Connecting-IP' });
+  const occupy = async (ip: string, wanted: number) => {
+    const from = { 'CF-Connecting-IP': ip }, paths: string[] = [];
+    await Promise.all([1, 2, 3].map(async () => {
+      const token = randomText(), room = roomOf(token);
+      await ask('GET', room, { ...from, Authorization: `Bearer ${token}` });
+      await Promise.all(Array.from({ length: 8 }, async () => { const path = `${room}/${randomText(16)}`; await ask('GET', path, from); paths.push(path); }));
+    }));
+    await Promise.all(paths.slice(0, wanted).map((path) => announce(path, from)));
+    return { free: paths[wanted]!, from };
+  };
+  // 20 Pakete zu 390 000 Byte sind knapp 8 MB, 164 knapp 64 MB.
+  const greedy = await occupy('192.0.2.1', 20);
+  assert.equal(await refusal(greedy.free, greedy.from), 429);
+  const next = await occupy('192.0.2.2', 0);
+  assert.equal((await ask('POST', next.free, next.from, packet)).statusCode, 204, 'die anderen merken nichts davon');
+  await Promise.all(Array.from({ length: 7 }, (_, i) => occupy(`192.0.2.${i + 10}`, 20)));
+  await occupy('192.0.2.30', 4);
+  assert.equal(await refusal(next.free, next.from), 503);
+});
+
+test('wer sich trennt, während sein Paket noch läuft, fängt nicht wieder bei null an', async (t) => {
+  const { ask, announce, refusal, room, session, auth } = await setUp(t, { addressHeader: 'CF-Connecting-IP', limits: { heldEach: 500_000 } });
+  await ask('GET', room, { ...auth, 'CF-Connecting-IP': '192.0.2.1' });
+  const from = { 'CF-Connecting-IP': '192.0.2.2' }, line = await ask('GET', `${room}/${session}`, from), other = `${room}/${randomText(16)}`;
+  await announce(`${room}/${session}`, from);
+  line.destroy();
+  while ((await ask('POST', `${room}/${session}`, from, 'a')).statusCode !== 404) await sleep(5);
+  await ask('GET', other, from);
+  assert.equal(await refusal(other, from), 429);
+});
+
+test('mehr Verbindungen als erlaubt nimmt er nicht an', async (t) => {
+  const { ask, deaf, token, room } = await setUp(t, { limits: { connections: 1 } });
+  await deaf(room, token);
+  await assert.rejects(ask('GET', 'nichts'));
 });
 
 test('wer zu lange nichts abnimmt, wird getrennt', { timeout: 20_000 }, async (t) => {
@@ -93,7 +138,10 @@ test('wer zu lange nichts abnimmt, wird getrennt', { timeout: 20_000 }, async (t
   await ask('GET', room, auth);
   await deaf(`${room}/${session}`);
   // Zuerst füllen sich die Puffer des Systems, dann stockt ein Paket, dann ist das Handy weg.
-  while ((await ask('POST', `${room}/${session}`, auth, packet)).statusCode !== 404) await sleep(5);
+  while ((await ask('GET', `${room}/${session}`).then((r) => r.statusCode)) === 409) {
+    await ask('POST', `${room}/${session}`, auth, packet).catch(() => undefined);
+    await sleep(5);
+  }
 });
 
 test('ein zu großes Paket liest er nicht zu Ende', async (t) => {

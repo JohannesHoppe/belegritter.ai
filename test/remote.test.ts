@@ -149,8 +149,11 @@ test('der Vermittler liefert dem Handy die gekennzeichnete Oberfläche, sonst ni
   const page = await get('/belege');
   assert.match(page.text, /<html data-handy lang="de">/);
   assert.match(page.policy, /connect-src 'self'/);
+  // Gelesen wird nur beim Start. So kosten auch viele Abrufe zugleich keinen Speicher.
+  await rm(join(assets, 'main.js'));
   assert.equal((await get('/main.js')).text, 'los()');
-  for (const path of ['/../geheim.txt', '/%2e%2e/geheim.txt', '/..%2fgeheim.txt', '/%00.txt', '/%', '//x/geheim.txt', '/fehlt.js']) {
+  assert.match((await get('/%')).text, /data-handy/);
+  for (const path of ['/../geheim.txt', '/%2e%2e/geheim.txt', '/..%2fgeheim.txt', '/%00.txt', '//x/geheim.txt', '/fehlt.js']) {
     const { status, text } = await get(path);
     assert.deepEqual([status, text], [404, ''], path);
   }
