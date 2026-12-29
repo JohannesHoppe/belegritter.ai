@@ -18,7 +18,7 @@ export interface PayoutPlan<T extends Line = Line> {
 }
 export type PayoutFound<T extends Line> =
   | { plan: PayoutPlan<T> }
-  | { no: string }
+  | { no: string; /** Diese Gebührenrechnung fehlt noch, sie muss zuerst gebucht werden. */ first?: string }
   | { choose: T[] }
   /** Die Auszahlung steht fest, aber nicht, welche Rechnungen darin stecken. */
   | { payout: T; open: Entry[] };
@@ -52,7 +52,8 @@ const signed = (e: Entry) => (e.openCents ?? 0) * (isIncome(e.type) === isCredit
 const known = (e: Entry) => ['invoice', 'salesinvoice', 'creditnote', 'salescreditnote', 'purchaseinvoice'].includes(e.type);
 
 /** Sucht die Auszahlung und die Belege, die der Nutzer dazu nennt. Er rät nie, welche Rechnung darin steckt. */
-export function planPayout<T extends Line>({ all, entries, numbers, statement = '', provider: payer, cents, fits }: { all: T[]; entries: Entry[]; /** Belegnummern, die der Nutzer nennt. */ numbers: string[]; /** Die eingefügte Abrechnung. */ statement?: string; provider?: string | undefined; cents?: number | undefined; fits: (line: BankLine) => boolean }): PayoutFound<T> {
+export function planPayout<T extends Line>(wanted: { all: T[]; entries: Entry[]; /** Belegnummern, die der Nutzer nennt. */ numbers: string[]; /** Die eingefügte Abrechnung. */ statement?: string; provider?: string | undefined; cents?: number | undefined; fits: (line: BankLine) => boolean }): PayoutFound<T> {
+  const { all, entries, numbers, statement = '', provider: payer, cents, fits } = wanted;
   const text = [...numbers, statement].join('\n'), folded = fold(text), provider = providerIn(payer ?? '') ?? payer ?? providerIn(statement);
   const free = all.filter((l) => l.cents > 0 && ['open', 'suggested'].includes(l.state) && fits(l) && (!provider || containsName(`${l.name} ${l.purpose}`.replaceAll('-', ' '), provider)));
   const from = provider ? ` von ${provider}` : '';
@@ -81,6 +82,9 @@ export function planPayout<T extends Line>({ all, entries, numbers, statement = 
   const sales = waiting.filter((e) => isIncome(e.type) && !isCredit(e.type));
   // Was erst nach der Auszahlung verkauft wurde, steckt kaum darin. Nennt der Nutzer so eine Rechnung selbst, gilt sein Wort.
   const before = sales.filter((e) => !e.date || e.date <= payout.date);
+  // Ist genau eine Rechnung an den Anbieter selbst offen, kann er nur sie meinen. Der Nutzer sieht sie vor dem Ja.
+  const [own, ...others] = before.filter((e) => e.number && containsName(e.name, provider ?? payout.name));
+  if (named.length === 0 && !statement && own && others.length === 0 && !numbers.includes(own.number!)) return planPayout({ ...wanted, numbers: [...numbers, own.number!] });
   if (!named.some((e) => sales.includes(e))) return before.length > 0 ? { payout, open: before } : { no: `In Lexware ist keine Rechnung offen, die in der Auszahlung${from} stecken könnte. Leg die Verkäufe dort zuerst an.` };
 
   const list = `${named.length === 1 ? 'Der Beleg, den' : `Die ${named.length} Belege, die`} ich dazu finde, ${named.length === 1 ? 'ergibt' : 'ergeben'} ${euro(sum)}, ausgezahlt sind ${euro(payout.cents)}.`;
@@ -90,7 +94,7 @@ export function planPayout<T extends Line>({ all, entries, numbers, statement = 
     const bills = waiting.filter((e) => e.type === 'purchaseinvoice' && !named.includes(e) && e.openCents === sum - payout.cents && containsName(e.name, provider ?? payout.name)), [bill] = bills;
     if (bill && bills.length === 1) return { plan: { payout, entries: [...named, bill], feeCents: 0 } };
     const gap = sum - payout.cents, unbooked = entries.filter((e) => e.type === 'purchaseinvoice' && e.status === 'unchecked' && e.grossCents === gap && containsName(e.name, provider ?? payout.name)), [fee] = unbooked;
-    if (fee && unbooked.length === 1) return { no: `${list} Genau die fehlenden ${euro(gap)} stehen auf der Rechnung ${fee.number ? `${fee.number} ` : ''}von ${fee.name}, und die ist noch nicht gebucht. Buch sie zuerst, dann ordne ich beides der Auszahlung zu.` };
+    if (fee && unbooked.length === 1) return { no: `${list} Genau die fehlenden ${euro(gap)} stehen auf der Rechnung ${fee.number ? `${fee.number} ` : ''}von ${fee.name}, und die liegt schon in Lexware, ist aber noch nicht gebucht.`, first: fee.id };
     return { no: `${list} So viel behält kein Anbieter als Gebühr ein. Fehlt eine Erstattung, erfass sie in Lexware zuerst als Gutschrift und nenn mir ihre Nummer.` };
   }
   return { plan: { payout, entries: named, feeCents: sum - payout.cents } };

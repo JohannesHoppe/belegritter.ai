@@ -1109,7 +1109,9 @@ test('Imbiss: Fehlt an der Auszahlung genau die ungebuchte Provision, sagt er, w
   await workbench.start();
   await workbench.begin({ job: 'readTransactions' });
   const found = workbench.planPayout({ numbers: ['RE-0151'], provider: 'Flinke Sohle', fits: () => true });
-  assert.match('no' in found ? found.no : JSON.stringify(found), /Genau die fehlenden 357,00.€ stehen auf der Rechnung (?:FS-124 )?von Flinke Sohle.*Buch sie zuerst/);
+  assert.deepEqual(workbench.planPayout({ numbers: [], provider: 'Flinke Sohle', fits: () => true }), found, 'die einzige Rechnung an die Plattform findet er ohne Nummer');
+  assert.match('no' in found ? found.no : JSON.stringify(found), /Genau die fehlenden 357,00.€ stehen auf der Rechnung (?:FS-124 )?von Flinke Sohle.*noch nicht gebucht/);
+  assert.ok('first' in found && workbench.receipts().find((r) => r.id === found.first)?.supplier.startsWith('Flinke Sohle'), 'die Rechnung lässt sich gleich buchen');
 });
 
 test('wer schon überwiesen hat, gilt nicht als überfällig, auch wenn die Umsätze noch nicht gelesen waren', async (t) => {

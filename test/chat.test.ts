@@ -51,13 +51,13 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { period = false, overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined, goOn = undefined as (() => void) | undefined } = {}) {
+function setUp(t: TestContext, { period = false, overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, doubts = [] as object[], receipts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined, goOn = undefined as (() => void) | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {}, facts: CompanyFacts | undefined;
   const workbench = {
     stage, smallBusiness, taxFree: smallBusiness, get companyFacts() { return facts; },
-    rereadCompany: async () => { facts = { legalForm: did.includes('reread') ? 'Gesellschaft mit beschränkter Haftung (GmbH)' : 'Einzelunternehmen', profit: 'cash' }; did.push('reread'); }, freshen: async () => {}, questions: () => doubts, receipts: () => [], justBooked: () => [], remarks: () => ['Bei Zahlung bis 24.12.2026 abzüglich 2 % Skonto'], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open', confirm: 'link', match: { sure: false, message: 'Bezahlt RE-1008.' } }] : []),
+    rereadCompany: async () => { facts = { legalForm: did.includes('reread') ? 'Gesellschaft mit beschränkter Haftung (GmbH)' : 'Einzelunternehmen', profit: 'cash' }; did.push('reread'); }, freshen: async () => {}, questions: () => doubts, receipts: () => receipts, justBooked: () => [], remarks: () => ['Bei Zahlung bis 24.12.2026 abzüglich 2 % Skonto'], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open', confirm: 'link', match: { sure: false, message: 'Bezahlt RE-1008.' } }] : []),
     confirmTransaction: async (id: string, shown: string) => { did.push(`confirm ${id} ${shown}`); if (!outcome.ok) throw new Refused('notBooked', outcome.text); },
     unbooked: 2,
     situation: () => ({ mayWrite: stage !== 'read', questions: 1, receipts: 2, inbox, transactionsRead: true, toLink: 0, withoutReceipt: 0, mailbox: false, overdue: 0, today: '2026-12-24' }),
@@ -910,6 +910,19 @@ test('sieht der Assistent nur für sich nach, bleibt das Gespräch leer', async 
   assert.deepEqual(chat.page().messages.map((m) => m.text), ['Was schulde ich Turmfunk?', 'Offen sind 39,90 €.']);
   assert.equal(seen[0]!.items!.filter((line) => !line.startsWith('Auf dem Beleg')).length, 2);
   assert.equal(seen[0]!.items!.at(-1), 'Auf dem Beleg von Turmfunk steht: „Bei Zahlung bis 24.12.2026 abzüglich 2 % Skonto“');
+});
+
+test('nach dem bloßen Ansehen neuer Belege erfährt er, wie er sie zum Buchen vorlegt', async (t) => {
+  let seen: Shown[] = [];
+  const { say, did, finish } = setUp(t, { patienceMs: 5000, receipts: [{ id: 'b1', supplier: 'Turmfunk', state: 'question', reason: 'Gilt das auch hier?' }], assistant: async ({ run }) => {
+    const before = did.length, look = run({ command: 'previewReceipts', said: '', unseen: true }, 'Ansehen');
+    while (did.length === before) await new Promise(setImmediate);
+    finish();
+    seen = await look;
+    return 'Ein Beleg ist neu.';
+  } });
+  await say('Was ist neu?');
+  assert.match(seen[0]!.items![0]!, /Gebucht ist davon nichts.*belege_buchen/);
 });
 
 test('holt der Assistent Übersichten nur für sich, sieht der Nutzer allein die Antwort', async (t) => {

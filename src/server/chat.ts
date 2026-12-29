@@ -1943,6 +1943,7 @@ export class Chat {
     const look = (fits: (line: BankLine) => boolean) => workbench.planPayout({ numbers, provider, cents, ...(pasted ? { statement: this.#statement! } : {}), fits });
     // Der Tag kann auch zu einer Rechnung gehören. Dann passt er zu keiner Auszahlung.
     const onDay = look(meant(given({ day }))), found = 'no' in onDay && day ? look(() => true) : onDay;
+    if ('no' in found && found.first) return this.#ask({ text: `${found.no} Soll ich sie zuerst buchen? Danach ordne ich beides der Auszahlung zu.`, yes: 'Rechnung buchen' }, { kind: 'job', order: { job: 'bookReceipts', receipts: [found.first] } });
     if ('no' in found) return this.#say({ text: found.no, page: 'transactions' });
     if ('choose' in found) return this.#lack('several', { text: 'Welche Auszahlung meinst du? Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });
     const voucher = (e: Entry) => `${e.number ?? 'ohne Nummer'}, ${e.name}: ${isIncome(e.type) === isCredit(e.type) ? '-' : ''}${euro(e.openCents!)}`;
@@ -2589,7 +2590,9 @@ export class Chat {
       const problems = outcome.problems.filter((p) => p !== result.text);
       const items = [...result.items ?? [], ...problems];
       const message: Message = { by: 'ritter', ...result, ...(items.length > 0 ? { items } : {}) };
-      const told = [...items, ...(order.job === 'previewReceipts' && outcome.ok ? workbench.receipts().filter((r) => r.state !== 'booked').slice(0, shownToAssistant).flatMap((r) => this.#printed(r.supplier, r.id)) : [])];
+      const looked = order.job === 'previewReceipts' && outcome.ok ? workbench.receipts().filter((r) => r.state !== 'booked') : [];
+      // Beim Ansehen entsteht keine Rückfrage. Ohne diesen Weg fragt er in Worten nach einem Ja, das nichts auslöst.
+      const told = [...(looked.length > 0 ? ['Gebucht ist davon nichts, und Rückfragen gibt es dazu noch keine. Zum Buchen legst du sie mit „starten“ und belege_buchen vor.'] : []), ...items, ...looked.slice(0, shownToAssistant).flatMap((r) => this.#printed(r.supplier, r.id))];
       if (id === undefined) {
         if (!outcome.stopped) watched?.shown.push({ text: result.text, ...(told.length > 0 ? { items: told } : {}), waiting: false, ...(result.state === 'failed' ? { failed: true } : { unseen: true }) });
         return outcome.ok && !outcome.stopped;
