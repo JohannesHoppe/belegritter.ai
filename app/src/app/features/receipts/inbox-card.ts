@@ -26,8 +26,7 @@ import { LoadError } from '../shared/load-error';
           <p class="muted">Wähle einen Beleg aus und probier das Hochladen aus.</p>
         } @else if (onPhone) {
           <p class="muted">
-            Fotografiere einen Beleg oder wähle eine Datei. Sie kommt in den Belegordner auf deinem
-            Rechner.
+            Wähle eine Datei aus. Sie kommt in den Belegordner auf deinem Rechner.
           </p>
         } @else {
           <p class="muted">
@@ -59,27 +58,6 @@ import { LoadError } from '../shared/load-error';
           }
         </div>
         <div class="cluster">
-          @if (onPhone) {
-            <button
-              type="button"
-              matButton="filled"
-              [disabled]="adding()"
-              data-testid="inbox-photo"
-              (click)="camera.click()"
-            >
-              <mat-icon svgIcon="photo_camera" aria-hidden="true" />
-              Beleg fotografieren
-            </button>
-            <input
-              #camera
-              type="file"
-              hidden
-              accept="image/jpeg"
-              capture="environment"
-              data-testid="inbox-camera"
-              (change)="add(camera)"
-            />
-          }
           <button
             type="button"
             matButton="outlined"

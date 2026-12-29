@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { newPair } from '../src/remote/channel.ts';
-import { mayPhone, newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../src/remote/host.ts';
+import { phonePath, newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../src/remote/host.ts';
 import { PhoneLine, readCode } from '../src/remote/phone.ts';
 import { relay } from '../vermittler/server.ts';
 
@@ -102,8 +102,8 @@ test('nach fünf falschen Versuchen gilt auch der richtige Code nicht mehr', asy
 });
 
 test('vom Handy geht nur, was man unterwegs braucht', async (t) => {
-  for (const [method, path] of [['GET', '/api/questions'], ['POST', '/api/questions/12'], ['POST', '/api/chat'], ['GET', '/api/documents/ab-1?file=0'], ['POST', '/api/inbox?name=Beleg.jpg'], ['GET', '/api/events'], ['POST', '/api/stop?work=3']] as const) assert.ok(mayPhone(method, path), path);
-  for (const [method, path] of [['POST', '/api/setup'], ['POST', '/api/mode'], ['POST', '/api/assistant'], ['DELETE', '/api/assistant'], ['GET', '/api/prompt'], ['GET', '/api/requests'], ['GET', '/start?key=x'], ['GET', '/api/chat/../prompt'], ['GET', '/api/chat/%2e%2e/prompt'], ['GET', '//fremd.example/api/chat'], ['GET', 'http://fremd.example/api/chat'], ['DELETE', '/api/mail'], ['POST', '/api/mail'], ['POST', '/api/phones']] as const) assert.ok(!mayPhone(method, path), path);
+  for (const [method, path] of [['GET', '/api/questions'], ['POST', '/api/questions/12'], ['POST', '/api/chat'], ['GET', '/api/documents/ab-1?file=0'], ['POST', '/api/inbox?name=Beleg.jpg'], ['GET', '/api/events'], ['POST', '/api/stop?work=3']] as const) assert.ok(phonePath(method, path), path);
+  for (const [method, path] of [['POST', '/api/setup'], ['POST', '/api/mode'], ['POST', '/api/assistant'], ['DELETE', '/api/assistant'], ['GET', '/api/prompt'], ['GET', '/api/requests'], ['GET', '/start?key=x'], ['GET', '/api/chat/../prompt'], ['GET', '/api/chat/%2e%2e/prompt'], ['GET', '//fremd.example/api/chat'], ['GET', 'http://fremd.example/api/chat'], ['DELETE', '/api/mail'], ['POST', '/api/mail'], ['POST', '/api/phones'], ['GET', '/api/documents/..%2Fprompt'], ['GET', '/api/documents/..%5cprompt'], ['GET', 'http://[']] as const) assert.ok(!phonePath(method, path), path);
   const asked: string[] = [], { connect } = await setUp(t, ({ path }) => { asked.push(path); return Promise.resolve(new Response()); });
   const answer = await (await connect()).request('/api/mode', { method: 'POST', body: new Uint8Array(1) });
   assert.deepEqual([answer.status, (await answer.json() as { message: string }).message, asked], [403, 'Das geht nur am Rechner.', []]);

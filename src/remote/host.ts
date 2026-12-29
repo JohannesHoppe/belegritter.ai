@@ -25,9 +25,13 @@ const allowed: readonly (readonly [string, RegExp])[] = [
   // Regeln ändert der Nutzer auch im Gespräch, deshalb gehen sie hier ebenso.
   ['DELETE', /^\/api\/(notes|followUps|rules)\/[^/]+$/],
 ];
-export function mayPhone(method: string, path: string): boolean {
-  const { pathname, origin } = new URL(path, 'http://127.0.0.1');
-  return origin === 'http://127.0.0.1' && allowed.some(([m, p]) => m === method && p.test(pathname));
+/** Der Pfad, wie ihn der eigene Server bekommt: genau der geprüfte, nicht der vom Handy geschickte. */
+export function phonePath(method: string, path: string): string | undefined {
+  if (!URL.canParse(path, 'http://127.0.0.1')) return undefined;
+  const { pathname, search, origin } = new URL(path, 'http://127.0.0.1');
+  // Ein verschlüsselter Schrägstrich könnte beim Server ein anderer Pfad werden.
+  if (origin !== 'http://127.0.0.1' || /%(2f|5c)/i.test(pathname)) return undefined;
+  return allowed.some(([m, p]) => m === method && p.test(pathname)) ? pathname + search : undefined;
 }
 
 /** Eine Anfrage des Handys an den eigenen Server auf diesem Rechner. */
@@ -199,9 +203,10 @@ export class PhoneHost {
 
   async #answer(id: string, session: Session, nr: number, { method, path, type }: Extract<ToComputer, { method: string }>, body: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<void> {
     const say = (message: ToPhone) => this.#say(id, session, message);
-    if (!mayPhone(method, path)) return this.#refuse(id, session, nr, 403, 'Das geht nur am Rechner.');
+    const checked = phonePath(method, path);
+    if (!checked) return this.#refuse(id, session, nr, 403, 'Das geht nur am Rechner.');
     try {
-      const answer = await this.#tools.local({ method, path, signal, ...(type ? { type } : {}), ...(method === 'POST' ? { body } : {}) });
+      const answer = await this.#tools.local({ method, path: checked, signal, ...(type ? { type } : {}), ...(method === 'POST' ? { body } : {}) });
       const kind = answer.headers.get('content-type');
       await say({ id: nr, status: answer.status, ...(kind ? { type: kind } : {}) });
       for await (const chunk of answer.body ?? []) for (let at = 0; at < chunk.length; at += partBytes) await say({ id: nr, body: toText(chunk.subarray(at, at + partBytes)) });

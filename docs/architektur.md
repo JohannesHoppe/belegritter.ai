@@ -2,9 +2,11 @@
 
 Stand: 2026-12-23. Das hier sind die Entscheidungen, nach denen wir bauen.
 
-## 0. Läuft nur beim Nutzer, kein Server von uns
+## 0. Läuft beim Nutzer, ohne Server von uns
 
-Belegritter ist eine **lokale Anwendung für Windows, macOS und Linux**: ein kleiner Server auf dem Rechner der Person, die sie benutzt, bedient über eine Web-App am selben Rechner oder [vom Handy](#8-oberfläche-am-desktop-und-am-handy). Es gibt keinen Server des Projekts, über den Buchhaltungsdaten laufen: kein Backend, kein Konto bei uns, keine Synchronisation, keine Telemetrie.
+Belegritter ist eine **lokale Anwendung für Windows, macOS und Linux**: ein kleiner Server auf dem Rechner der Person, die sie benutzt, bedient über eine Web-App am selben Rechner oder [vom Handy](#8-oberfläche-am-desktop-und-am-handy). Am Rechner läuft nichts über einen Server des Projekts: kein Backend, kein Konto bei uns, keine Synchronisation, keine Telemetrie.
+
+**Eine Ausnahme wählt der Nutzer selbst:** Wer ein Handy koppelt, braucht unseren Server als [Vermittler](#8-oberfläche-am-desktop-und-am-handy). Er reicht verschlüsselte Daten weiter und speichert nichts. Wer nur am Rechner arbeitet, hat mit ihm nichts zu tun.
 
 Warum: Buchhaltungsdaten sind hochsensibel, und ein zentraler Server wäre ein Honigtopf. Daten, die wir nie bekommen, können bei uns weder verloren gehen noch missbraucht werden. Nutzer müssen uns nicht vertrauen, sondern nur dem Code, den sie lesen können (siehe Open Source in [CLAUDE.md](../CLAUDE.md)).
 
@@ -145,13 +147,13 @@ Der Weg vom Handy zum Rechner darf über keinen Dienst laufen, der Inhalte mitle
 - **Verschlüsseln.** Alles zwischen beiden läuft durch einen Kanal, den nur sie öffnen können (`src/remote/channel.ts`): ECDH über P-256, HKDF und AES-256-GCM aus WebCrypto, ohne fremdes Paket. Jede Verbindung hat frische Schlüssel. Ein verändertes, doppeltes oder fehlendes Paket beendet sie.
 - **Vermitteln.** Rechner und Handy verbinden sich beide nach außen zu einem Vermittler, denn der Rechner nimmt weiter nur Verbindungen von sich selbst an. So braucht niemand etwas am Router einzustellen. Der Vermittler sieht, wann welche Adresse wie viele Daten schickt, aber keinen Inhalt, und er speichert nichts.
 - **Ausliefern.** Vom Vermittler lädt das Handy auch die Oberfläche, dieselbe wie am Rechner (`npm run vermittler`, vorher `npm --prefix app run build`). Wo er läuft, sagt dem Rechner `BELEGRITTER_VERMITTLER`. Ohne diese Adresse gibt es den Zugang nicht, und die Übersicht zeigt nichts davon.
+- **Vertrauen.** Die Verschlüsselung schützt vor jedem, der nur weiterreicht. Sie schützt nicht vor dem, der dem Handy die Oberfläche ausliefert: Wer den Server oder den Dienst davor in der Hand hat, könnte veränderten Code schicken. Deshalb ist der Zugang freiwillig, und wir versprechen dazu nur, was hier steht.
 - **Entziehen.** Der Rechner kennt jedes gekoppelte Handy einzeln. Wird eines gestrichen, öffnet sein Schlüssel nichts mehr.
-- **Begrenzen.** Vom Handy geht, was man unterwegs braucht: Gespräch, Rückfragen, Belege, Übersicht, Regeln. Schlüssel, Anbieterwahl und das Umschalten auf *Arbeiten* bleiben am Rechner.
+- **Begrenzen.** Vom Handy geht, was man unterwegs braucht: Gespräch, Rückfragen, Belege, Übersicht, Regeln. Zum Fotografieren von Belegen gibt es die Scan-App von Lexware, das baut Belegritter nicht nach. Schlüssel, Anbieterwahl und das Umschalten auf *Arbeiten* bleiben am Rechner.
 
 ## Offene Fragen zur Architektur
 
 
 1. Wie läuft die Anmeldung für den Browser-Zugang (Zwei-Faktor, Sitzungsdauer), und wie bleibt die Sitzung lokal beim Nutzer, ohne dass Zugangsdaten im Harness landen?
 2. Wie erscheinen Belege aus der Scan-App in der API (Status, Dateien, welche Felder vorbelegt)?
-3. Bei welchem Anbieter läuft der Vermittler zwischen Handy und Rechner?
-4. Wie erkennt der Harness zuverlässig, dass sich die Oberfläche geändert hat, bevor er etwas Falsches liest oder schreibt?
+3. Wie erkennt der Harness zuverlässig, dass sich die Oberfläche geändert hat, bevor er etwas Falsches liest oder schreibt?

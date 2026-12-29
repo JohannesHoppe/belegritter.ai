@@ -210,11 +210,10 @@ Den Schlüssel prüft die Anwendung bei Lexware, bevor sie ihn annimmt. Er gehö
 
 1. Browser auf Rechnern ohne Chrome und Edge.
 2. Signaturen: Wer steht als Herausgeber darin? Microsofts Signaturdienst steht in der EU nur Organisationen offen ([Voraussetzungen][ms-sign]).
-3. Anbieter des Vermittlers zwischen Handy und Rechner ([architektur.md](architektur.md#offene-fragen-zur-architektur)).
-4. Funktioniert die Anmeldung mit ChatGPT über das Vercel AI SDK? OpenAI verlangt dort unter anderem `store: false`, Streaming und gruppierte Werkzeuge ([Grenzen][siwc-lim]).
-5. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
-6. Startet das AppImage unter Ubuntu ohne Zutun? Die CI hebt dafür eine Sperre des Systems auf (`kernel.apparmor_restrict_unprivileged_userns`). Ob ein Nutzer daran scheitert, ist nicht ausprobiert.
-7. Liest die Texterkennung unter Windows und Linux auch in der verpackten Anwendung? Ausprobiert ist das nur auf dem Mac.
+3. Funktioniert die Anmeldung mit ChatGPT über das Vercel AI SDK? OpenAI verlangt dort unter anderem `store: false`, Streaming und gruppierte Werkzeuge ([Grenzen][siwc-lim]).
+4. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
+5. Startet das AppImage unter Ubuntu ohne Zutun? Die CI hebt dafür eine Sperre des Systems auf (`kernel.apparmor_restrict_unprivileged_userns`). Ob ein Nutzer daran scheitert, ist nicht ausprobiert.
+6. Liest die Texterkennung unter Windows und Linux auch in der verpackten Anwendung? Ausprobiert ist das nur auf dem Mac.
 
 [lx-trial]: https://developers.lexware.io/docs/
 [siwc]: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
