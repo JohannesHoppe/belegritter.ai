@@ -246,6 +246,17 @@ test('heißen zwei Konten gleich, entscheidet die Kennung', async () => {
   await assert.rejects(checkAccount(page, account, 1000), /Kennung des Kontos/, 'ohne Kennung ist es nicht sicher');
 });
 
+test('hält er bei der Kontoprüfung an, hört er danach nicht weiter mit', async () => {
+  set({ vouchers: [], lines: [], company: 'Firmenname bearbeiten', owner: 'betrieb-2' });
+  const { waitForResponse } = page;
+  let ended = false;
+  page.waitForResponse = (...args) => { const waiting = waitForResponse.apply(page, args); void waiting.then(() => { ended = true; }, () => {}); return waiting; };
+  try { await assert.rejects(checkAccount(page, account), /fehlt der Name/); } finally { page.waitForResponse = waitForResponse; }
+  // Die nächste Antwort beendet es, gleich zu welchem Konto.
+  await openLexware(page, '/dashboard/');
+  for (const end = Date.now() + 5000; !ended; await page.waitForTimeout(50)) assert.ok(Date.now() < end, 'er hört noch mit');
+});
+
 test('öffnet sich Lexware nur langsam, wartet er danach trotzdem noch auf die Kennung', async () => {
   set({ vouchers: [], lines: [] });
   const slow = '**/dashboard/';

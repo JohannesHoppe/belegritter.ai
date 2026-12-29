@@ -73,7 +73,7 @@ const field = (value: unknown, name: string): unknown => (typeof value === 'obje
 const ownersIn = (body: unknown): string[] => [body, field(body, 'organization'), field(body, 'currentOrganization')].map((part) => field(part, 'organizationId')).filter((id) => typeof id === 'string');
 
 /** Hört mit, während Lexware seine Startseite lädt, und ruft nichts ab. Die Frist beginnt erst mit der Frage nach dem Ergebnis, denn bis die Seite offen ist, dauert es auf einem langsamen Rechner. `other`: Es kamen nur Antworten zu einem anderen Konto. */
-function heardAccount(page: Page, organizationId: string): (withinMs: number) => Promise<'own' | 'other' | 'none'> {
+function heardAccount(page: Page, organizationId: string): { within: (ms: number) => Promise<'own' | 'other' | 'none'>; stop: () => void } {
   let others = false, over = false;
   const own = page.waitForResponse(async (r) => {
     if (over) return true;
@@ -83,22 +83,25 @@ function heardAccount(page: Page, organizationId: string): (withinMs: number) =>
     return owners.includes(organizationId);
   }, { timeout: 0 }).then(() => 'own' as const);
   own.catch(() => {});
-  return async (withinMs) => {
-    const late = once(AbortSignal.timeout(withinMs), 'abort').then(() => (others ? 'other' as const : 'none' as const));
-    try { return await Promise.race([own, late]); } finally { over = true; }
+  return {
+    within: (ms) => Promise.race([own, once(AbortSignal.timeout(ms), 'abort').then(() => (others ? 'other' as const : 'none' as const))]),
+    // Mit der nächsten Antwort ist Schluss.
+    stop: () => { over = true; },
   };
 }
 
 /** Fenster und API-Schlüssel müssen zum selben Konto gehören, sonst träfe eine Änderung das falsche. Zwei Konten können gleich heißen, deshalb zählt auch die Kennung. */
 export async function checkAccount(page: Page, { companyName, organizationId }: Account, waitMs = 20_000): Promise<void> {
-  const heardWithin = heardAccount(page, organizationId);
-  // Lädt sich die vorige Seite im selben Augenblick selbst neu, steht dort noch deren Überschrift. Deshalb zählt erst der zweite Blick.
-  const first = await shownAccount(page), shown = first === companyName ? first : await shownAccount(page);
-  if (shown.startsWith('Ups!')) throw new Error('Lexware zeigt gerade nur eine Fehlerseite. Versuch es bitte in ein paar Minuten noch einmal.');
-  if (shown === 'Firmenname bearbeiten') throw new Error('In Lexware fehlt der Name deines Betriebs, deshalb kann ich nicht prüfen, ob es das richtige Konto ist. Trag ihn dort bitte unter Einstellungen, Firmendaten ein.');
-  const heard = shown === companyName ? await heardWithin(waitMs) : 'other';
-  if (heard === 'other') throw new Error('Im Lexware-Fenster ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
-  if (heard === 'none') unknown('Kennung des Kontos');
+  const answers = heardAccount(page, organizationId);
+  try {
+    // Lädt sich die vorige Seite im selben Augenblick selbst neu, steht dort noch deren Überschrift. Deshalb zählt erst der zweite Blick.
+    const first = await shownAccount(page), shown = first === companyName ? first : await shownAccount(page);
+    if (shown.startsWith('Ups!')) throw new Error('Lexware zeigt gerade nur eine Fehlerseite. Versuch es bitte in ein paar Minuten noch einmal.');
+    if (shown === 'Firmenname bearbeiten') throw new Error('In Lexware fehlt der Name deines Betriebs, deshalb kann ich nicht prüfen, ob es das richtige Konto ist. Trag ihn dort bitte unter Einstellungen, Firmendaten ein.');
+    const heard = shown === companyName ? await answers.within(waitMs) : 'other';
+    if (heard === 'other') throw new Error('Im Lexware-Fenster ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
+    if (heard === 'none') unknown('Kennung des Kontos');
+  } finally { answers.stop(); }
 }
 
 /** Alle Umsätze, die Lexware unter „Finanzen → Umsätze“ führt. Liest nur. Mit `until` hört er bei diesem Umsatz auf, der dann auf der Seite zu sehen ist. */
