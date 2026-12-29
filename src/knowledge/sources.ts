@@ -84,6 +84,8 @@ export const sources: Readonly<Record<string, Source>> = {
   'inso/__174': { read: '2026-12-29' },
   'https://datenbank.nwb.de/Dokument/378652_17___1/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 17.1: Uneinbringliche Forderungen' },
   'bgb/__622': { read: '2026-12-29' },
+  'svev/__1': { read: '2026-12-29' },
+  'svev/__2': { read: '2026-12-29' },
   'bgb/__623': { read: '2026-12-29' },
   'burlg/__7': { read: '2026-12-29' },
   'gewo/__109': { read: '2026-12-29' },
@@ -178,7 +180,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', inso: 'InsO', ksvg: 'KSVG', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', inso: 'InsO', ksvg: 'KSVG', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];

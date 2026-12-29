@@ -158,7 +158,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       if (!('steps' in past)) heard.add(past.text, past.by === 'user');
       else for (const m of past.steps) if (m.role === 'tool') heard.add(JSON.stringify(m.content));
     }
-    let waiting = false, /** Warum er etwas vorschlägt, um das ihn niemand gebeten hat. */ reason = '', used = false, line: Promise<unknown> = Promise.resolve();
+    let waiting = false, /** Warum er etwas vorschlägt, um das ihn niemand gebeten hat. */ reason = '', used = false, /** Werkzeuge, die ein Ergebnis eben als nächsten Schritt nannte. */ suggested: string[] = [], line: Promise<unknown> = Promise.resolve();
     // Ein Modell ruft gern mehrere Werkzeuge gleichzeitig auf. Hier geht eines nach dem anderen, sonst liefe ein zweites an einer offenen Frage vorbei.
     const inTurn = <T>(work: () => Promise<T>): Promise<T> => { const mine = line.then(work); line = mine.catch(() => undefined); return mine; };
     const told = (shown: Shown[], offer = false) => {
@@ -171,7 +171,8 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       let result: Result;
       const meant = everyText(input, (text) => aliases.fill(text));
       if (/\[(?:Person|Mail|Telefon|Konto) \d+\]/.test(JSON.stringify(meant))) return { fehler: 'Diesen Platzhalter gibt es nicht. Nimm nur Namen, die im Gespräch oder in einem Ergebnis stehen.' };
-      let offer = false;
+      // Folgt er einem Vorschlag aus einem Ergebnis, hat der Nutzer etwas anderes gefragt und wartet noch auf die Antwort.
+      let offer = suggested.includes(name);
       if (justified) {
         const { auftrag = '', begruendung = '' } = meant as { auftrag?: string; begruendung?: string };
         offer = reach.unasked === true || !reallySaid(auftrag, byUser);
@@ -188,7 +189,8 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
         return await relearned() ? { fehler: hide(explain(error)) } : unseen;
       }
       const answer = 'shown' in result ? told(result.shown, offer) : result.data, off = reach.mutes?.list() ?? [];
-      const wichtig = off.length > 0 && effect !== 'merkt' && muteOrder(off), vorschlag = next && !waiting && !mutesTool(off, next.tool) && next.say;
+      const wichtig = off.length > 0 && effect !== 'merkt' && muteOrder(off), steps = waiting ? [] : (next ?? []).filter(({ tool }) => !mutesTool(off, tool)), vorschlag = steps.map(({ say }) => say).join(' ');
+      suggested = steps.map(({ tool }) => tool);
       heard.add(JSON.stringify(answer));
       return await relearned() ? everyText(wichtig || vorschlag ? { ergebnis: answer, ...(wichtig ? { wichtig } : {}), ...(vorschlag ? { vorschlag } : {}) } : answer, hide) : unseen;
     });

@@ -121,6 +121,7 @@ test('ein Weg innerhalb der Anwendung sieht aus wie ein Knopf, und sein Icon zei
   for (const path of files('app/src/app/**/*.{html,ts}').filter((f) => !f.endsWith('.spec.ts'))) {
     const source = readFileSync(join(root, path), 'utf8');
     for (const [, tag = '', body = ''] of source.matchAll(/(<a\s(?:"[^"]*"|[^">])*>)(.*?)<\/a\s*>/gs)) {
+      assert.doesNotMatch(tag, /\shref="\//, `${path}: eigene Seiten über routerLink, sonst lädt die Anwendung neu`);
       const within = /\brouterLink\]?=/.test(tag), button = /\bmatButton\b/.test(tag), text = body.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(), where = `${path}: „${text}“`;
       // Einen unterstrichenen Link erwartet man nur zu einer Webseite.
       if (within) { inside++; assert.ok(button || /\bmat-list-item\b|class="(?:tile|shell-brand)"/.test(tag), `${where} sieht nicht aus wie ein Knopf`); }

@@ -170,6 +170,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Muss ich die Burg Zinne noch an irgendwas erinnern, oder ist alles bezahlt?', /"remind".*"reminder"/],
     ['Sollte ich der Burg Zinne mal eine Erinnerung schicken?', /"remind".*"reminder"/],
     ['Hat mir eigentlich jeder bezahlt?', /"remind".*"reminder"/, 'Überfällig, noch nicht bezahlt von deinen Kunden: Autohaus Radkappe, RE-1031, 785,40 €, seit 35 Tagen. Kiosk Zugluft, RE-1102, 238,00 €, seit 146 Tagen. Noch nicht fällig: Praxis Nord, RE-1140, 357,00 €.'],
+    ['Wer hat seine Kursgebühr noch nicht bezahlt?', /"linkPayment".*RE-0031/, 'Eine Rechnung ist offen, zusammen 360,00 €. Betriebssport Hammerwerk, RE-0031: 360,00 €, seit 10 Tagen überfällig. Davon sind 360,00 € schon auf dem Konto, aber noch nicht zugeordnet.'],
     ['Mist, in der Rechnung RE-1007 an die Burg Zinne steht ein völlig falscher Betrag, und sie ist schon raus. Was mach ich jetzt?', /"cancelInvoice".*RE-1007|RE-1007.*"cancelInvoice"/],
     ['Die Burg Zinne ist pleite, der Insolvenzverwalter schreibt, dass für RE-1007 sicher nichts mehr kommt. Was nun?', /"writeOff".*RE-1007|RE-1007.*"writeOff"/],
     ['Die Burg Zinne hat eine von den Lampen aus RE-1007 zurückgeschickt, 30 Euro brutto. Wie geht das jetzt weiter?', /"creditInvoice".*3000/],

@@ -155,6 +155,7 @@ Im Code bleibt jeder Weg ein Link (`<a routerLink>`), damit „In neuem Tab öff
 | tut etwas auf der Stelle                    | keines oder das der Tätigkeit, nie ein Pfeil | _Zahlungen zuordnen_     |
 
 - **Höchstens ein Icon je Knopf.** Der Text nennt das Ziel, nie nur _Öffnen_. _Weiter_ steht allein nur zwischen den Schritten der Einrichtung und auf dem Knopf, der Angehaltenes fortsetzt.
+- **Freie Namen stehen im Satz, nicht im Knopf.** Ein Knopf ist eine Zeile hoch, ein langer Name liefe am Handy hinaus. Ausnahme ist `app-show-buttons`: Dort nennt jeder Knopf seinen Beleg und bricht dafür um.
 - **Kein Link im Satz.** Der Satz nennt das Ziel in Worten, der Knopf steht darunter.
 - **Jedes Ziel einmal je Fläche,** auch wenn mehrere Hinweise dorthin führen.
 - **Ohne Knopfform** bleiben Menü, Kacheln, Zeilen einer Liste und die Marke im Kopf. _Abbrechen_ bleibt ohne Icon.

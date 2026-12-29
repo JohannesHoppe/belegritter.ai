@@ -162,11 +162,11 @@
               [disabled]="choice.pending() || !!choice.waiting() || !choice.ready()"
               data-testid="setup-ai-next"
             >
-              {{
-                choice.company()?.signIn && !choice.keyKnown()
-                  ? 'Mit ' + choice.company()?.name + ' anmelden'
-                  : 'Weiter'
-              }}
+              @let signIn = choice.company()?.signIn && !choice.keyKnown();
+              {{ signIn ? 'Mit ' + choice.company()?.name + ' anmelden' : 'Weiter' }}
+              @if (!signIn) {
+                <mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true" />
+              }
             </button>
           </div>
         </form>

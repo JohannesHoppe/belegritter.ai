@@ -43,6 +43,12 @@ export const topics = {
     text: 'Zählen darf nur ein Essen mit echtem geschäftlichem Anlass und angemessenem Preis. Essen mit Geschäftspartnern: Kategorie Bewirtungskosten (mit Geschäftspartnern). Lexware teilt selbst in 70 % abziehbar und 30 % nicht abziehbar, die Vorsteuer zählt ganz. Der Beleg braucht einen genauen Anlass („Geschäftsessen“ reicht nicht) und die Namen aller Teilnehmer. Essen nur mit Angestellten: Kategorie Bewirtungskosten (nur MA), voll abziehbar. Kaffee, Kekse oder ein belegtes Brötchen in der Besprechung sind keine Bewirtung, sondern Aufmerksamkeiten.',
     sources: ['548227-was-sind-bewirtungskosten', '548207-wie-erfasse-ich-bewirtungskosten-als-ausgabe', 'estg/__4'],
   },
+  personal_essen: {
+    title: 'Essen für Angestellte im Betrieb',
+    words: 'Personalessen Personalverpflegung Mitarbeiteressen Aushilfe Minijobber Koch isst mit Mahlzeit gratis absetzen Sachbezug',
+    text: 'Was das Essen kostet, ist in voller Höhe eine Betriebsausgabe. Die Zutaten sind mit dem Einkauf schon gebucht, dafür ist nichts extra zu erfassen. Ein kostenloses Essen gehört beim Angestellten aber zum Lohn, auch bei Aushilfen. Für den Lohn zählt nicht der Preis auf der Karte, sondern ein amtlicher Wert: 2026 sind es 2,37 € für ein Frühstück und je 4,57 € für Mittag- oder Abendessen. Zahlt der Angestellte etwas dazu, gehört nur der Rest zum Lohn. Gibt es das Essen an jedem Arbeitstag und ist es nicht als Teil des Lohns vereinbart, kann der Betrieb die Lohnsteuer pauschal mit 25 % übernehmen, dann fallen auch keine Sozialabgaben an. Wer den Lohn abrechnet, muss deshalb wissen, wie viele Mahlzeiten es waren. Die Werte ändern sich oft zum Jahreswechsel.',
+    sources: ['estg/__4', 'estg/__8', 'estg/__40', 'svev/__1', 'svev/__2'],
+  },
   geschenke: {
     title: 'Geschenke an Kunden und Geschäftspartner',
     words: 'Blumen Wein Präsent Weihnachtsgeschenk Kundin',

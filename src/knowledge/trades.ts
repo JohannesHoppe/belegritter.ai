@@ -30,7 +30,7 @@ export const trades = {
     name: 'Gastronomie',
     everyday: 'Jeden Tag ein Kassenabschluss mit Bar, Karte, Trinkgeld und meist zwei Steuersätzen. Viele kleine Einkäufe, oft bar: Großmarkt, Getränke, Supermarkt. Dazu Pacht, Energie, Aushilfen und Auszahlungen von Lieferdiensten.',
     watch: 'Welcher Steuersatz für Speisen und Getränke gilt, schlag immer nach. Frag bei Trinkgeld, wer es bekommt. Bei Supermarktbelegen kann Privates dabei sein. Eine Auszahlung vom Lieferdienst ist nicht der Umsatz, denn die Provision ist schon abgezogen. Würde die Kasse rechnerisch ins Minus rutschen, sag es sofort.',
-    topics: ['essen_steuersatz', 'material_oder_ware', 'tagesabschluss', 'trinkgeld', 'auszahlungen', 'bewirtung', 'loehne'],
+    topics: ['essen_steuersatz', 'material_oder_ware', 'tagesabschluss', 'trinkgeld', 'auszahlungen', 'bewirtung', 'personal_essen', 'loehne'],
   },
   friseur: {
     name: 'Friseur und Kosmetik',

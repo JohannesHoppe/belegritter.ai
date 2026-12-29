@@ -236,7 +236,8 @@ test('bei offenen Rechnungen steht der nächste Schritt am Ergebnis, außer er i
   for (const [muted, expected] of [[[], true], [['storno'], true], [['erinnerung'], false]] as [Proposal[], boolean][]) {
     const { seen, assistant } = played([{ tool: 'offene_rechnungen', input: { name: '', nurNachsehen: true } }, 'Gut.']);
     await assistant(turn('Hat jeder bezahlt?', { mutes: { list: () => muted, set: () => {} }, run: async () => [{ text: 'Überfällig: Burg Zinne.', waiting: false }] }));
-    assert.equal(/"vorschlag":/.test(seen.at(-1)!), expected, muted.join());
+    assert.equal(/als Vorschlag die Erinnerung/.test(seen.at(-1)!), expected, muted.join());
+    assert.match(seen.at(-1)!, /leg stattdessen mit „zahlung_zuordnen“/, 'das Zuordnen bleibt');
     assert.equal(/nicht angeboten bekommen/.test(seen.at(-1)!.split('tool-result')[1]!), muted.length > 0);
   }
 });
