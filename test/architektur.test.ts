@@ -115,3 +115,14 @@ test('Belegritter schreibt keine Logdatei, und nur diese Stellen der Anwendung g
   const found = files('src/*/**/*.ts').filter((path) => !path.startsWith('src/debug/') && /(?<!\/)\bconsole\.|process\.std(?:out|err)|appendFile|createWriteStream/.test(readFileSync(join(root, path), 'utf8')));
   assert.deepEqual(found.sort(), allowed);
 });
+
+test('innerhalb der Anwendung führt nie ein unterstrichener Link, denn den erwartet man nur zu einer Webseite', async () => {
+  let seen = 0;
+  for (const path of files('app/src/app/**/*.{html,ts}').filter((f) => !f.endsWith('.spec.ts'))) {
+    for (const [tag] of readFileSync(join(root, path), 'utf8').matchAll(/<a\b[^>]*\brouterLink\b[^>]*>/gi)) {
+      seen++;
+      assert.match(tag, /\bmatButton\b|mat-list-item|class="(?:tile|shell-brand)"/, path);
+    }
+  }
+  assert.ok(seen > 5);
+});

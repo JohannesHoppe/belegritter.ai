@@ -232,6 +232,15 @@ test('abgestellte Vorschläge lässt der Code nicht durch, einen Auftrag schon',
   assert.equal((await ranFor(step(''), 'Hat sie bezahlt?'))[0], 1);
 });
 
+test('bei offenen Rechnungen steht der nächste Schritt am Ergebnis, außer er ist abgestellt', async () => {
+  for (const [muted, expected] of [[[], true], [['storno'], true], [['erinnerung'], false]] as [Proposal[], boolean][]) {
+    const { seen, assistant } = played([{ tool: 'offene_rechnungen', input: { name: '', nurNachsehen: true } }, 'Gut.']);
+    await assistant(turn('Hat jeder bezahlt?', { mutes: { list: () => muted, set: () => {} }, run: async () => [{ text: 'Überfällig: Burg Zinne.', waiting: false }] }));
+    assert.equal(/"vorschlag":/.test(seen.at(-1)!), expected, muted.join());
+    assert.equal(/nicht angeboten bekommen/.test(seen.at(-1)!.split('tool-result')[1]!), muted.length > 0);
+  }
+});
+
 test('jeder abstellbare Vorschlag gehört zu einem Werkzeug, das seinen Vorschlag begründen muss', () => {
   for (const { tools: names } of Object.values(proposals)) for (const name of names) assert.equal(tools[name]?.justified, true, name);
 });

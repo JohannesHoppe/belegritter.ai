@@ -1,4 +1,4 @@
-<ui-page title="Übersicht" subtitle="Was noch offen ist und was der Belegritter dir abnehmen kann.">
+<ui-page title="Übersicht" subtitle="Was noch offen ist und wobei der Belegritter dir helfen kann.">
   @if (overview()?.open?.questions) {
     <span page-actions class="marker marker-knopf ton-orange to-questions">
       <a matButton="filled" routerLink="/rueckfragen" data-testid="to-questions">
@@ -40,7 +40,7 @@
             </li>
           }
         </ul>
-        <a routerLink="/umsaetze">Zu den Umsätzen</a>
+        <a matButton="outlined" class="way" routerLink="/umsaetze">Zu den Umsätzen</a>
       </section>
     }
 
@@ -54,7 +54,7 @@
             </li>
           }
         </ul>
-        <a routerLink="/umsaetze">Zu den Umsätzen</a>
+        <a matButton="outlined" class="way" routerLink="/umsaetze">Zu den Umsätzen</a>
       </section>
     }
 

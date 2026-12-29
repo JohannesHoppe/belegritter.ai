@@ -6,7 +6,7 @@ Drei Gedanken tragen alles:
 
 - **Der Nutzer behält die Kontrolle.** Was der Belegritter gerade tut, ist immer zu sehen und lässt sich immer anhalten.
 - **Jede Seite folgt einem Seitentyp.** Wer eine Seite kennt, findet sich auf allen zurecht.
-- **Das Bedienelement verrät, was geschieht.** Ein Link führt woandershin, ein Knopf tut etwas, ein Schalter wechselt einen Zustand.
+- **Das Bedienelement verrät, was geschieht.** Ein unterstrichener Link führt ins Netz auf eine andere Webseite. Innerhalb der Anwendung führen Knöpfe, Kacheln und das Menü. Ein Knopf tut etwas oder bringt einen woandershin, ein Schalter wechselt einen Zustand.
 
 ## Rahmen
 
@@ -32,7 +32,7 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 - **Über jedem Bild und jeder Gruppe von Schritten steht die Aufgabe,** für das Lexware-Fenster genauso wie für die Schnittstelle. Darunter steht, was als Nächstes kommt. So weiß der Nutzer immer, warum gerade etwas geschieht.
 - **Zwei Zeichen unterscheiden, wer arbeitet:** Klammern für einen festen Ablauf, ein Stern für einen KI-Agenten, dazu der Name des Modells.
 - **Der große Stopp-Knopf ist erreichbar, solange irgendetwas läuft.** Ist die Spalte zu, steht er in der Kopfzeile. Er fragt vorher nicht nach und bricht sofort ab. Den Grund erfragt Belegritter danach im Gespräch. Danach wird aus ihm _Weiter_, daneben steht _Alles verwerfen_. Das Kreuz an einer Aufgabe betrifft nur diese.
-- **_Wartet auf dich_ sammelt jede offene Frage** (`app-waiting`), denn im Gespräch rutscht sie nach oben weg. Die Knöpfe sind dieselben wie dort (`app-answer-buttons`). Ein Ja geht auch, während etwas läuft: Es stellt sich an.
+- **_Wartet auf dich_ sammelt jede offene Frage** (`app-waiting`), denn im Gespräch rutscht sie nach oben weg. Die Knöpfe sind dieselben wie dort (`app-answer-buttons`). Steht die Frage im Gespräch gerade daneben, genügen ihre ersten zwei Zeilen und der Knopf _Zur Frage_. Ein Ja geht auch, während etwas läuft: Es stellt sich an.
 - **Kein altes Bild als aktuelles.** Ist das Fenster zu, heißt das Bild _Letztes Bild_; eine neue Aufgabe beginnt ohne das Bild der vorigen.
 - **Das Bild ist nur zum Ansehen.** Eingreifen kann der Nutzer im Lexware-Fenster selbst.
 - **Eine getrennte Verbindung wird gezeigt.** Stille darf nicht aussehen wie _alles erledigt_.

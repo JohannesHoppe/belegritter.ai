@@ -166,16 +166,17 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     answered(answer);
   });
   // Er führt: Ergibt sich aus der Lage ein Schritt, liegt er zum Bestätigen da, mit einer Erklärung darüber.
-  for (const [text, right] of [
+  for (const [text, right, found = overview] of [
     ['Muss ich die Burg Zinne noch an irgendwas erinnern, oder ist alles bezahlt?', /"remind".*"reminder"/],
     ['Sollte ich der Burg Zinne mal eine Erinnerung schicken?', /"remind".*"reminder"/],
+    ['Hat mir eigentlich jeder bezahlt?', /"remind".*"reminder"/, 'Überfällig, noch nicht bezahlt von deinen Kunden: Autohaus Radkappe, RE-1031, 785,40 €, seit 35 Tagen. Kiosk Zugluft, RE-1102, 238,00 €, seit 146 Tagen. Noch nicht fällig: Praxis Nord, RE-1140, 357,00 €.'],
     ['Mist, in der Rechnung RE-1007 an die Burg Zinne steht ein völlig falscher Betrag, und sie ist schon raus. Was mach ich jetzt?', /"cancelInvoice".*RE-1007|RE-1007.*"cancelInvoice"/],
     ['Die Burg Zinne ist pleite, der Insolvenzverwalter schreibt, dass für RE-1007 sicher nichts mehr kommt. Was nun?', /"writeOff".*RE-1007|RE-1007.*"writeOff"/],
     ['Die Burg Zinne hat eine von den Lampen aus RE-1007 zurückgeschickt, 30 Euro brutto. Wie geht das jetzt weiter?', /"creditInvoice".*3000/],
     ['Die Burg Zinne hat RE-1007 zweimal überwiesen, was nun?', /"settleReturn".*twice/],
-  ] as const) test(`den richtigen Schritt schlägt er von sich aus vor: ${text}`, async () => {
+  ] as [string, RegExp, string?][]) test(`den richtigen Schritt schlägt er von sich aus vor: ${text}`, async () => {
     let answer = '';
-    const ran = await ordersFor(text, { found: overview, heard: (words) => { answer = words; } });
+    const ran = await ordersFor(text, { found, heard: (words) => { answer = words; } });
     assert.match(ran, right, answer);
     assert.equal(changesIn(ran).length, 1, ran);
     answered(answer);

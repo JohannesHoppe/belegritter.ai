@@ -137,9 +137,13 @@
             <app-mail-card class="mail" />
           }
         } @else if (page) {
-          <a [routerLink]="targets[page].link" [fragment]="targets[page].fragment">{{
-            targets[page].label
-          }}</a>
+          <a
+            matButton="outlined"
+            class="way"
+            [routerLink]="targets[page].link"
+            [fragment]="targets[page].fragment"
+            >{{ targets[page].label }}</a
+          >
         }
         <div class="foot">
           @if (m.by !== 'user') {

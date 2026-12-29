@@ -165,7 +165,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       waiting ||= shown.some((s) => s.waiting);
       return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen${s.lacks || s.failed || s.unseen ? '' : ', der Nutzer sieht alle'}.` } : {}), ...(s.waiting && offer ? { stand: 'steht als dein Vorschlag mit Knöpfen unter deiner Antwort. Die Antwort selbst fehlt noch: Beantworte jetzt, was der Nutzer wissen wollte, und sag, warum du das vorschlägst, in höchstens drei Sätzen. Stell darin keine Frage und wiederhole die Karte nicht' } : s.waiting ? { stand: 'wartet auf das Ja des Nutzers. Er liest die Frage samt Zeilen und Knöpfen selbst, fass sie nicht zusammen. Hat er dabei etwas gefragt, beantworte das kurz. Sonst antworte nur: NICHTS, außer es fehlt etwas Wichtiges darin' } : s.failed ? { stand: 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.unseen ? { stand: 'nur für dich nachgesehen, sag dem Nutzer das Wichtige daraus' } : s.later ? { stand: 'läuft im Hintergrund' } : s.id !== undefined ? { stand: 'steht schon genau so im Gespräch, sag es nicht noch einmal' } : {}) })) };
     };
-    const use = (name: string, { effect, run, justified }: Tool, input: unknown) => inTurn(async () => {
+    const use = (name: string, { effect, run, justified, next }: Tool, input: unknown) => inTurn(async () => {
       used = true;
       if (waiting && effect !== 'antwortet' && !evenWaiting.has(name)) return { fehler: 'Eine Frage wartet noch auf den Nutzer. Mach erst nach seiner Antwort weiter.' };
       let result: Result;
@@ -188,8 +188,9 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
         return await relearned() ? { fehler: hide(explain(error)) } : unseen;
       }
       const answer = 'shown' in result ? told(result.shown, offer) : result.data, off = reach.mutes?.list() ?? [];
+      const wichtig = off.length > 0 && effect !== 'merkt' && muteOrder(off), vorschlag = next && !waiting && !mutesTool(off, next.tool) && next.say;
       heard.add(JSON.stringify(answer));
-      return await relearned() ? everyText(off.length > 0 && effect !== 'merkt' ? { ergebnis: answer, wichtig: muteOrder(off) } : answer, hide) : unseen;
+      return await relearned() ? everyText(wichtig || vorschlag ? { ergebnis: answer, ...(wichtig ? { wichtig } : {}), ...(vorschlag ? { vorschlag } : {}) } : answer, hide) : unseen;
     });
     const said = conversation(before, hide), opened = fewTools ? openAreas(said) : undefined;
     // Jeder Schritt wird gleich festgehalten. Hält der Nutzer an oder bricht die Verbindung ab, weiß der Assistent danach noch, was er schon getan hat.

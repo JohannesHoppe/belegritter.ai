@@ -56,6 +56,11 @@ a:hover {
   color: var(--farbe-violett-tief);
 }
 
+/* Der Knopf zu einer anderen Seite der Anwendung wird auch in einem Raster nur so breit wie sein Text. */
+.way {
+  justify-self: start;
+}
+
 img,
 svg {
   vertical-align: middle;

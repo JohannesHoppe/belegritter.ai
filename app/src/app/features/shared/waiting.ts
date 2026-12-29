@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -16,7 +17,7 @@ const LINES = 4;
 /** Alles, was auf den Nutzer wartet, an einer Stelle. Im Gespräch rutscht eine offene Frage sonst nach oben weg. */
 @Component({
   selector: 'app-waiting',
-  imports: [AnswerButtons, MatIconModule, RouterLink],
+  imports: [AnswerButtons, MatButtonModule, MatIconModule, RouterLink],
   template: `
     @if (questions().length > 0 || receipts() > 0) {
       <h3 class="overline">Wartet auf dich</h3>
@@ -24,8 +25,16 @@ const LINES = 4;
         @for (m of questions(); track m.id) {
           <li class="card">
             @if (inTalk(m.id)) {
-              <button type="button" class="jump" data-testid="waiting-jump" (click)="jump(m.id)">
-                {{ glued(m.text) }}
+              <p class="text brief" [id]="'wartet-' + m.id">{{ glued(m.text) }}</p>
+              <button
+                matButton="outlined"
+                type="button"
+                class="jump"
+                data-testid="waiting-jump"
+                [attr.aria-describedby]="'wartet-' + m.id"
+                (click)="jump(m.id)"
+              >
+                Zur Frage
               </button>
             } @else {
               <p class="text">{{ glued(m.text) }}</p>
@@ -51,8 +60,8 @@ const LINES = 4;
         }
         @if (receipts(); as count) {
           <li>
-            <a class="icon-text" routerLink="/rueckfragen" data-testid="waiting-receipts">
-              <mat-icon class="icon-18" svgIcon="question" aria-hidden="true" />
+            <a matButton="outlined" routerLink="/rueckfragen" data-testid="waiting-receipts">
+              <mat-icon svgIcon="question" aria-hidden="true" />
               {{ plural(count, 'Rückfrage', 'Rückfragen') }} zu deinen Belegen
             </a>
           </li>
@@ -80,14 +89,15 @@ const LINES = 4;
     }
 
     .jump {
-      padding: 0;
-      border: 0;
-      background: none;
-      color: inherit;
-      font: inherit;
-      text-align: left;
-      text-decoration: underline;
-      cursor: pointer;
+      justify-self: start;
+    }
+
+    /* Ganz steht die Frage daneben im Gespräch. Hier genügt, worum es geht. */
+    .brief {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
 
     .card {

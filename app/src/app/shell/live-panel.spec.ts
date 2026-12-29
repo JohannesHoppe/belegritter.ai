@@ -47,6 +47,8 @@ describe('Live-Spalte', () => {
     events.send({ type: 'changed', what: ['chat'] });
     http.expectOne('/api/chat').flush({ ...NO_CHAT, messages: [asked], waiting: [asked] });
     await settle();
+    expect(get('waiting').textContent).toContain('Soll ich so buchen?');
+    expect(get('waiting-jump').textContent?.trim()).toBe('Zur Frage');
     get('waiting-jump').click();
     expect(shell.liveOpen()).toBe(shell.liveBeside());
   });

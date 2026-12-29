@@ -119,7 +119,7 @@
               <p class="muted small">{{ t.examples }}</p>
             }
             @if (t.link; as link) {
-              <a [routerLink]="link.to">{{ link.label }}</a>
+              <a matButton="outlined" class="way" [routerLink]="link.to">{{ link.label }}</a>
             }
           </li>
         }
