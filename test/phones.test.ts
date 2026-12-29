@@ -287,7 +287,13 @@ test('lässt sich die Datei gerade nicht löschen, versucht er es weiter, und da
   await until(() => !disk.stored);
 });
 
-test('ohne Vermittler gibt es den Zugang nicht', async () => {
+test('benutzt unseren Vermittler, oder einen eigenen, wenn beide Adressen genannt sind', () => {
+  assert.deepEqual(phoneAddresses({}), { relay: 'https://relay.belegritter.ai/', app: 'https://belegritter.ai/app/' });
+  const own = { relay: 'https://vermittler.example/', app: 'https://app.example/' };
+  assert.deepEqual(phoneAddresses({ BELEGRITTER_VERMITTLER: own.relay, BELEGRITTER_HANDY: own.app }), own);
+});
+
+test('mit nur einer eigenen Adresse gibt es den Zugang nicht', async () => {
   const phones = new Phones({ addresses: phoneAddresses({ BELEGRITTER_VERMITTLER: 'https://vermittler.example' }), store: { read: () => assert.fail('liest nichts'), write: () => assert.fail('schreibt nichts'), clear: () => assert.fail('löscht nichts') }, changed: () => undefined });
   await phones.open(() => assert.fail('fragt nichts'));
   assert.deepEqual([phones.setup, await phones.pair()], [{ state: 'unavailable' }, { state: 'unavailable' }]);

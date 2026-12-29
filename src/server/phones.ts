@@ -7,8 +7,9 @@ import { Refused } from './workbench.ts';
 
 /** Zwei getrennte Adressen: Der Vermittler (`vermittler/server.ts`) reicht nur weiter, die Oberfläche für das Handy (`scripts/phoneApp.ts`) kommt von woanders. */
 export interface PhoneAddresses { relay: string; app: string }
-/** Ohne beide Adressen gibt es den Zugang vom Handy nicht. */
-export const phoneAddresses = ({ BELEGRITTER_VERMITTLER: relay, BELEGRITTER_HANDY: app }: NodeJS.ProcessEnv): PhoneAddresses | undefined => relay && app ? { relay, app } : undefined;
+export const ourAddresses: PhoneAddresses = { relay: 'https://relay.belegritter.ai/', app: 'https://belegritter.ai/app/' };
+/** Wer einen eigenen Vermittler betreibt, nennt beide Adressen. Eine allein wäre ein Versehen: Dann gibt es den Zugang nicht, statt über einen Vermittler zu laufen, den keiner gemeint hat. */
+export const phoneAddresses = ({ BELEGRITTER_VERMITTLER: relay, BELEGRITTER_HANDY: app }: NodeJS.ProcessEnv): PhoneAddresses | undefined => relay && app ? { relay, app } : relay || app ? undefined : ourAddresses;
 
 interface PhoneTools { addresses: PhoneAddresses | undefined; store: PhoneStore; changed: () => void; today?: () => string; retryMs?: number; limitMs?: number }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { program } from './fixtures/program.ts';
 
 const folder = '.github/workflows';
 const workflows = readdirSync(folder).map((name) => ({ name: name.replace('.yml', ''), text: readFileSync(join(folder, name), 'utf8').replaceAll('\r\n', '\n') }));
@@ -46,4 +47,16 @@ test('wer die Handy-App baut, darf nichts schreiben, und wer schreibt, baut nich
 test('die Handy-App kommt aus genau einem eingetragenen Commit oder gar nicht', () => {
   assert.match(readFileSync('.github/handy-app.txt', 'utf8'), /^([0-9a-f]{40}\n)?$/);
   assert.match(job('website/app'), /git merge-base --is-ancestor "\$commit" "\$GITHUB_SHA"\n\s+git checkout --detach "\$commit"/);
+});
+
+test('der echte Schlüsselbund kommt nur beim Koppeln auf dem Mac von GitHub vor, überall sonst eine Attrappe', () => {
+  const lines = workflows.flatMap(({ name, text }) => text.split('\n').filter((line) => line.includes('SCHLUESSELBUND')).map((line) => `${name}: ${line.trim()}`));
+  assert.deepEqual(lines, ['release: BELEGRITTER_ECHTER_SCHLUESSELBUND=ja npm run test:koppeln']);
+  const before = { ...process.env }, mock = (github: string | undefined, wish: string | undefined) => {
+    for (const [name, value] of [['GITHUB_ACTIONS', github], ['BELEGRITTER_ECHTER_SCHLUESSELBUND', wish]] as const) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
+    return program('ordner', [], {}, 'programm').args.includes('--use-mock-keychain');
+  };
+  try {
+    assert.deepEqual([mock(undefined, undefined), mock('true', undefined), mock(undefined, 'ja'), mock('true', 'ja')], [true, true, true, false]);
+  } finally { process.env = before; }
 });

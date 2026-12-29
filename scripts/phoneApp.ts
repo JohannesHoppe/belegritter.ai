@@ -6,6 +6,7 @@
  */
 import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { ourAddresses } from '../src/server/phones.ts';
 
 const app = join(import.meta.dirname, '..', 'app'), built = join(app, 'dist', 'browser');
 /** Der Ordner unter belegritter.ai. */
@@ -38,5 +39,5 @@ export async function buildPhoneApp(to: string, { relay }: { relay: string }): P
 if (import.meta.main) {
   const to = process.argv[2];
   if (!to) throw new Error('Wohin? Aufruf: npm run handy -- <Zielordner>');
-  await buildPhoneApp(resolve(to), { relay: 'https://relay.belegritter.ai/' });
+  await buildPhoneApp(resolve(to), { relay: ourAddresses.relay });
 }

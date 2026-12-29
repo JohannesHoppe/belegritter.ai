@@ -44,10 +44,17 @@ async function showInterface(child: UtilityProcess, picture: number): Promise<vo
   } catch (error) { console.error(`Kein Bild der Oberfläche: ${(error as Error).message}`); }
 }
 
+/** Wohin sich ein Handy verbindet, steht in der ausgelieferten Fassung fest. Sonst könnte ein anderes Programm den Belegritter so starten, dass Handys über einen fremden Vermittler laufen. */
+function serverEnv(): NodeJS.ProcessEnv {
+  if (!app.isPackaged) return process.env;
+  // Windows unterscheidet dabei nicht zwischen großen und kleinen Buchstaben.
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !['BELEGRITTER_VERMITTLER', 'BELEGRITTER_HANDY'].includes(name.toUpperCase())));
+}
+
 /** Startet den Server und wartet auf die Adresse der Oberfläche. */
 function startServer(): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = utilityProcess.fork(join(import.meta.dirname, '..', 'src', 'server', 'main.ts'), process.argv.filter((a) => a.startsWith('--testkonto') || a === '--unsichtbar' || (a === '--mitschnitt' && !app.isPackaged)), { serviceName: 'Belegritter' });
+    const child = utilityProcess.fork(join(import.meta.dirname, '..', 'src', 'server', 'main.ts'), process.argv.filter((a) => a.startsWith('--testkonto') || a === '--unsichtbar' || (a === '--mitschnitt' && !app.isPackaged)), { serviceName: 'Belegritter', env: serverEnv() });
     server = child;
     child.on('message', (message: ToShell) => {
       if ('url' in message) resolve(message.url);

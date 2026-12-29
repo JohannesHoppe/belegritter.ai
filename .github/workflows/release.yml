@@ -126,7 +126,10 @@ jobs:
       - name: Start the packaged app
         run: |
           app=(dist/mac*/Belegritter.app)
-          BELEGRITTER_PROGRAMM="$PWD/${app[0]}/Contents/MacOS/Belegritter" npm run test:start
+          export BELEGRITTER_PROGRAMM="$PWD/${app[0]}/Contents/MacOS/Belegritter"
+          npm run test:start
+          # Only here: this machine and its keychain are gone afterwards
+          BELEGRITTER_ECHTER_SCHLUESSELBUND=ja npm run test:koppeln
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

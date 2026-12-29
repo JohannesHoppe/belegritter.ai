@@ -2,35 +2,27 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { mkdtemp, rm } from 'node:fs/promises';
+import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import type { PhoneSetup } from '../../src/server/protocol.ts';
 import { buildPhoneApp } from '../../scripts/phoneApp.ts';
 import { relay } from '../../vermittler/server.ts';
+import { listen, phonePages } from '../fixtures/phonePages.ts';
 
 const root = join(import.meta.dirname, '..', '..');
-/** Liefert die Handy-App aus wie GitHub Pages: /app/belege ist die Datei belege.html. */
-const pages = createServer((req, res) => {
-  const { pathname } = new URL(req.url!, 'http://127.0.0.1'), name = pathname.endsWith('/') ? `${pathname}index.html` : extname(pathname) ? pathname : `${pathname}.html`;
-  const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-  seen.push(req.url!);
-  readFile(join(directory, name)).then((file) => res.writeHead(200, { 'Content-Type': types[extname(name)] ?? 'application/octet-stream' }).end(file),
-    () => res.writeHead(404).end());
-});
 const seen: string[] = [];
 const problems: string[] = [];
-let middle: Server, base: string, relayAt: string, directory: string, server: ChildProcess, browser: Browser, computer: Page, phone: Page;
+let pages: Server, middle: Server, base: string, relayAt: string, directory: string, server: ChildProcess, browser: Browser, computer: Page, phone: Page;
 
 const watch = (page: Page) => { page.setDefaultTimeout(15_000); page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); }); page.on('pageerror', (e) => problems.push(e.message)); return page; };
 
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'belegritter-handy-'));
-  const listen = async (one: Server) => { one.listen(0, '127.0.0.1'); await once(one, 'listening'); return `http://127.0.0.1:${(one.address() as AddressInfo).port}/`; };
+  pages = phonePages(directory, (url) => seen.push(url));
   base = `${await listen(pages)}app/`;
   middle = relay({ origin: new URL(base).origin });
   relayAt = await listen(middle);

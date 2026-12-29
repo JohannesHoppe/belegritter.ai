@@ -12,7 +12,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | **Verträge mit KI-Anbietern** | was genau den Rechner verlässt | echtes SDK, abgefangen wird erst die HTTP-Anfrage | bei jeder Änderung |
 | **Ende zu Ende** | der ganze Weg vom Scan bis zum gebuchten Beleg | echtes Lexware-Testkonto | vor jeder Auslieferung |
 | **Oberfläche** | Sperren, Rückfragen, Fehlermeldungen und Beträge auf jeder Seite | Vitest mit gespieltem Server (`app/`) | bei jeder Änderung |
-| **Verpackte Anwendung** | starten, einrichten, im Übungsbetrieb buchen | Playwright gegen das fertige Programm (`test:start`) | bei jeder Änderung an `main` |
+| **Verpackte Anwendung** | starten, einrichten, im Übungsbetrieb buchen, ein Handy koppeln | Playwright gegen das fertige Programm (`test:start`, `test:koppeln`) | bei jeder Änderung an `main` |
 | **Installer** | installieren, starten, beenden, deinstallieren | fertige DMG, Setup-EXE und AppImage auf dem jeweiligen System | vor jeder Veröffentlichung, bisher von Hand |
 | **Personas** | ob ein Mensch mit seinem Betrieb die Aufgaben eines Monats schafft und wo es hakt | Agenten bedienen die laufende Anwendung im Übungsbetrieb ([personas.md](personas.md)) | nach größeren Änderungen an Bedienung oder Gespräch, von Hand gestartet |
 | **Modellvergleich** | wie gut ein Modell erfundene Belege zuordnet | echte Modelle, von Hand gestartet | vor der Wahl oder dem Wechsel eines Modells |
@@ -29,6 +29,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:assistent` | Wählt ein echtes Modell zu Sätzen aus dem Alltag das richtige Werkzeug mit den richtigen Feldern, und lässt es sich von Anweisungen in fremdem Text nicht beeinflussen? Vor jeder Änderung an Werkzeugen oder Anleitungen laufen lassen. Braucht `BELEGRITTER_KI`, `BELEGRITTER_KI_SCHLUESSEL` und kostet einige Cent. |
 | `npm run test:desktop` | Liest die Desktop-Anwendung einen Kassenbon, und hält die Abschottung auch unter Electron? Braucht Electron und die Modelle |
 | `npm run test:start` | Startet die verpackte Anwendung aus `BELEGRITTER_PROGRAMM` (ohne Angabe der Quelltext) auf einem leeren Rechner. Die ausgelieferte Fassung nimmt keinen Debugger an, den Playwright aber braucht, deshalb öffnet der Test eine Kopie, in der nur dieser Schalter anders steht. Er führt sie durch die Einrichtung und bucht im Übungsbetrieb, auch mit einem Knopf im Gespräch. Braucht weder Konto noch Internet |
+| `npm run test:koppeln` | Koppelt ein Handy mit der verpackten Anwendung: nach einem Neustart ist es noch da, nach dem Entfernen bleibt es draußen, und nichts davon liegt lesbar auf der Festplatte. Unter Linux ohne Schlüsselspeicher muss das Koppeln abgelehnt werden. Vermittler und Handy-Seite laufen auf demselben Rechner; ihre Adressen stehen nur in der Kopie für den Test. Den Schlüsselbund ersetzt eine Attrappe, außer auf dem Mac von GitHub |
 | `npm run test:szenarien` | Die Szenarien für Belege aus [testszenarien.md](testszenarien.md) im Testkonto: 32 Belege hochladen, erkennen lassen, entscheiden, buchen, zurücklesen. Dauert rund vier Minuten, braucht `BELEGRITTER_TESTKONTO_KEY_FILE` |
 | `npm run test:berichtigen` | Eine falsche Regel ändern und ihre Buchung im Testkonto berichtigen, dazu Regelvorschläge aus dem Bestand. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` |
 | `npm run test:ordner` | Belege aus dem Ordner ins Testkonto hochladen: PDF, JPG und PNG kommen an, nichts kommt doppelt, und nach einem Abbruch findet Belegritter den Beleg wieder. Braucht `BELEGRITTER_TESTKONTO_KEY_FILE` und legt je Lauf fünf Belege an |
@@ -124,7 +125,7 @@ Für fremde Rechner:
 Jeder Pull Request und jeder Stand auf `main` läuft durch `.github/workflows/ci.yml`. Rot heißt: nicht mergen, nicht ausliefern.
 
 - **Linux und Windows:** Typprüfung, Prüfskripte und `npm test`. Die Oberfläche prüft Linux allein.
-- **Installer:** Setup-EXE und AppImage werden gebaut, und die verpackte Anwendung wird mit `test:start` geöffnet.
+- **Installer:** Setup-EXE und AppImage werden gebaut, und die verpackte Anwendung wird mit `test:start` geöffnet und mit `test:koppeln` mit einem Handy gekoppelt.
 - **macOS** läuft erst vor einer Veröffentlichung (`.github/workflows/release.yml`): `npm test` und Bau des DMG.
 - Den Browser für die nachgebauten Seiten bringt `ubuntu-latest` mit ([Liste der Programme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)).
 - Jobs haben nur Leserechte und keine Schlüssel. Ein Pull Request führt fremden Code aus.

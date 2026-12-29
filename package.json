@@ -51,6 +51,7 @@
     "test:rechnung": "node --test test/e2e/rechnung.e2e.ts",
     "test:app": "node --test test/e2e/app.e2e.ts",
     "test:start": "node --test test/e2e/start.e2e.ts",
+    "test:koppeln": "node --test test/e2e/koppeln.e2e.ts",
     "test:desktop": "node --test test/e2e/desktop.e2e.ts",
     "modelle": "node src/documents/ocr/fetchModels.ts",
     "test:rueckzahlung": "node --test test/e2e/rueckzahlung.e2e.ts",
