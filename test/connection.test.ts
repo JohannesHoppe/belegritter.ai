@@ -132,20 +132,24 @@ test('lässt sich der Schlüssel nicht sicher ablegen, arbeitet er weiter und sa
 
 test('der Server fragt die Hülle nach dem Schlüssel und reicht deren Fehler weiter', async () => {
   const listeners = new Set<(event: { data: FromShell }) => void>();
-  const answers: FromShell[] = [{ access: { key: 'k', organizationId: 'o' } }, {}, { problem: 'Nicht lesbar.' }];
+  const answers = [{ access: { key: 'k', organizationId: 'o' } }, {}, { problem: 'Nicht lesbar.' }];
   const asked: ToShell[] = [];
   const shell: Shell = {
     on: (_event, listener) => { listeners.add(listener); }, off: (_event, listener) => { listeners.delete(listener); },
     postMessage: (message) => {
       asked.push(message);
-      setImmediate(() => { for (const listener of [...listeners]) { listener({ data: 'end' }); listener({ data: answers[asked.length - 1]! }); } });
+      assert.ok('access' in message);
+      const answer = { ...answers[asked.length - 1]!, id: message.id };
+      setImmediate(() => { for (const listener of [...listeners]) { listener({ data: 'end' }); listener({ data: answer }); } });
     },
   };
   const store = shellStore(shell);
   assert.deepEqual(await store.read(), { key: 'k', organizationId: 'o' });
   await store.write({ key: 'n', organizationId: 'o' });
   await assert.rejects(store.read(), /Nicht lesbar/);
-  assert.deepEqual([asked[1], listeners.size], [{ access: 'write', value: { key: 'n', organizationId: 'o' } }, 0]);
+  const [, second] = asked;
+  assert.ok(second && 'access' in second);
+  assert.deepEqual([second, listeners.size], [{ access: 'write', id: second.id, value: { key: 'n', organizationId: 'o' } }, 0]);
 });
 
 test('Texterkennung: behalten wird nur Geprüftes, und Stopp lässt nichts Halbes zurück', async (t) => {
@@ -247,7 +251,8 @@ test('den Belegordner sucht der Nutzer in der Hülle aus', async () => {
   const answer = (data: FromShell) => { for (const l of [...listeners]) l({ data }); };
   const stored = shellStore(shell).read(), chosen = askForFolder(shell, '/Dokumente/Belegritter');
   answer({ chosen: '/Belege' });
-  answer({ access: { key: 'k', organizationId: 'o' } });
+  assert.ok(asked[0] && 'access' in asked[0]);
+  answer({ id: asked[0].id, access: { key: 'k', organizationId: 'o' } });
   assert.deepEqual([await chosen, await stored, asked[1], listeners.size], ['/Belege', { key: 'k', organizationId: 'o' }, { choose: '/Dokumente/Belegritter' }, 0]);
   const none = askForFolder(shell, '/x');
   answer({ chosen: '' });

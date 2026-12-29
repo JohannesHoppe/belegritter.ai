@@ -18,11 +18,24 @@ export interface AccessStore {
   write(access: Access): Promise<void>;
 }
 
-/** Merkt sich einen Zugang neben den anderen oder vergisst ihn. */
-export async function keep<K extends 'mail' | 'ai' | 'openai' | 'phones'>(store: AccessStore, what: K, value: Access[K] | undefined): Promise<void> {
-  const { [what]: before, ...rest } = await store.read() ?? {};
-  if (value || before) await store.write({ ...rest, ...(value ? { [what]: value } : {}) });
+const changing = new WeakMap<AccessStore, Promise<void>>();
+
+/**
+ * Der einzige Weg, etwas am Gespeicherten zu ändern. Lesen und Schreiben sind ein Schritt, und je Speicher läuft einer nach dem anderen.
+ * Postfach, Assistent, Lexware und Handys teilen sich einen Speicher. Sonst brächte der eine zurück, was der andere gerade gestrichen hat.
+ */
+function change(store: AccessStore, to: (now: Access) => Access | undefined, { unreadable }: { unreadable?: 'replace' } = {}): Promise<void> {
+  const done = (changing.get(store) ?? Promise.resolve()).then(async () => {
+    const next = to(await store.read().catch((error: unknown) => { if (unreadable) return undefined; throw error; }) ?? {});
+    if (next) await store.write(next);
+  });
+  changing.set(store, done.catch(() => undefined));
+  return done;
 }
+
+/** Merkt sich einen Zugang neben den anderen oder vergisst ihn. */
+export const keep = <K extends 'mail' | 'ai' | 'openai' | 'phones'>(store: AccessStore, what: K, value: Access[K] | undefined): Promise<void> =>
+  change(store, ({ [what]: before, ...rest }) => value || before ? { ...rest, ...(value ? { [what]: value } : {}) } : undefined);
 
 const wrongKey = 'Lexware kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.';
 const otherCompany = 'Dieser Schlüssel gehört zu einem anderen Betrieb. Der Belegritter führt nur einen. Nimm bitte einen Schlüssel aus dem Lexware-Konto, mit dem du angefangen hast.';
@@ -163,10 +176,10 @@ export class Connection {
   }
 
   async #openNew(key: string): Promise<void> {
-    let organizationId: string, known: Access | undefined;
+    let organizationId: string;
     try {
       // Unlesbar Gespeichertes ersetzt der neue Schlüssel.
-      known = await this.#store.read().catch(() => undefined);
+      const known = await this.#store.read().catch(() => undefined);
       this.#api.useKey(key);
       ({ organizationId } = await this.#api.get<{ organizationId: string }>('/profile'));
       // Kennen die gespeicherten Daten ihren Betrieb, entscheiden sie. Der alte Schlüssel kann nach einer Rücksicherung zu einem anderen gehören.
@@ -176,7 +189,7 @@ export class Connection {
       throw new Refused('key', why(error));
     }
     try {
-      await this.#store.write({ ...known, key, organizationId });
+      await change(this.#store, (now) => ({ ...now, key, organizationId }), { unreadable: 'replace' });
       this.#setup = { state: 'ready' };
     } catch (error) {
       this.#setup = { state: 'ready', message: why(error) };

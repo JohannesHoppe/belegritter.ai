@@ -1,0 +1,100 @@
+/** Der Speicher der Desktop-App über den ganzen Weg: vom Server durch die Hülle bis in die Datei. Nur die Verschlüsselung von Electron ist nachgestellt. */
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { newPhoneAccess } from '../src/remote/host.ts';
+import { shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
+import { Connection, keep, type Access, type AccessStore } from '../src/server/connection.ts';
+
+const electron = `export const safeStorage = {
+  getSelectedStorageBackend: () => 'nachgestellt',
+  encryptStringAsync: async (text) => Buffer.from(text, 'utf8').reverse(),
+  decryptStringAsync: async (stored) => ({ result: Buffer.from(stored).reverse().toString('utf8') }),
+};`;
+registerHooks({ resolve: (name, context, next) => name === 'electron' ? { url: `data:text/javascript,${encodeURIComponent(electron)}`, shortCircuit: true } : next(name, context) });
+const { readAccess, writeAccess } = await import('../desktop/access.ts');
+
+/** Jedes Feld, das es gibt. Kommt eines dazu, verlangt die Typprüfung es auch hier. */
+const everything: Required<Access> = {
+  key: 'k', organizationId: 'o', mail: { refresh: 'postfach' }, ai: { provider: 'anthropic', key: 'ki' } as Required<Access>['ai'],
+  phones: { ...await newPhoneAccess(), phones: [{ shared: 'handy', name: 'Pixel', since: '2026-12-29' }] }, openai: { host: 'urn:uuid:1' } as Required<Access>['openai'],
+};
+
+async function setUp(t: TestContext, stored?: Access) {
+  const directory = await mkdtemp(join(tmpdir(), 'belegritter-zugang-')), path = join(directory, 'zugang');
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  if (stored) await writeAccess(path, stored);
+  const listeners = new Set<(event: { data: FromShell }) => void>(), broken = { write: false, slowRead: 0 };
+  /** Antwortet wie desktop/main.ts, auf Wunsch langsam oder mit einem Fehler. */
+  const answer = async (message: ToShell) => {
+    assert.ok('access' in message);
+    const { id } = message;
+    let data: FromShell;
+    try {
+      if (message.access === 'read') { const access = await readAccess(path); await sleep(broken.slowRead); data = access ? { id, access } : { id }; }
+      else { if (broken.write) throw new Error('Kein sicherer Speicher.'); await writeAccess(path, message.value); data = { id }; }
+    } catch (error) { data = { id, problem: (error as Error).message }; }
+    for (const listener of [...listeners]) listener({ data });
+  };
+  const shell: Shell = { postMessage: (message) => { void answer(message); }, on: (_, l) => { listeners.add(l); }, off: (_, l) => { listeners.delete(l); } };
+  return { path, broken, store: shellStore(shell), restart: () => shellStore(shell), read: () => readAccess(path) };
+}
+
+test('jedes gespeicherte Feld kommt zurück, zusammen und einzeln', async (t) => {
+  const { store, read } = await setUp(t);
+  await store.write(everything);
+  assert.deepEqual([await store.read(), await read()], [everything, everything]);
+  const { key, organizationId, ...rest } = everything;
+  for (const one of [{ key, organizationId }, ...Object.entries(rest).map(([name, value]) => ({ [name]: value }))]) {
+    await store.write(one);
+    assert.deepEqual(await store.read(), one);
+  }
+  await store.write({});
+  assert.equal(await store.read(), undefined);
+});
+
+/** Lexware kennt jeden Schlüssel und nennt immer denselben Betrieb. */
+const connectionTo = (store: AccessStore) => new Connection(store, { useKey: () => undefined, get: async <T>() => { await sleep(3); return { organizationId: everything.organizationId } as T; } }, async () => undefined, {} as never, { owner: undefined, own: () => undefined }, {} as never);
+
+test('Unlesbares überschreibt nur ein neuer Lexware-Schlüssel, und der übersteht den Neustart', async (t) => {
+  const { path, store, read, restart } = await setUp(t);
+  await writeFile(path, 'kaputt');
+  await assert.rejects(store.read(), /nicht lesen/);
+  await assert.rejects(keep(store, 'phones', everything.phones), /nicht lesen/);
+  assert.equal(await readFile(path, 'utf8'), 'kaputt');
+
+  // Die Meldung bittet um einen neuen Schlüssel. Danach ist alles wieder in Ordnung.
+  assert.deepEqual(await connectionTo(store).open('neu'), { state: 'ready' });
+  assert.deepEqual(await read(), { key: 'neu', organizationId: 'o' });
+  const later = restart();
+  assert.deepEqual(await connectionTo(later).open(), { state: 'ready' });
+  await keep(later, 'phones', everything.phones);
+  assert.deepEqual(await restart().read(), { key: 'neu', organizationId: 'o', phones: everything.phones });
+});
+
+test('Handy streichen, Postfach verbinden, Assistent einrichten und Lexware neu verbinden, alles zugleich: Nichts geht verloren, nichts kommt zurück', async (t) => {
+  const { key, organizationId, phones } = everything, { broken, store, read } = await setUp(t, { key, organizationId, phones });
+  broken.slowRead = 5;
+  const connection = connectionTo(store);
+  await Promise.all([keep(store, 'mail', everything.mail), keep(store, 'phones', undefined), connection.open('neu'), keep(store, 'ai', everything.ai)]);
+  assert.deepEqual(await read(), { key: 'neu', organizationId, mail: everything.mail, ai: everything.ai });
+});
+
+test('ein Schreiben, das scheitert, während ein Lesen läuft, gilt nicht als gelungen', async (t) => {
+  const { broken, store, read } = await setUp(t, everything);
+  Object.assign(broken, { write: true, slowRead: 20 });
+  const [reading, writing] = await Promise.allSettled([store.read(), store.write({})]);
+  assert.deepEqual(reading, { status: 'fulfilled', value: everything });
+  assert.equal(writing.status, 'rejected');
+  // Und umgekehrt: Ein Schreiben gilt nicht als gescheitert, weil das Lesen daneben etwas meldet.
+  await assert.rejects(keep(store, 'phones', undefined), /Kein sicherer Speicher/);
+  assert.deepEqual(await read(), everything);
+  // Ein gescheiterter Schritt hält die folgenden nicht auf.
+  broken.write = false;
+  await keep(store, 'phones', undefined);
+  assert.equal((await read())!.phones, undefined);
+});

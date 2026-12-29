@@ -1,4 +1,4 @@
-/** Bewahrt die Schlüssel für Lexware und den KI-Anbieter und den Zugang zum Postfach auf, verschlüsselt mit den Mitteln des Betriebssystems. */
+/** Bewahrt alle Zugänge auf, etwa zu Lexware, KI-Anbieter, Postfach und Handys, verschlüsselt mit den Mitteln des Betriebssystems. */
 import { safeStorage } from 'electron';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -24,11 +24,12 @@ export async function readAccess(path: string): Promise<Access | undefined> {
   if (!stored) return undefined;
   try {
     const { result } = await safeStorage.decryptStringAsync(stored);
-    const access = JSON.parse(result) as Partial<Access>, { key, organizationId, mail, ai, openai } = access;
+    const { key, organizationId, ...rest } = JSON.parse(result) as Access;
+    // Alles Übrige kommt unbesehen mit. Bliebe hier etwas liegen, ginge es beim nächsten Speichern verloren.
+    const access = { ...(typeof key === 'string' && typeof organizationId === 'string' ? { key, organizationId } : {}), ...rest };
+    if (Object.keys(access).length > 0) return access;
     // Wer alles wieder getrennt hat, hat nichts gespeichert.
-    if (Object.keys(access).length === 0) return undefined;
-    const lexware = typeof key === 'string' && typeof organizationId === 'string' ? { key, organizationId } : {};
-    if ('key' in lexware || ai || openai) return { ...lexware, ...(mail ? { mail } : {}), ...(ai ? { ai } : {}), ...(openai ? { openai } : {}) };
+    if (key === undefined && organizationId === undefined) return undefined;
   } catch (error) {
     console.error('Gespeicherter Schlüssel nicht lesbar:', (error as Error).message);
   }

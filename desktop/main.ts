@@ -12,12 +12,13 @@ let ending = false;
 const accessPath = () => join(app.getPath('userData'), process.argv.includes('--testkonto') ? 'zugang-testkonto' : 'zugang');
 
 async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { access: string }>): Promise<void> {
+  const { id } = message;
   let answer: FromShell;
   try {
-    if (message.access === 'write') { await writeAccess(accessPath(), message.value); answer = {}; }
-    else { const access = await readAccess(accessPath()); answer = access ? { access } : {}; }
+    if (message.access === 'write') { await writeAccess(accessPath(), message.value); answer = { id }; }
+    else { const access = await readAccess(accessPath()); answer = access ? { id, access } : { id }; }
   } catch (error) {
-    answer = { problem: (error as Error).message };
+    answer = { id, problem: (error as Error).message };
   }
   child.postMessage(answer);
 }
