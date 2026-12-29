@@ -5,11 +5,10 @@ import type { KeyStep, Terms } from '../lexware/createKey.ts';
 import type { MailAccess } from './postbox.ts';
 import type { AiAccess } from './thinker.ts';
 import type { Setup } from './protocol.ts';
-import type { PhoneAccess } from '../remote/host.ts';
 import { Refused } from './workbench.ts';
 
 /** Alle Zugänge, wie die Hülle sie verschlüsselt aufbewahrt. */
-export interface Access { /** Fehlt mit `organizationId`, solange nur der Assistent eingerichtet ist. */ key?: string; organizationId?: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess; /** Fehlt, solange der Assistent nicht eingerichtet ist. */ ai?: AiAccess; /** Fehlt, solange kein Handy gekoppelt ist. */ phones?: PhoneAccess; /** Woran OpenAI diese Installation wiedererkennt. Ein Zugang ist es nicht, deshalb bleibt es nach dem Trennen. */ openai?: KnownToOpenAi }
+export interface Access { /** Fehlt mit `organizationId`, solange nur der Assistent eingerichtet ist. */ key?: string; organizationId?: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess; /** Fehlt, solange der Assistent nicht eingerichtet ist. */ ai?: AiAccess; /** Woran OpenAI diese Installation wiedererkennt. Ein Zugang ist es nicht, deshalb bleibt es nach dem Trennen. */ openai?: KnownToOpenAi }
 
 export interface AccessStore {
   /** Wirft mit einem Satz für den Nutzer, wenn sich Gespeichertes nicht lesen lässt. */
@@ -22,7 +21,7 @@ const changing = new WeakMap<AccessStore, Promise<void>>();
 
 /**
  * Der einzige Weg, etwas am Gespeicherten zu ändern. Lesen und Schreiben sind ein Schritt, und je Speicher läuft einer nach dem anderen.
- * Postfach, Assistent, Lexware und Handys teilen sich einen Speicher. Sonst brächte der eine zurück, was der andere gerade gestrichen hat.
+ * Postfach, Assistent und Lexware teilen sich einen Speicher. Sonst brächte der eine zurück, was der andere gerade entfernt hat.
  */
 function change(store: AccessStore, to: (now: Access) => Access | undefined, { unreadable }: { unreadable?: 'replace' } = {}): Promise<void> {
   const done = (changing.get(store) ?? Promise.resolve()).then(async () => {
@@ -34,7 +33,7 @@ function change(store: AccessStore, to: (now: Access) => Access | undefined, { u
 }
 
 /** Merkt sich einen Zugang neben den anderen oder vergisst ihn. */
-export const keep = <K extends 'mail' | 'ai' | 'openai' | 'phones'>(store: AccessStore, what: K, value: Access[K] | undefined): Promise<void> =>
+export const keep = <K extends 'mail' | 'ai' | 'openai'>(store: AccessStore, what: K, value: Access[K] | undefined): Promise<void> =>
   change(store, ({ [what]: before, ...rest }) => value || before ? { ...rest, ...(value ? { [what]: value } : {}) } : undefined);
 
 const wrongKey = 'Lexware kennt diesen Schlüssel nicht. Kopiere ihn bitte noch einmal vollständig, oder erstelle einen neuen.';

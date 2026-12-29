@@ -42,18 +42,17 @@ export type Local = (request: { method: string; path: string; type?: string; bod
 interface Pairing { secret: string; until: number; tries: number }
 interface Session { channel?: Channel; phone?: PairedPhone; /** Der QR-Code, mit dem es sich koppeln will. */ pairing?: Pairing; /** Läuft ab, wenn es sich nicht rechtzeitig ausweist. */ late: NodeJS.Timeout; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
 
-export interface HostTools { relay: string; access: PhoneAccess; /** Ein Handy ist dazugekommen. */ keep: (access: PhoneAccess) => Promise<void>; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; nameMs?: number; confirmMs?: number }
+export interface HostTools { relay: string; access: PhoneAccess; /** Ein Handy kommt dazu. `saved` läuft, sobald `next` gespeichert ist, sonst gilt `before` weiter. */ keep: (next: () => PhoneAccess, saved: () => void, before: () => PhoneAccess) => Promise<void>; /** Ein Handy ist entfernt, `rest` liefert den Stand ohne es. */ forget: (rest: () => PhoneAccess) => void; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; nameMs?: number; confirmMs?: number }
 
 /** Hält am Rechner die Verbindung zum Vermittler und beantwortet, was gekoppelte Handys fragen. */
 export class PhoneHost {
   readonly #tools: HostTools; readonly #room: string; readonly #end = new AbortController();
   #access: PhoneAccess; #own: Promise<Pair>;
   #pairing: Pairing | undefined;
-  /** Gestrichen, aber noch nicht gespeichert. Nach einem Neustart hätten sie wieder Zugang. */
-  readonly #blocked = new Set<string>();
-  #saving: Promise<void> = Promise.resolve();
   /** Das eine Handy, das auf die Bestätigung des Nutzers wartet. */
   #asking: { id: string; session: Session; name: string } | undefined;
+  /** So viele bestätigte Handys werden gerade gespeichert. */
+  #joining = 0;
   #sessions = new Map<string, Session>();
   #online = false;
 
@@ -64,10 +63,10 @@ export class PhoneHost {
   }
 
   get online(): boolean { return this.#online; }
+  /** Es ist noch ein Handy da, oder eines kommt gerade dazu. */
+  get needed(): boolean { return this.#access.phones.length > 0 || this.#joining > 0 || !!this.#asking; }
   get phones(): (PairedPhone & { connected: boolean })[] { return this.#access.phones.map((p) => ({ ...p, connected: [...this.#sessions.values()].some((s) => s.phone?.shared === p.shared) })); }
 
-  /** Namen der Handys, deren Streichen noch nicht gespeichert ist. */
-  get unsaved(): string[] { return this.#access.phones.filter((p) => this.#blocked.has(p.shared)).map((p) => p.name); }
   /** Wer gerade auf die Bestätigung wartet, mit der Zahl, die auch das Handy zeigt. */
   get asking(): { name: string; number: string } | undefined { return this.#asking && { name: this.#asking.name, number: this.#asking.session.channel!.number }; }
 
@@ -87,8 +86,9 @@ export class PhoneHost {
     const { id, session, name } = asking, shared = session.claims!.own;
     const phone = { shared, name, since: this.#tools.today() };
     // Erst gespeichert, dann gültig. Sonst käme ein Handy herein, obwohl der Nutzer einen Fehler sieht.
-    try { await this.#save((phones) => [...phones.filter((p) => p.shared !== shared), phone]); } catch (error) { this.#drop(id); throw error; }
-    this.#blocked.delete(shared);
+    const joined = () => ({ ...this.#access, phones: [...this.#access.phones.filter((p) => p.shared !== shared), phone] });
+    this.#joining++;
+    try { await this.#tools.keep(joined, () => { this.#access = joined(); }, () => this.#access); } catch (error) { this.#drop(id); throw error; } finally { this.#joining--; }
     this.#welcome(id, session, phone);
   }
 
@@ -97,24 +97,13 @@ export class PhoneHost {
 
   #dropPairing(): void { for (const [id, session] of this.#sessions) if (session.pairing && !session.phone) this.#drop(id); }
 
-  /** Streicht ein Handy. Es verliert den Zugang sofort, bleibt aber in der Liste, bis das gespeichert ist. */
-  async remove(shared: string): Promise<void> {
+  /** Entfernt ein Handy. Es ist sofort draußen, das Speichern läuft daneben. */
+  remove(shared: string): void {
     if (!this.#access.phones.some((p) => p.shared === shared)) return;
-    this.#blocked.add(shared);
+    this.#access = { ...this.#access, phones: this.#access.phones.filter((p) => p.shared !== shared) };
     for (const [id, session] of this.#sessions) if (session.phone?.shared === shared) this.#drop(id);
-    try { await this.#save((phones) => phones); } finally { this.#tools.changed?.(); }
-  }
-
-  /** Speichert nacheinander, damit keine Änderung eine andere überschreibt. Gesperrte Handys fallen dabei immer weg. */
-  #save(change: (phones: PairedPhone[]) => PairedPhone[]): Promise<void> {
-    const saved = this.#saving.then(async () => {
-      const next = { ...this.#access, phones: change(this.#access.phones.filter((p) => !this.#blocked.has(p.shared))) };
-      await this.#tools.keep(next);
-      this.#access = next;
-      for (const shared of this.#blocked) if (!next.phones.some((p) => p.shared === shared)) this.#blocked.delete(shared);
-    });
-    this.#saving = saved.catch(() => undefined);
-    return saved;
+    this.#tools.forget(() => this.#access);
+    this.#tools.changed?.();
   }
 
   /** Bleibt verbunden, bis `close` kommt. */
@@ -194,7 +183,7 @@ export class PhoneHost {
 
   async #greet(id: string, session: Session, hello: Hello): Promise<void> {
     const pairing = hello.pairing ? this.#open() : undefined;
-    if (hello.pairing ? !pairing : !this.#access.phones.some((p) => p.shared === hello.own && !this.#blocked.has(p.shared))) throw new Error('Dieses Handy kenne ich nicht.');
+    if (hello.pairing ? !pairing : !this.#access.phones.some((p) => p.shared === hello.own)) throw new Error('Dieses Handy kenne ich nicht.');
     if (pairing) { pairing.tries++; session.pairing = pairing; }
     const fresh = await newPair();
     session.channel = await Channel.open({ side: 'computer', own: await this.#own, fresh, peer: hello, ...(pairing ? { secret: pairing.secret } : {}) });
@@ -213,7 +202,7 @@ export class PhoneHost {
     const { pairing } = session;
     if (!pairing) {
       const phone = this.#access.phones.find((p) => p.shared === session.claims!.own);
-      if (!phone || this.#blocked.has(phone.shared)) throw new Error('Dieses Handy ist gestrichen.');
+      if (!phone) throw new Error('Dieses Handy wurde entfernt.');
       this.#welcome(id, session, phone);
       return;
     }

@@ -1,9 +1,6 @@
 @if (setup(); as s) {
   <section class="card" aria-labelledby="phone-title" data-testid="phones">
     <h2 id="phone-title" class="box-title">Dein Handy</h2>
-    @if (s.message) {
-      <p role="status" class="banner-warn">{{ s.message }}</p>
-    }
     <p class="muted">
       Beantworte Rückfragen unterwegs und sieh nach, was offen ist. Dein Rechner bleibt dafür an.
       Die Verbindung läuft verschlüsselt über unseren Server.
@@ -72,10 +69,10 @@
               matButton
               data-testid="phone-remove"
               [disabled]="pending()"
-              [attr.aria-label]="phone.name + ' streichen'"
+              [attr.aria-label]="phone.name + ' entfernen'"
               (click)="remove(phone)"
             >
-              Streichen
+              Entfernen
             </button>
           </li>
         }

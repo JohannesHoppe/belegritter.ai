@@ -2,7 +2,7 @@
 import { app, BrowserWindow, dialog, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
-import { readAccess, writeAccess } from './access.ts';
+import { clearPhones, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
 
 let server: UtilityProcess | undefined;
 let window: BrowserWindow | undefined;
@@ -11,11 +11,18 @@ let ending = false;
 /** Das Testkonto hat einen eigenen Schlüssel, damit er nie mit dem echten verwechselt wird. */
 const accessPath = () => join(app.getPath('userData'), process.argv.includes('--testkonto') ? 'zugang-testkonto' : 'zugang');
 
-async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { access: string }>): Promise<void> {
+/** Die gekoppelten Handys. Diese Datei darf im Notfall gelöscht werden, die andere nie. */
+const phonesPath = () => `${accessPath()}-handys`;
+
+async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { id: number }>): Promise<void> {
   const { id } = message;
   let answer: FromShell;
   try {
-    if (message.access === 'write') { await writeAccess(accessPath(), message.value); answer = { id }; }
+    if ('phones' in message) {
+      if (message.phones === 'clear') { clearPhones(phonesPath()); answer = { id }; }
+      else if (message.phones === 'write') { await writePhones(phonesPath(), message.value); answer = { id }; }
+      else { const phones = await readPhones(phonesPath()); answer = phones ? { id, phones } : { id }; }
+    } else if (message.access === 'write') { await writeAccess(accessPath(), message.value); answer = { id }; }
     else { const access = await readAccess(accessPath()); answer = access ? { id, access } : { id }; }
   } catch (error) {
     answer = { id, problem: (error as Error).message };

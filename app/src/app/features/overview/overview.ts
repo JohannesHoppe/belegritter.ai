@@ -90,7 +90,7 @@ export class OverviewPage {
   async strike(followUp: FollowUpRow): Promise<void> {
     try {
       await firstValueFrom(this.api.deleteFollowUp(followUp.id));
-      this.toast.success('Gestrichen.');
+      this.toast.success('Entfernt.');
     } catch (error) {
       this.toast.error(errorMessage(error));
     }

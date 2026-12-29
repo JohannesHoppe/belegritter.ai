@@ -17,7 +17,7 @@
  * POST /api/phones                   → PhoneSetup mit neuem QR-Code. Der vorige gilt dann nicht mehr.
  * POST /api/phones/confirm { number } → PhoneSetup. Der Nutzer hat die Zahlen auf beiden Geräten verglichen.
  * DELETE /api/phones                 → PhoneSetup. Verwirft den QR-Code und ein Handy, das noch wartet.
- * DELETE /api/phones/:id             → PhoneSetup. Streicht dieses Handy.
+ * DELETE /api/phones/:id             → PhoneSetup. Entfernt dieses Handy.
  * GET  /api/assistant                → AssistantSetup
  * GET  /api/providers                → AiChoices
  * POST /api/assistant     NewMind → AssistantSetup. Schlüssel und Modell werden beim Anbieter geprüft, bevor sie gelten.
@@ -121,7 +121,7 @@ export interface Inbox { folder: string; waiting: string[]; /** Ob der Nutzer ei
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
 export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
 /** Der Zugang vom Handy. `unavailable`: Diese Fassung hat keinen Vermittler. `online`: Der Rechner ist mit ihm verbunden. `code` kommt nur direkt nach dem Koppeln-Wunsch und gilt fünf Minuten; `rows` sind die Zeilen des QR-Codes, `1` ist dunkel. */
-export type PhoneSetup = { state: 'unavailable' } | { state: 'off' | 'on'; online: boolean; phones: PhoneRow[]; code?: { url: string; rows: string[] }; /** Dieses Handy wartet darauf, dass der Nutzer es bestätigt. Es zeigt dieselbe Zahl. */ asking?: { name: string; number: string }; message?: string };
+export type PhoneSetup = { state: 'unavailable' } | { state: 'off' | 'on'; online: boolean; phones: PhoneRow[]; code?: { url: string; rows: string[] }; /** Dieses Handy wartet darauf, dass der Nutzer es bestätigt. Es zeigt dieselbe Zahl. */ asking?: { name: string; number: string } };
 export interface PhoneRow { id: string; name: string; since: string; connected: boolean }
 /** Womit der Assistent denkt. `spent` sind die Kosten von heute in millionstel Dollar. `fixed`: Der Schlüssel kommt aus der Umgebung und lässt sich hier nicht ändern. */
 export type AssistantSetup = { message?: string; /** Hier meldet sich der Nutzer gerade beim Anbieter an. Wie es ausgeht, sagt `GET signin`. */ waiting?: string; /** Eine Empfehlung zur gewählten KI, wenn sie nicht zu besonders heiklen Daten passt. */ advice?: string } & ({ state: 'off' } | { state: 'on'; provider: AiProvider; modelId: string; model: string; /** Bei wem, etwa „OpenAI“. */ company: string; /** Wie bei `AiCompany`. */ contract?: string; /** Auf diesem Rechner: Nichts geht hinaus, und es kostet nichts. */ local?: true; /** Es läuft über ein Abo des Nutzers. Wie viel davon verbraucht ist, zeigt diese Seite. */ usage?: string; spent: number; fixed?: true });

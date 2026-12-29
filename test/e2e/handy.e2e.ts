@@ -57,7 +57,7 @@ after(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
-test('koppeln, Belege ansehen, wiederkommen und gestrichen werden', async () => {
+test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   await phone.goto(base);
   await phone.getByRole('heading', { name: 'Kopple dein Handy' }).waitFor();
 

@@ -5,18 +5,18 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { qrCode } from '../src/core/qr.ts';
 import { newPair } from '../src/remote/channel.ts';
+import type { PhoneAccess } from '../src/remote/host.ts';
 import { PhoneLine, readCode } from '../src/remote/phone.ts';
-import type { Access } from '../src/server/connection.ts';
 import { phoneAddresses, Phones } from '../src/server/phones.ts';
+import { memoryPhones, type PhoneStore } from '../src/server/phoneStore.ts';
 import { relay } from '../vermittler/server.ts';
 
-test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen', async (t) => {
+test('koppeln, merken, nach dem Neustart wieder da sein, entfernen und vergessen', async (t) => {
   const server = relay().listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-  let stored: Access | undefined = { key: 'k', organizationId: 'o' };
-  const access = { read: () => Promise.resolve(stored), write: (value: Access) => { stored = value; return Promise.resolve(); } };
-  const begin = async () => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example' }, access, changed: () => undefined, today: () => '2026-12-29', retryMs: 20 }); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
+  const store = memoryPhones(), stored = () => store.read();
+  const begin = async () => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example' }, store, changed: () => undefined, today: () => '2026-12-29', retryMs: 20 }); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
   const online = async (phones: Phones) => { for (let i = 0; i < 200; i++) { const { setup } = phones; if ('online' in setup && setup.online) return; await sleep(10); } assert.fail('nicht verbunden'); };
   const first = await begin();
   t.after(() => { first.close(); second?.close(); server.close(); server.closeAllConnections(); });
@@ -36,7 +36,7 @@ test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen
   await assert.rejects(first.confirm('nein'), /neuen QR-Code/);
   assert.deepEqual(await first.cancel(), { state: 'off', online: false, phones: [] });
   await assert.rejects(no.line);
-  assert.equal(stored?.phones, undefined);
+  assert.equal(await stored(), undefined);
   const next = await first.pair();
   await online(first);
   assert.ok('code' in next && next.code);
@@ -45,7 +45,7 @@ test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen
   const line = await yes.line, { computer } = yes;
   assert.equal(await (await line.request('/api/chat')).text(), '/api/chat');
   assert.deepEqual(first.setup, { state: 'on', online: true, phones: [{ id: own.shared, name: 'Pixel', since: '2026-12-29', connected: true }] });
-  assert.equal(stored?.key, 'k');
+  assert.equal((await stored())?.phones.length, 1);
   first.close();
 
   second = await begin();
@@ -53,20 +53,35 @@ test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen
   const again = await PhoneLine.open({ relay: address, computer, own, name: 'Pixel' });
   assert.equal((await again.request('/api/chat')).status, 200);
   assert.deepEqual(await second.remove(own.shared), { state: 'off', online: false, phones: [] });
-  assert.deepEqual(stored, { key: 'k', organizationId: 'o' });
+  await second.end();
+  assert.equal(await stored(), undefined);
 });
 
-/** Der Zugang über einen echten Vermittler, mit einem Speicher, der sich beim Schreiben verweigern lässt. */
-async function setUp(t: TestContext) {
+/** Der Zugang über einen echten Vermittler. Der Speicher lässt sich beim Schreiben und Löschen stören. */
+async function setUp(t: TestContext, { limitMs }: { limitMs?: number } = {}) {
   const server = relay().listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, open: Phones[] = [];
-  const disk = { stored: { key: 'k', organizationId: 'o' } as Access, full: false };
-  const access = { read: () => Promise.resolve(disk.stored), write: (value: Access) => { if (disk.full) return Promise.reject(new Error('Die Platte ist voll.')); disk.stored = value; return Promise.resolve(); } };
-  t.after(() => { for (const phones of open) phones.close(); server.close(); server.closeAllConnections(); });
+  /** `full`: Schreiben scheitert, wie bei voller Platte oder gesperrtem Schlüsselbund. `readOnly`: Auch Löschen scheitert. `slow`: Schreiben wartet darauf. */
+  const disk: { stored: PhoneAccess | undefined; full: boolean; readOnly: boolean; slow: Promise<void> | undefined; writes: number } = { stored: undefined, full: false, readOnly: false, slow: undefined, writes: 0 };
+  let latest = 0;
+  const store: PhoneStore = {
+    read: () => Promise.resolve(disk.stored),
+    write: async (value) => {
+      const mine = ++latest, now = structuredClone(value);
+      disk.writes++;
+      await disk.slow;
+      if (disk.full || disk.readOnly || mine !== latest) throw new Error('Die Platte ist voll.');
+      disk.stored = now;
+    },
+    clear: () => { if (disk.readOnly) return Promise.reject(new Error('Nur lesbar.')); latest++; disk.stored = undefined; return Promise.resolve(); },
+  };
+  t.mock.method(console, 'error', () => undefined);
+  t.after(async () => { disk.full = disk.readOnly = false; for (const phones of open) await phones.end(); server.close(); server.closeAllConnections(); });
   const until = async (done: () => boolean) => { for (let i = 0; i < 300; i++) { if (done()) return; await sleep(10); } assert.fail('Es ist nichts geschehen.'); };
   const now = (phones: Phones) => { const { setup } = phones; assert.ok('phones' in setup); return setup; };
-  const start = async () => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example/app/' }, access, changed: () => undefined, retryMs: 20 }); open.push(phones); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
+  const names = (phones: Phones) => now(phones).phones.map((p) => p.name), kept = () => disk.stored?.phones.map((p) => p.name) ?? [];
+  const start = async () => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example/app/' }, store, changed: () => undefined, retryMs: 20, ...(limitMs === undefined ? {} : { limitMs }) }); open.push(phones); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
   /** Ein Handy, das auf die Bestätigung wartet. */
   const asks = async (phones: Phones, name: string) => {
     const setup = await phones.pair(), own = await newPair();
@@ -78,87 +93,166 @@ async function setUp(t: TestContext) {
     await until(() => !!now(phones).asking);
     return { own, computer, line, number: now(phones).asking!.number };
   };
-  const again = ({ own, computer }: Pick<Awaited<ReturnType<typeof asks>>, 'own' | 'computer'>) => PhoneLine.open({ relay: address, computer, own, name: 'Wieder da' });
-  return { disk, start, asks, again, now, until };
+  const joins = async (phones: Phones, name: string) => { const phone = await asks(phones, name); await phones.confirm(phone.number); return phone; };
+  const again = async ({ own, computer }: Pick<Awaited<ReturnType<typeof asks>>, 'own' | 'computer'>) => (await (await PhoneLine.open({ relay: address, computer, own, name: 'Wieder da' })).request('/api/chat')).status;
+  return { disk, start, asks, joins, again, now, names, kept, until };
 }
 
-test('lässt sich das Koppeln nicht speichern, bleibt das Handy draußen, und der Nutzer erfährt es', async (t) => {
-  const { disk, start, asks, again, now } = await setUp(t), phones = await start(), phone = await asks(phones, 'Pixel');
+test('lässt sich das Koppeln nicht speichern, bleibt das Handy draußen, und der Nutzer erfährt es in einem Satz', async (t) => {
+  const { disk, start, asks, joins, again, now, names, kept } = await setUp(t), phones = await start(), phone = await asks(phones, 'Pixel');
   disk.full = true;
-  await assert.rejects(phones.confirm(phone.number), /nicht gekoppelt.*Die Platte ist voll/);
+  await assert.rejects(phones.confirm(phone.number), { message: 'Das Handy konnte nicht gekoppelt werden. Versuch es bitte noch einmal.' });
   await assert.rejects(phone.line);
   assert.deepEqual(now(phones), { state: 'off', online: false, phones: [] });
-  assert.equal(disk.stored.phones, undefined);
+  assert.equal(disk.stored, undefined);
   disk.full = false;
-  const next = await asks(phones, 'Pixel');
+  const first = await joins(phones, 'Pixel');
   await assert.rejects(again(phone));
-  await phones.confirm(next.number);
-  assert.equal((await (await next.line).request('/api/chat')).status, 200);
+  // Ein gescheitertes zweites Handy lässt das erste gekoppelt.
+  const second = await asks(phones, 'Tablet');
+  disk.full = true;
+  await assert.rejects(phones.confirm(second.number));
+  assert.deepEqual([names(phones), kept(), await again(first)], [['Pixel'], ['Pixel'], 200]);
 });
 
-test('lässt sich das Streichen nicht speichern, ist das Handy gesperrt, gilt aber nicht als erledigt', async (t) => {
-  const { disk, start, asks, again, now, until } = await setUp(t), first = await start(), lost = await asks(first, 'Verloren');
-  await first.confirm(lost.number);
-  const kept = await asks(first, 'Bleibt');
-  await first.confirm(kept.number);
-  const line = await lost.line;
+test('das letzte Handy ist auch dann für immer draußen, wenn sich nichts speichern lässt', async (t) => {
+  const { disk, start, joins, again, now, until } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren'), line = await lost.line;
   disk.full = true;
-  await assert.rejects(first.remove(lost.own.shared), /nicht speichern.*Die Platte ist voll/);
+  assert.deepEqual(await first.remove(lost.own.shared), { state: 'off', online: false, phones: [] });
   await assert.rejects(line.request('/api/chat'));
-  await assert.rejects(again(lost));
-  assert.deepEqual(now(first).phones.map((p) => [p.name, p.connected]), [['Verloren', false], ['Bleibt', true]]);
-  assert.match(now(first).message!, /Noch nicht gestrichen: Verloren\. .*Nach einem Neustart wäre er wieder offen/);
-
-  // Genau davor warnt die Meldung.
-  first.close();
+  await until(() => !disk.stored);
+  await first.end();
   const second = await start();
-  await until(() => now(second).online);
-  assert.equal((await (await again(lost)).request('/api/chat')).status, 200);
-  await assert.rejects(second.remove(lost.own.shared));
-
-  // Beim nächsten Versuch klappt es, und das übersteht den Neustart.
-  disk.full = false;
-  await second.remove(lost.own.shared);
-  assert.equal(now(second).message, undefined);
-  second.close();
-  const third = await start();
-  await until(() => now(third).online);
-  assert.deepEqual(now(third).phones.map((p) => p.name), ['Bleibt']);
+  assert.deepEqual(now(second), { state: 'off', online: false, phones: [] });
   await assert.rejects(again(lost));
-  assert.equal((await (await again(kept)).request('/api/chat')).status, 200);
 });
 
-test('auch das letzte Handy bleibt mit Hinweis stehen, wenn sich das Streichen nicht speichern lässt', async (t) => {
-  const { disk, start, asks, again, now, until } = await setUp(t), first = await start(), lost = await asks(first, 'Verloren');
-  await first.confirm(lost.number);
+test('eins von zweien ist draußen, auch nach einem Neustart, obwohl sich das nie speichern ließ', async (t) => {
+  const { disk, start, joins, again, names, until } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren'), other = await joins(first, 'Bleibt');
   disk.full = true;
-  await assert.rejects(first.remove(lost.own.shared), /nicht speichern/);
-  assert.equal(now(first).state, 'on');
-  assert.deepEqual(now(first).phones.map((p) => p.name), ['Verloren']);
-  assert.match(now(first).message!, /Noch nicht gestrichen: Verloren/);
+  await first.remove(lost.own.shared);
+  assert.deepEqual(names(first), ['Bleibt']);
   await assert.rejects(again(lost));
-  first.close();
+  // Das andere arbeitet weiter, bis der Belegritter endet.
+  assert.equal(await again(other), 200);
+  await until(() => !disk.stored);
+  await first.end();
   const second = await start();
-  await until(() => now(second).online);
-  assert.deepEqual(now(second).phones.map((p) => p.name), ['Verloren']);
-  disk.full = false;
-  assert.deepEqual(await second.remove(lost.own.shared), { state: 'off', online: false, phones: [] });
-  assert.deepEqual(disk.stored, { key: 'k', organizationId: 'o' });
+  assert.deepEqual(names(second), []);
+  await assert.rejects(again(lost));
 });
 
-test('ein gesperrtes Handy verschwindet auch, wenn danach etwas anderes gespeichert wird', async (t) => {
-  const { disk, start, asks, now } = await setUp(t), phones = await start(), lost = await asks(phones, 'Verloren');
-  await phones.confirm(lost.number);
+test('gelingt das Speichern später, bleibt das andere Handy über den Neustart gekoppelt', async (t) => {
+  const { disk, start, joins, again, names, kept, until } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren'), other = await joins(first, 'Bleibt');
   disk.full = true;
-  await assert.rejects(phones.remove(lost.own.shared));
+  await first.remove(lost.own.shared);
+  await until(() => !disk.stored);
   disk.full = false;
-  const next = await asks(phones, 'Neu');
-  await phones.confirm(next.number);
-  assert.deepEqual([now(phones).phones.map((p) => p.name), now(phones).message, disk.stored.phones?.phones.map((p) => p.name)], [['Neu'], undefined, ['Neu']]);
+  await until(() => kept().length > 0);
+  assert.deepEqual(kept(), ['Bleibt']);
+  // Danach ist Ruhe.
+  const { writes } = disk;
+  await sleep(100);
+  assert.equal(disk.writes, writes);
+  await first.end();
+  const second = await start();
+  assert.deepEqual([names(second), await again(other)], [['Bleibt'], 200]);
+  await assert.rejects(again(lost));
+});
+
+test('zwei schnell nacheinander entfernt: Beide bleiben draußen, das dritte bleibt', async (t) => {
+  const { disk, start, joins, again, names, kept, until } = await setUp(t), first = await start(), a = await joins(first, 'A'), b = await joins(first, 'B'), c = await joins(first, 'C');
+  const slow = Promise.withResolvers<void>();
+  disk.slow = slow.promise;
+  await Promise.all([first.remove(a.own.shared), first.remove(b.own.shared)]);
+  assert.deepEqual(names(first), ['C']);
+  disk.slow = undefined;
+  slow.resolve();
+  await until(() => kept().length === 1);
+  await first.end();
+  await start();
+  assert.equal(await again(c), 200);
+  for (const gone of [a, b]) await assert.rejects(again(gone));
+});
+
+test('entfernt, während ein anderes gerade gekoppelt wird: Eins geht, eins kommt', async (t) => {
+  const { disk, start, asks, joins, again, names, kept, until } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren'), next = await asks(first, 'Neu');
+  const slow = Promise.withResolvers<void>();
+  disk.slow = slow.promise;
+  const joining = first.confirm(next.number);
+  await until(() => disk.writes === 2);
+  await first.remove(lost.own.shared);
+  await assert.rejects(again(lost));
+  disk.slow = undefined;
+  slow.resolve();
+  await joining;
+  assert.deepEqual(names(first), ['Neu']);
+  await until(() => kept().length === 1);
+  await first.end();
+  assert.deepEqual(kept(), ['Neu']);
+  await start();
+  assert.equal(await again(next), 200);
+  await assert.rejects(again(lost));
+});
+
+test('nach dem letzten gleich ein neues gekoppelt: Das Löschen nimmt das neue nicht mit', async (t) => {
+  const { disk, start, joins, again, kept } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren');
+  disk.readOnly = true;
+  await first.remove(lost.own.shared);
+  await sleep(50);
+  disk.readOnly = false;
+  const next = await joins(first, 'Neu');
+  await sleep(100);
+  await first.end();
+  assert.deepEqual(kept(), ['Neu']);
+  await start();
+  assert.equal(await again(next), 200);
+  await assert.rejects(again(lost));
+});
+
+test('hängt das Speichern, geht nach dem Entfernen und Beenden trotzdem nichts mehr auf', async (t) => {
+  const { disk, start, joins, again, names } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren');
+  await joins(first, 'Bleibt');
+  const slow = Promise.withResolvers<void>();
+  disk.slow = slow.promise;
+  await first.remove(lost.own.shared);
+  await first.end();
+  assert.equal(disk.stored, undefined);
+  slow.resolve();
+  await sleep(20);
+  const second = await start();
+  assert.deepEqual(names(second), []);
+  await assert.rejects(again(lost));
+});
+
+test('ein Koppeln, das zu lange dauert, gilt auch später nicht', async (t) => {
+  const { disk, start, asks, joins, kept, until } = await setUp(t, { limitMs: 60 }), first = await start();
+  await joins(first, 'Bleibt');
+  const next = await asks(first, 'Zu spät'), slow = Promise.withResolvers<void>();
+  disk.slow = slow.promise;
+  const joining = first.confirm(next.number);
+  await until(() => disk.writes === 2);
+  disk.slow = undefined;
+  await assert.rejects(joining, /nicht gekoppelt/);
+  slow.resolve();
+  await until(() => disk.writes === 3);
+  await sleep(20);
+  assert.deepEqual(kept(), ['Bleibt']);
+});
+
+test('lässt sich die Datei gerade nicht löschen, versucht er es weiter, und das Handy bleibt solange draußen', async (t) => {
+  const { disk, start, joins, again, kept, until } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren');
+  disk.readOnly = true;
+  await first.remove(lost.own.shared);
+  await sleep(60);
+  assert.deepEqual(kept(), ['Verloren']);
+  await assert.rejects(again(lost));
+  disk.readOnly = false;
+  await until(() => !disk.stored);
 });
 
 test('ohne Vermittler gibt es den Zugang nicht', async () => {
-  const phones = new Phones({ addresses: phoneAddresses({ BELEGRITTER_VERMITTLER: 'https://vermittler.example' }), access: { read: () => assert.fail('liest nichts'), write: () => assert.fail('schreibt nichts') }, changed: () => undefined });
+  const phones = new Phones({ addresses: phoneAddresses({ BELEGRITTER_VERMITTLER: 'https://vermittler.example' }), store: { read: () => assert.fail('liest nichts'), write: () => assert.fail('schreibt nichts'), clear: () => assert.fail('löscht nichts') }, changed: () => undefined });
   await phones.open(() => assert.fail('fragt nichts'));
   assert.deepEqual([phones.setup, await phones.pair()], [{ state: 'unavailable' }, { state: 'unavailable' }]);
 });

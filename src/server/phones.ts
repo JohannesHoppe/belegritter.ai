@@ -1,8 +1,7 @@
 import { dayOf } from '../core/day.ts';
 import { qrCode } from '../core/qr.ts';
-import { explain } from '../core/words.ts';
 import { newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../remote/host.ts';
-import { keep, type AccessStore } from './connection.ts';
+import { PhoneKeeper, type PhoneStore } from './phoneStore.ts';
 import type { PhoneSetup } from './protocol.ts';
 import { Refused } from './workbench.ts';
 
@@ -11,27 +10,27 @@ export interface PhoneAddresses { relay: string; app: string }
 /** Ohne beide Adressen gibt es den Zugang vom Handy nicht. */
 export const phoneAddresses = ({ BELEGRITTER_VERMITTLER: relay, BELEGRITTER_HANDY: app }: NodeJS.ProcessEnv): PhoneAddresses | undefined => relay && app ? { relay, app } : undefined;
 
-const stillPaired = (names: string[]) => `Noch nicht gestrichen: ${names.join(', ')}. Der Zugang ist gesperrt, solange der Belegritter läuft. Nach einem Neustart wäre er wieder offen. Bitte noch einmal streichen.`;
+interface PhoneTools { addresses: PhoneAddresses | undefined; store: PhoneStore; changed: () => void; today?: () => string; retryMs?: number; limitMs?: number }
 
 /** Der Zugang vom Handy. Aus, bis der Nutzer ein Handy koppelt; bis dahin spricht Belegritter nicht mit dem Vermittler. */
 export class Phones {
-  readonly #tools: { addresses: PhoneAddresses | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number };
+  readonly #tools: PhoneTools; readonly #keeper: PhoneKeeper;
   #local: Local | undefined; #host: PhoneHost | undefined;
 
-  constructor(tools: { addresses: PhoneAddresses | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number }) { this.#tools = tools; }
+  constructor(tools: PhoneTools) { this.#tools = tools; this.#keeper = new PhoneKeeper(tools.store, tools); }
 
   get setup(): PhoneSetup { return this.#tools.addresses ? this.#now : { state: 'unavailable' }; }
 
   get #now(): Extract<PhoneSetup, { online: boolean }> {
-    return { state: this.#host ? 'on' : 'off', online: this.#host?.online ?? false, phones: this.#host?.phones.map(({ shared, ...rest }) => ({ id: shared, ...rest })) ?? [], ...(this.#host?.asking ? { asking: this.#host.asking } : {}), ...(this.#host?.unsaved.length ? { message: stillPaired(this.#host.unsaved) } : {}) };
+    return { state: this.#host ? 'on' : 'off', online: this.#host?.online ?? false, phones: this.#host?.phones.map(({ shared, ...rest }) => ({ id: shared, ...rest })) ?? [], ...(this.#host?.asking ? { asking: this.#host.asking } : {}) };
   }
 
   /** Beim Start: verbinden, falls schon ein Handy gekoppelt ist. */
   async open(local: Local): Promise<void> {
     this.#local = local;
     if (!this.#tools.addresses) return;
-    // Lässt sich der Speicher nicht lesen, sagt das schon die Verbindung zu Lexware.
-    const access = await this.#tools.access.read().then((a) => a?.phones, () => undefined);
+    // Lässt sich die Datei nicht lesen, kommt kein Handy herein, und der Nutzer koppelt neu.
+    const access = await this.#keeper.read().catch(() => undefined);
     if (access?.phones.length && !this.#host) this.#start(this.#tools.addresses.relay, access);
   }
 
@@ -47,8 +46,9 @@ export class Phones {
   async confirm(number: string): Promise<PhoneSetup> {
     if (this.#host?.asking?.number !== number) throw new Refused('phone', 'Das Handy wartet nicht mehr. Lass dir bitte einen neuen QR-Code zeigen.');
     try { await this.#host.confirm(number); } catch (error) {
-      if (this.#host?.phones.length === 0) this.close();
-      throw new Refused('phone', `Das Handy ist nicht gekoppelt, weil sich das nicht speichern ließ. ${explain(error)}`);
+      if (this.#host?.needed === false) this.close();
+      console.error('Handy nicht gekoppelt:', error instanceof Error ? error.message : '');
+      throw new Refused('phone', 'Das Handy konnte nicht gekoppelt werden. Versuch es bitte noch einmal.');
     }
     return this.setup;
   }
@@ -56,24 +56,28 @@ export class Phones {
   /** Abgelehnt oder abgebrochen. Danach braucht es einen neuen QR-Code. */
   async cancel(): Promise<PhoneSetup> {
     this.#host?.cancel();
-    if (this.#host?.phones.length === 0) this.close();
+    if (this.#host?.needed === false) this.close();
     return this.setup;
   }
 
+  /** Gelingt immer: Das Handy ist sofort draußen und bleibt es. */
   async remove(id: string): Promise<PhoneSetup> {
-    try { await this.#host?.remove(id); } catch (error) { throw new Refused('phone', `Das Streichen ließ sich nicht speichern. ${explain(error)}`); }
-    if (this.#host?.phones.length === 0) this.close();
+    this.#host?.remove(id);
+    if (this.#host?.needed === false) this.close();
     this.#tools.changed();
     return this.setup;
   }
 
   close(): void { this.#host?.close(); this.#host = undefined; }
 
+  /** Vor dem Beenden: trennen und Entferntes sicher vergessen. */
+  async end(): Promise<void> { this.close(); await this.#keeper.end(); }
+
   #start(relay: string, access: PhoneAccess): PhoneHost {
     const host = this.#host = new PhoneHost({
       relay, access, today: this.#tools.today ?? (() => dayOf()), ...(this.#tools.retryMs === undefined ? {} : { retryMs: this.#tools.retryMs }),
       local: (request) => this.#local!(request),
-      keep: (next) => keep(this.#tools.access, 'phones', next.phones.length ? next : undefined),
+      keep: (next, saved, before) => this.#keeper.save(next, saved, before), forget: (rest) => { this.#keeper.forget(rest); },
       changed: this.#tools.changed,
     });
     void host.run();

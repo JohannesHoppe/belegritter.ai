@@ -37,7 +37,7 @@ import { QuestionStore } from '../storage/questionStore.ts';
 import { RhythmStore } from '../storage/rhythmStore.ts';
 import { RuleStore } from '../storage/ruleStore.ts';
 import { TextStore } from '../storage/textStore.ts';
-import { askForFolder, fileStore, memoryStore, shellStore, type Shell } from './accessStore.ts';
+import { askForFolder, fileStore, shellPhones, shellStore, type Shell } from './accessStore.ts';
 import { Chat } from './chat.ts';
 import { Connection } from './connection.ts';
 import { Speech } from '../speech/speech.ts';
@@ -46,6 +46,7 @@ import { LexwareWindow } from './lexwareWindow.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, practiceBusiness, type Practice } from './practice.ts';
 import { phoneAddresses, Phones } from './phones.ts';
+import { memoryPhones } from './phoneStore.ts';
 import { Postbox } from './postbox.ts';
 import type { Job } from './protocol.ts';
 import { Rhythm } from './rhythm.ts';
@@ -61,7 +62,7 @@ try {
   // Nur bei der Entwicklung (docs/mitschnitt.md). In den fertigen Installern fehlt dieser Teil.
   const recording = args.includes('--mitschnitt') ? (await import('../debug/startRecording.ts')).startRecording(recordingDir(settings.trial), { ...settings, node: process.version, platform: process.platform }) : undefined;
   const watch = <T extends object>(target: T, name: string): T => recording?.watch(target, name) ?? target;
-  const safe = shell && !env.BELEGRITTER_KEY_FILE ? shellStore(shell) : undefined, access = safe ?? fileStore(env.BELEGRITTER_KEY_FILE);
+  const access = shell && !env.BELEGRITTER_KEY_FILE ? shellStore(shell) : fileStore(env.BELEGRITTER_KEY_FILE);
   const { database: path, logbook: logPath } = storagePaths(settings.trial);
   for (const p of [path, logPath]) await mkdir(dirname(p), { recursive: true, mode: 0o700 });
   const lock = holdLock(path);
@@ -100,8 +101,8 @@ try {
   const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models, live.signal) }, 'local');
   const searches = new MailStore(path), shares = new ShareStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, signal: () => live.signal, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
-  // Ohne die Verschlüsselung des Betriebssystems gelten Kopplungen nur bis zum Beenden, dann hat auch ein gestrichenes Handy keinen Zugang mehr.
-  const phones = new Phones({ addresses: phoneAddresses(env), access: safe ?? memoryStore(), changed: () => live.send({ type: 'changed', what: ['phones'] }) });
+  // Ohne die Verschlüsselung des Betriebssystems gelten Kopplungen nur bis zum Beenden.
+  const phones = new Phones({ addresses: phoneAddresses(env), store: shell && !env.BELEGRITTER_KEY_FILE ? shellPhones(shell) : memoryPhones(), changed: () => live.send({ type: 'changed', what: ['phones'] }) });
   const workbench = watch(new Workbench({
     ...stores, company, tariff, subscription, shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());
@@ -171,7 +172,8 @@ try {
   else console.log(`Der Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
     rhythm.stop();
-    phones.close();
+    // Vor allem anderen, damit ein entferntes Handy auch dann draußen bleibt, wenn der Rest noch dauert.
+    await phones.end();
     speech.close();
     // Ein angefangener Schritt läuft zu Ende, sonst bliebe offen, ob Lexware ihn ausgeführt hat.
     live.finish();

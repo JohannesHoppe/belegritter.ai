@@ -20,7 +20,7 @@ async function setUp(t: TestContext, local: Local = () => Promise.resolve(Respon
   await once(server, 'listening');
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, passed: string[] = [];
   let access = await newPhoneAccess();
-  const listening = (get: PhoneAccess) => new PhoneHost({ relay: address, access: get, keep: (a) => { access = a; return Promise.resolve(); }, local, today: () => '2026-12-29', retryMs: 20, ...tools });
+  const listening = (get: PhoneAccess) => new PhoneHost({ relay: address, access: get, keep: (next, saved) => { access = next(); saved(); return Promise.resolve(); }, forget: (rest) => { access = rest(); }, local, today: () => '2026-12-29', retryMs: 20, ...tools });
   const host = listening(access);
   void host.run();
   t.after(() => { host.close(); server.close(); server.closeAllConnections(); });
@@ -83,7 +83,7 @@ test('ein Strom von Ereignissen kommt laufend an und endet am Rechner, wenn das 
   await until(() => ended);
 });
 
-test('ein QR-Code gilt einmal, ein fremdes Handy kommt nicht hinein, ein gestrichenes nie wieder', async (t) => {
+test('ein QR-Code gilt einmal, ein fremdes Handy kommt nicht hinein, ein entferntes nie wieder', async (t) => {
   const { host, connect, again } = await setUp(t), code = host.pair();
   const line = await connect(code);
   await assert.rejects(connect(code, await newPair()), /neuen QR-Code/);

@@ -9,7 +9,7 @@ import { day } from '../../shared/format';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { UiToast } from '../../ui/toast/ui-toast';
 
-/** Der Zugang vom Handy: koppeln, sehen, wer dabei ist, und wieder streichen. Nur am Rechner. */
+/** Der Zugang vom Handy: koppeln, sehen, wer dabei ist, und wieder entfernen. Nur am Rechner. */
 @Component({
   selector: 'app-phone-card',
   imports: [MatButtonModule, MatIconModule],
@@ -74,10 +74,10 @@ export class PhoneCard implements OnDestroy {
 
   async remove(phone: PhoneRow): Promise<void> {
     const sure = await this.confirm.confirm({
-      title: `${phone.name} streichen?`,
+      title: `${phone.name} entfernen?`,
       message:
         'Dieses Handy kommt dann nicht mehr an deine Buchhaltung. Du kannst es jederzeit neu koppeln.',
-      confirmText: 'Handy streichen',
+      confirmText: 'Handy entfernen',
       type: 'warning',
     });
     if (!sure) return;
