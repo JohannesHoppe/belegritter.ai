@@ -110,7 +110,7 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   // Ein erreichtes Ausgabenlimit: bei OpenAI steht daneben noch die Art für leeres Guthaben, bei Anthropic sieht es aus wie zu viele Anfragen.
   await assert.rejects(ask(mindAt('openai'), () => reply({ error: { message: 'x', type: 'insufficient_quota', code: 'project_spend_limit_exceeded' } }, 429), { steadily }), /Dein Ausgabenlimit bei OpenAI ist erreicht/);
   await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'rate_limit_error', message: 'x', details: { error_code: 'enforced_spend_limit_reached' } } }, 429), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht/);
-  await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'invalid_request_error', message: 'You have reached your specified API usage limits.' } }, 400), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht/);
+  await assert.rejects(ask(mindAt('anthropic'), () => reply({ type: 'error', error: { type: 'invalid_request_error', message: 'You have reached your specified API usage limits.' } }, 400), { steadily }), /Dein Ausgabenlimit bei Anthropic ist erreicht\. Heb es dort bitte an, oder warte, bis es neu beginnt\.$/);
   await assert.rejects(ask(mindAt('scaleway'), () => reply({ error: { message: 'Model Locked', code: 423 } }, 423), { steadily }), /Bei Scaleway fehlt Guthaben oder eine Zahlungsart/);
   // Hetzner antwortet teils als bloßer Text und nennt ein verschwundenes Modell genauso wie einen falschen Schlüssel.
   await assert.rejects(ask(mindAt('hetzner'), () => new Response('ResourceExhausted - token limit exceeded', { status: 429 }), { steadily }), /Dein Ausgabenlimit bei Hetzner ist erreicht/);
@@ -127,6 +127,18 @@ test('jeder Fehler nennt den Anbieter und was zu tun ist, und gegen leeres Gutha
   assert.equal(patient, 1);
   await assert.rejects(ask(mindAt('google'), () => reply({ error: { code: 403, message: 'x', status: 'PERMISSION_DENIED' } }, 403)), /Google nimmt deinen Schlüssel nicht mehr an/);
   await assert.rejects(ask({ provider: 'local', at: 'http://127.0.0.1:9/v1', model: 'belegritter-qwen3:8b' }, () => reply({})), /auf deinem Rechner antwortet nicht\. Starte bitte das Programm, in dem „qwen3:8b“ läuft/);
+});
+
+test('nennt der Anbieter, wann sein Limit neu beginnt, erfährt es der Nutzer, bei einer kurzen Pause nicht', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 29, 13, 0) });
+  const ask = (id: CloudId, status: number, body: unknown, headers: Record<string, string> = {}) => { t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })); return assistantWith(thinkingWith(mindAt(id), { steadily: (work) => work() }))(turn([])); };
+  const back = new Date(2027, 0, 1, 1, 0).toISOString(), busy = { error: { message: 'x' } };
+  await assert.rejects(ask('anthropic', 400, { type: 'error', error: { type: 'invalid_request_error', message: `You have reached your specified API usage limits. You will regain access on ${back.slice(0, 10)} at ${back.slice(11, 16)} UTC.` } }), /Dein Ausgabenlimit bei Anthropic ist erreicht\. Heb es dort bitte an\. Weiter geht es am 01\.01\.2027 um 1:00 Uhr\.$/);
+  await assert.rejects(ask('google', 429, { error: { message: 'Quota exceeded. Please retry in 5h18m24s.' } }), /Bei Google ist gerade dein Limit erreicht\. Weiter geht es um 18:19 Uhr\. Sofort weiter geht es mit einem anderen Anbieter\.$/);
+  await assert.rejects(ask('google', 429, { error: { details: [{ retryDelay: '39600s' }] } }), /Weiter geht es morgen um 0:00 Uhr/);
+  for (const headers of [{ 'retry-after': '7200' }, { 'retry-after-ms': '7200000' }, { 'retry-after': new Date(2026, 11, 29, 15, 0).toUTCString() }] as Record<string, string>[]) await assert.rejects(ask('openai', 429, busy, headers), /Bei OpenAI ist gerade dein Limit erreicht\. Weiter geht es um 15:00 Uhr/);
+  await assert.rejects(ask('mistral', 402, { message: 'x' }, { 'retry-after': '7200' }), /Sieh dort bitte nach\. Weiter geht es um 15:00 Uhr\.$/);
+  await assert.rejects(ask('openai', 429, busy, { 'retry-after': '20' }), /Versuch es bitte in ein paar Minuten noch einmal\.$/);
 });
 
 test('Schlüssel und Modell werden geprüft, ohne dass ein Wort des Nutzers hinausgeht', async () => {
@@ -181,7 +193,8 @@ test('wann es nach dem Tageslimit weitergeht, sagt er in der Uhrzeit dieses Rech
   const late = new Date(2026, 11, 28, 23, 9, 8);
   assert.equal(againAt(110 * 60_000 + 52_000, late), 'Weiter geht es morgen um 1:00 Uhr.');
   assert.equal(againAt(30_000, late), 'Weiter geht es um 23:10 Uhr.');
-  for (const unknown of [undefined, 48 * 3_600_000]) assert.equal(againAt(unknown, late), 'Meistens geht es am nächsten Tag weiter.');
+  assert.equal(againAt(4 * 24 * 3_600_000, late), 'Weiter geht es am 01.01.2027 um 23:10 Uhr.');
+  for (const unknown of [undefined, 90 * 24 * 3_600_000]) assert.equal(againAt(unknown, late), undefined);
 });
 
 test('OpenRouter: Bezahlte Modelle laufen nur bei Firmen, die nichts sammeln, und ein aufgebrauchtes Tageslimit wartet niemand ab', async (t) => {

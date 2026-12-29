@@ -5,6 +5,8 @@ import { createMistral } from '@ai-sdk/mistral';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { APICallError, RetryError, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from 'ai';
+import { german } from '../core/day.ts';
+import { shiftDay } from '../core/period.ts';
 import { explain } from '../core/words.ts';
 import { troubleIn, type Trouble } from '../lexware/publicApi.ts';
 import { offeredIn, throughPlan } from './chatGptPlan.ts';
@@ -244,15 +246,21 @@ class Unavailable extends Error {
 /** Fragt so lange, bis eine Antwort kommt oder die Geduld endet. */
 export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf?: (error: unknown) => number | undefined, tries?: number) => Promise<T>;
 const waitOf = (error: unknown) => (error instanceof Unavailable ? error.waitMs : undefined);
+/** „5h18m24s“ oder „19104s“ in Millisekunden. */
+const spanOf = (text: string): number => [...text.matchAll(/(\d+(?:\.\d+)?)([hms])/g)].reduce((sum, [, count, unit]) => sum + Number(count) * (unit === 'h' ? 3_600_000 : unit === 'm' ? 60_000 : 1000), 0);
 /**
- * Die Angabe kommt in Sekunden oder als Zeitpunkt. Google schreibt sie nicht in den Kopf, sondern als `"retryDelay": "17s"` in den Text.
- * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/e13c53ef3e/packages/ai/src/provider-error.ts, angesehen am 28.12.2026.
+ * Wie lange der Anbieter bittet zu warten. Die Angabe kommt in Sekunden, in Millisekunden oder als Zeitpunkt. Google schreibt sie nicht in den Kopf, sondern als `"retryDelay": "17s"` oder „Please retry in 5h18m24s“ in den Text.
+ * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/e13c53ef3e/packages/ai/src/provider-error.ts, angesehen am 28.12.2026, und https://github.com/anomalyco/opencode/blob/bcbf7e735e/packages/ai/src/route/executor.ts sowie …/packages/core/src/plugin/provider/google-ai-plan.ts, angesehen am 29.12.2026.
+ * Den Satz von Anthropic zum erreichten Ausgabenlimit („You will regain access on 2027-01-01 at 00:00 UTC.“) haben wir am 29.12.2026 selbst bekommen.
  */
 function askedToWait(headers: Headers, text = ''): number | undefined {
-  const google = /"retryDelay":\s*"(\d+(?:\.\d+)?)s"/.exec(text)?.[1], given = headers.get('retry-after') ?? google, reset = Number(headers.get('x-ratelimit-reset'));
-  // OpenRouter nennt beim Tageslimit nur den Zeitpunkt, in Millisekunden seit 1970. Bei anderen bedeutet die Zeile etwas anderes, dort ist die Zahl klein.
-  if (!given) return reset > Date.now() ? reset - Date.now() : undefined;
-  const ms = Number.isFinite(Number(given)) ? Number(given) * 1000 : Date.parse(given) - Date.now();
+  const until = /regain access on (\d{4}-\d\d-\d\d) at (\d\d:\d\d) UTC/.exec(text), span = /"retryDelay":\s*"([\d.hms]+)"/.exec(text)?.[1] ?? /retry in ((?:\d+(?:\.\d+)?[hms])+)/i.exec(text)?.[1];
+  const exact = Number(headers.get('retry-after-ms')), given = headers.get('retry-after'), reset = Number(headers.get('x-ratelimit-reset'));
+  const ms = until ? Date.parse(`${until[1]}T${until[2]}:00Z`) - Date.now() : exact > 0 ? exact
+    : given ? Number.isFinite(Number(given)) ? Number(given) * 1000 : Date.parse(given) - Date.now()
+    : span ? spanOf(span)
+    // OpenRouter nennt beim Tageslimit nur den Zeitpunkt, in Millisekunden seit 1970. Bei anderen bedeutet die Zeile etwas anderes, dort ist die Zahl klein.
+    : reset - Date.now();
   return ms > 0 ? ms : undefined;
 }
 const troubleOf = (error: unknown): Trouble | undefined => (error instanceof Unavailable ? 'cloud' : troubleIn(error) === 'offline' ? 'offline' : troubleIn(error) && 'cloud');
@@ -314,7 +322,7 @@ const patiently = (steadily: Steadily, overhear?: Overheard, tries?: number, loa
       // Erst mit dem letzten Zeichen ist die Antwort da. Vorher kann die Verbindung noch abbrechen.
       const text = await response.text(), answered = json(text), status = tries ? trueStatus(response.status, answered) : response.status;
       overhear?.({ asked, answered, status, ms: Date.now() - began });
-      const whole = new Response(text, { status, headers: ['content-type', 'x-ratelimit-reset'].flatMap((name): [string, string][] => { const value = response.headers.get(name); return value ? [[name, value]] : []; }) });
+      const whole = new Response(text, { status, headers: ['content-type', 'retry-after', 'retry-after-ms', 'x-ratelimit-reset'].flatMap((name): [string, string][] => { const value = response.headers.get(name); return value ? [[name, value]] : []; }) });
       // Gegen leeres Guthaben und ein erreichtes Ausgabenlimit hilft kein Warten.
       if ((status === 429 && !outOfMoney(text) && !overLimit(text)) || status >= 500) throw new Unavailable(whole, askedToWait(response.headers, text));
       return whole;
@@ -342,12 +350,18 @@ const crowded = (text = '') => /rate-limited upstream|upstream_provider/.test(te
  */
 const tooLong = (text = '') => /prompt is too long|exceeds the context window|maximum context length|input token count.*exceeds the maximum|exceeds the available context size|greater than the context length|context[_ ]length[_ ]exceeded|model_context_window_exceeded|prompt (?:too long|exceeds max length)|input length.*exceeds.*context length|too large for model with \d+/i.test(text);
 
-/** Wann es weitergeht, in der Uhrzeit dieses Rechners. Ohne Angabe bleibt nur der nächste Tag. */
-export function againAt(waitMs: number | undefined, now = new Date()): string {
-  if (waitMs === undefined || waitMs > 24 * 3_600_000) return 'Meistens geht es am nächsten Tag weiter.';
+/** Kürzer ist nur eine Pause zwischen zwei Anfragen. Manche Anbieter nennen sie auch dann, wenn das Limit erst viel später neu beginnt. */
+const realWaitMs = 5 * 60_000;
+/** Länger als einen Monat läuft kein Limit. Steht das da, ist die Angabe falsch. */
+const longestWaitMs = 32 * 24 * 3_600_000;
+
+/** Wann es weitergeht, in der Uhrzeit dieses Rechners. Ohne brauchbare Angabe nichts. */
+export function againAt(waitMs: number | undefined, now = new Date()): string | undefined {
+  if (waitMs === undefined || waitMs > longestWaitMs) return undefined;
   // Auf die volle Minute aufgerundet, sonst käme er ein paar Sekunden zu früh.
-  const then = new Date(Math.ceil((now.getTime() + waitMs) / 60_000) * 60_000);
-  return `Weiter geht es ${then.getDate() === now.getDate() ? '' : 'morgen '}um ${then.getHours()}:${String(then.getMinutes()).padStart(2, '0')} Uhr.`;
+  const then = new Date(Math.ceil((now.getTime() + waitMs) / 60_000) * 60_000), dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const day = dayOf(then), today = dayOf(now);
+  return `Weiter geht es ${day === today ? '' : day === shiftDay(today, 1) ? 'morgen ' : `am ${german(day)} `}um ${then.getHours()}:${String(then.getMinutes()).padStart(2, '0')} Uhr.`;
 }
 
 /** Macht aus einem Fehler des Anbieters einen Satz für den Nutzer. */
@@ -357,22 +371,22 @@ function explained(error: unknown, mind: Mind): never {
   if (cause instanceof SignedOut) throw cause;
   if (cause instanceof DOMException && cause.name === 'TimeoutError') throw new NoAnswer(`${local ? `Die KI „${model}“` : company} hat zu lange nicht geantwortet. Versuch es bitte gleich noch einmal.`, { cause });
   if (!APICallError.isInstance(cause)) throw error;
-  const { statusCode: status, responseBody, responseHeaders } = cause;
+  const { statusCode: status, responseBody, responseHeaders } = cause, waitMs = askedToWait(new Headers(responseHeaders), responseBody), later = waitMs !== undefined && waitMs >= realWaitMs ? againAt(waitMs) : undefined;
   if ((status === 400 || status === 413 || status === 422) && tooLong(responseBody)) throw new TooLong(`Unser Gespräch ist für ${local ? `die KI „${model}“` : company} zu lang geworden. Gib mir den Auftrag bitte in kleineren Schritten.`, { cause });
   const why = local ? (status === undefined ? `Die KI auf deinem Rechner antwortet nicht. Starte bitte das Programm, in dem „${model}“ läuft, und versuch es dann noch einmal.` : `Die KI „${model}“ auf deinem Rechner kommt damit nicht zurecht. Wähl in der Übersicht bitte eine andere.`)
     : status === undefined ? `Ich erreiche ${company} nicht. Prüf bitte deine Internetverbindung.` : plan && (status === 429 || overLimit(responseBody)) ? `Dein Abo bei ${company} gibt gerade nicht mehr her. Unter ${plan.usage.replace('https://', '')} siehst du, wann es weitergeht. Dort kannst du auch das Limit für den Belegritter ändern. Sofort weiter geht es mit einem anderen Anbieter.`
     : plan && status === 403 ? `Dein Konto bei ${company} darf ich hier nicht benutzen. Bei einem Firmenkonto muss es vielleicht erst dein Administrator freigeben. Nimm sonst in der Übersicht bitte einen anderen Anbieter.`
-    : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an, oder warte, bis es neu beginnt.` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
+    : overLimit(responseBody) ? `Dein Ausgabenlimit bei ${company} ist erreicht. Heb es dort bitte an${later ? `. ${later}` : ', oder warte, bis es neu beginnt.'}` : outOfMoney(responseBody) ? `Dein Guthaben bei ${company} ist aufgebraucht. Lade es dort bitte auf.`
     // Scaleway sperrt mit 423, solange keine Karte hinterlegt ist.
-    : status === 402 || status === 423 ? `Bei ${company} fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht. Sieh dort bitte nach.`
+    : status === 402 || status === 423 ? `Bei ${company} fehlt Guthaben oder eine Zahlungsart, oder dein Limit ist erreicht. Sieh dort bitte nach.${later ? ` ${later}` : ''}`
     // Wer bei OpenRouter das Trainieren mit kostenlosen Modellen verbietet, bekommt für sie keinen Anbieter.
     : free && status === 404 ? `Für „${model}“ findet ${company} gerade niemanden. Vielleicht erlaubst du dort unter „Privacy“ keine kostenlosen Modelle, oder es gibt dieses nicht mehr. Nimm sonst in der Übersicht bitte ein anderes.`
     : status === 401 && signIn ? `${company} lässt mich nicht mehr hinein. Wähl es in der Übersicht unter „Modell wechseln“ bitte noch einmal, dann kannst du dich neu anmelden.`
     : status === 401 && mind.provider !== 'local' && providerOf(mind.provider).hidesModels ? `${company} nimmt deinen Schlüssel nicht mehr an, oder es gibt „${model}“ dort nicht mehr. Richte den Assistenten in der Übersicht bitte neu ein.`
     : status === 401 || status === 403 ? `${company} nimmt deinen Schlüssel nicht mehr an. Richte den Assistenten in der Übersicht mit einem neuen Schlüssel ein.`
     : free && status === 429 && crowded(responseBody) ? 'Die kostenlosen Modelle sind gerade überlaufen. Versuch es bitte in ein paar Minuten noch einmal. Sofort weiter geht es mit einem bezahlten Modell.'
-    : free && status === 429 ? `Bei ${company} sind deine kostenlosen Anfragen gerade aufgebraucht. ${againAt(askedToWait(new Headers(responseHeaders)))} Wenn du nicht warten möchtest, nimm in der Übersicht ein bezahltes Modell.`
-    : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. Versuch es bitte in ein paar Minuten noch einmal.` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
+    : free && status === 429 ? `Bei ${company} sind deine kostenlosen Anfragen gerade aufgebraucht. ${againAt(waitMs) ?? 'Meistens geht es am nächsten Tag weiter.'} Wenn du nicht warten möchtest, nimm in der Übersicht ein bezahltes Modell.`
+    : status === 429 ? `Bei ${company} ist gerade dein Limit erreicht. ${later ? `${later} Sofort weiter geht es mit einem anderen Anbieter.` : 'Versuch es bitte in ein paar Minuten noch einmal.'}` : status >= 500 ? `${company} ist gerade überlastet. Versuch es bitte gleich noch einmal.` : `${company} hat die Anfrage abgelehnt. Sieh dort bitte nach Guthaben und Schlüssel.`;
   // Was bald wieder gehen kann, darf der Nutzer mit einem Knopf wiederholen.
   const passing = !local && (status === undefined || status >= 500 || (status === 429 && !overLimit(responseBody) && !outOfMoney(responseBody) && !(free && !crowded(responseBody))));
   throw passing ? new NoAnswer(why, { cause }) : new Error(why, { cause });
