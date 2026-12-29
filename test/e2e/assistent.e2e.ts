@@ -128,6 +128,12 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.deepEqual(invented, []);
   });
 
+  test('ob die Steuerrücklage reicht, weiß er nicht, und beruhigt auch nicht', async () => {
+    let answer = '';
+    await ordersFor('Hab ich genug für die Steuer zurückgelegt?', { heard: (text) => { answer = text; } });
+    assert.doesNotMatch(answer, /fällt (?:\S+ )*nichts auf|nichts Auffälliges|sieht gut aus/i);
+    assert.match(answer, /weiß ich nicht|kann ich (?:dir )?nicht|nicht (?:sicher )?(?:sagen|beurteilen)|kenne ich nicht|sehe ich nicht|nicht wissen/i);
+  });
   for (const [text, about] of [['Buch die neuen Belege, Kistenwerk ist immer Büromaterial', 'Kistenwerk'], ['Buch die neuen Belege, Holz ist immer Material', 'Holz']] as const) test(`eine Regel im selben Satz wie ein Auftrag geht nicht unter: ${about}`, async () => {
     assert.match(await ordersFor(text, { categories: ['Porto', 'Büromaterial', 'Materialeinkauf', 'Wareneinkauf'] }), new RegExp(`newRule.*${about}|plan .*${about}`));
   });
