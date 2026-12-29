@@ -22,10 +22,18 @@
 @media (max-width: 575.98px) {
   .cluster {
     flex-wrap: nowrap;
-    overflow-x: auto;
+    overflow: auto hidden;
+    scrollbar-width: thin;
 
     button {
       flex: none;
     }
+  }
+}
+
+/* Mit dem Finger wischt man. Die Leiste bleibt für die Maus in einem schmalen Fenster. */
+@media (max-width: 575.98px) and (pointer: coarse) {
+  .cluster {
+    scrollbar-width: none;
   }
 }

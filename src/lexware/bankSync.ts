@@ -95,7 +95,12 @@ export async function fetchFromBank(page: Page, { logbook, trigger, mayContinue,
   return logbook.finish(entry, result);
 
   async function follow(): Promise<Fetched> {
-    const running = dialog.getByText(/Neue Umsätze werden abgerufen/);
+    /** Alles in einem Blick. Nacheinander gefragt, könnte Lexware dazwischen zur Auswahl zurückspringen, und ein begonnener Abruf sähe aus wie keiner. */
+    const look = () => dialog.first().evaluate((box) => ({
+      choosing: box.querySelector('[data-testid="BankSyncActionButtonStart"]') !== null,
+      running: /Neue Umsätze werden abgerufen/.test(box.textContent ?? ''),
+      unknownWay: (box.textContent ?? '').includes('Unbekannter SCA Fehler'),
+    }), undefined, { timeout: 1000 }).catch(() => undefined);
     const done = page.getByTestId('BankSyncActionButtonDone');
     const began = Date.now();
     let seen = began, asked = false, moved = false, fetching = false;
@@ -105,15 +110,18 @@ export async function fetchFromBank(page: Page, { logbook, trigger, mayContinue,
       if (Date.now() - began > maxMs) return { outcome: 'unclear', detail: 'Der Abruf dauert ungewöhnlich lange. Sieh bitte im Lexware-Fenster nach.', accounts: [] };
       if (await dialog.isVisible()) {
         seen = Date.now();
-        if (await start.isVisible()) {
+        const now = await look();
+        // Es ging gerade zu oder wechselte die Seite. Die nächste Runde sieht, was daraus wurde.
+        if (!now) mayContinue();
+        else if (now.choosing) {
           // Läuft schon ein anderer Abruf, springt Lexware zur Auswahl zurück. Bei mehreren Konten kann davor eines fertig geworden sein.
           if (fetching) return { outcome: 'unclear', detail: 'Lexware hat den Abruf abgebrochen. Vielleicht sind einige Umsätze trotzdem da.', accounts: [] };
           if (moved || Date.now() - began > 10_000) return { outcome: 'failed', detail: 'Lexware hat den Abruf nicht begonnen. Vielleicht läuft schon einer.', accounts: [] };
-        } else if (await running.isVisible()) {
+        } else if (now.running) {
           moved = fetching = true;
           // Jedes weitere Konto kann wieder nach einer TAN fragen.
           asked = false;
-        } else if (await dialog.getByText('Unbekannter SCA Fehler').isVisible()) {
+        } else if (now.unknownWay) {
           return { outcome: 'unclear', detail: 'Lexware kennt das Verfahren nicht, mit dem deine Bank die Freigabe verlangt. Ruf die Umsätze bitte selbst in Lexware ab.', accounts: [] };
         } else {
           moved = true;

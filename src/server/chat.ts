@@ -1926,7 +1926,7 @@ export class Chat {
       text: plan.begun ? `Von dieser Fahrt steht schon ein Teil in Lexware. Soll ich den Rest nachholen?` : `Soll ich diese Fahrt mit ${cents} buchen? Ich schreibe den Eigenbeleg und trage alles als privat bezahlt ein.`,
       items: [
         `${german(trip.date)}${trip.hours ? `, ${trip.hours}` : ''}: ${trip.route}`, `Anlass: ${trip.why}`, `${trip.km} km zu je 0,30 €, macht ${cents}`,
-        ...(trip.deposit ? [`Dazu buche ich denselben Betrag als Privateinlage, das erwartet das Finanzamt bei der Einnahmenüberschussrechnung.${this.#tools.workbench.companyFacts?.profit ? '' : ' Machst du eine Bilanz, sag „ohne Einlage“.'}`] : []),
+        ...(trip.deposit ? [`Dazu buche ich denselben Betrag als Privateinlage, also als Geld, das du aus eigener Tasche in den Betrieb gegeben hast. Das erwartet das Finanzamt bei der Einnahmenüberschussrechnung.${this.#tools.workbench.companyFacts?.profit ? '' : ' Machst du eine Bilanz, sag „ohne Einlage“.'}`] : []),
         ...plan.others.map((o) => `An dem Tag schon gebucht: ${o}`),
       ],
       yes: plan.begun ? 'Rest nachholen' : 'Fahrt buchen',
