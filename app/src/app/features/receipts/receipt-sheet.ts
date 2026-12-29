@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { MatDialogModule } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import type { ReceiptRow } from '@protocol';
@@ -15,7 +16,15 @@ import { receiptState } from './receipt-states';
 /** Ein Beleg im Ganzen: Angaben, Aufteilung und die Begründung. */
 @Component({
   selector: 'app-receipt-sheet',
-  imports: [RouterLink, MatButtonModule, MatDialogModule, UiSheetFrame, Shares, ShowButton],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatDialogModule,
+    MatIconModule,
+    UiSheetFrame,
+    Shares,
+    ShowButton,
+  ],
   template: `
     <ui-sheet-frame [title]="receipt.supplier">
       <div class="top">
@@ -59,7 +68,7 @@ import { receiptState } from './receipt-states';
             [queryParams]="{ beleg: receipt.id }"
             data-testid="receipt-question"
             mat-dialog-close
-            >Frage beantworten</a
+            ><mat-icon svgIcon="question" aria-hidden="true" />Frage beantworten</a
           >
         } @else if (state.view === 'open') {
           <button

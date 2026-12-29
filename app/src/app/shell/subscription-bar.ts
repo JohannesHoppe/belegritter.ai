@@ -20,8 +20,8 @@ import { JobButton } from '../features/shared/job-button';
         rel="noopener noreferrer"
         [attr.data-testid]="'subscription-' + offer.id"
         (click)="order()"
-        >{{ offer.text }}</a
-      >
+        >{{ offer.text }}<mat-icon iconPositionEnd svgIcon="open_in_new" aria-hidden="true"
+      /></a>
     }
     @if (info().ordered) {
       <app-job-button job="checkSubscription" />

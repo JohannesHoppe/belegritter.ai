@@ -16,8 +16,8 @@ import { JobButton } from '../features/shared/job-button';
       target="_blank"
       rel="noopener noreferrer"
       data-testid="tariff-change"
-      >Version wechseln</a
-    >
+      >Version wechseln<mat-icon iconPositionEnd svgIcon="open_in_new" aria-hidden="true"
+    /></a>
     <app-job-button job="checkTariff" />
   `,
   styleUrl: './tariff-bar.scss',

@@ -35,6 +35,7 @@ const LINES = 4;
                 (click)="jump(m.id)"
               >
                 Zur Frage
+                <mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true" />
               </button>
             } @else {
               <p class="text">{{ glued(m.text) }}</p>

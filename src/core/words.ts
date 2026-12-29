@@ -18,6 +18,24 @@ export function besideQuestion(said: string, question: string): string {
   const buttons = /„?Ja“? (?:und|oder) „?Nein|\bKn[oö]pfe?n?\b|^Bitte bestätige\b/;
   return sentences.filter((s, i) => !repeats(s) && !buttons.test(s) && !(again && i === sentences.length - 1 && s.endsWith('?'))).join(' ');
 }
+const bullet = /^\s*(?:[-*•]|\d+[.)])\s+/;
+const plain = (text: string) => (text.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).join(' ');
+/**
+ * Was die KI zu einer Liste schreibt, die der Nutzer eben schon bekam. Zählt sie alle Zeilen noch einmal auf, fällt die Aufzählung samt ihrer Einleitung weg, denn er läse alles doppelt.
+ * Nennt sie nur einen Teil oder etwas Neues, ist das ihre Antwort und bleibt stehen.
+ */
+export function besideList(said: string, list: string[]): string {
+  const lines = said.split('\n'), at = lines.flatMap((line, i) => (bullet.test(line) ? [i] : []));
+  // „Außerdem: 3 Umsätze …“ am Ende einer Liste gibt sie oft als eigenen Satz wieder.
+  const rows = list.filter((row) => !row.startsWith('Außerdem: ')).map(plain), named = at.map((i) => plain(lines[i]!.replace(bullet, '')));
+  const same = (a: string, b: string) => a !== '' && b !== '' && (a.includes(b) || b.includes(a));
+  if (rows.length < 2 || !rows.every((row) => named.some((n) => same(n, row))) || !named.every((n) => list.some((row) => same(n, plain(row))))) return said;
+  const gone = new Set(at);
+  let before = at[0]! - 1;
+  while (before >= 0 && lines[before]!.trim() === '') before--;
+  if (before >= 0 && lines[before]!.trim().endsWith(':')) gone.add(before);
+  return lines.filter((_, i) => !gone.has(i)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 /** Dasselbe im Satz, mit ausgeschriebener Eins: „Ein Beleg ist“, „3 Belege sind“. */
 export const oneOrMany = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 /** Für zwei sagt niemand „Alle 2“. */

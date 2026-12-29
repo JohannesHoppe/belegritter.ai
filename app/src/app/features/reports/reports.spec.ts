@@ -54,6 +54,7 @@ describe('Berichte', () => {
           message: '6 Belege sind noch nicht gebucht.',
           items: ['A', 'B', 'C', 'D', 'E', 'F'],
         },
+        { kind: 'undated' as const, message: 'Ein Beleg hat kein Datum.', items: ['G'] },
       ],
     };
     answer({ ...base, month });
@@ -70,7 +71,8 @@ describe('Berichte', () => {
     ]);
     const todo = get('todo-unchecked');
     expect(todo.textContent).toContain('A; B; C; D und 2 weitere');
-    expect(todo.querySelector('a')?.getAttribute('href')).toBe('/belege');
+    const ways = [...get('month-ways').querySelectorAll('a')];
+    expect(ways.map((way) => way.getAttribute('href'))).toEqual(['/belege']);
     expect(find('reserve')).toBeNull();
 
     // Ändern darf Belegritter hier nichts, also startet auch der Export nicht.

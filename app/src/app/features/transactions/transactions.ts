@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import type { TransactionRow } from '@protocol';
 import { Books } from '../../data/books';
@@ -30,6 +31,7 @@ const CONFIRM: Record<NonNullable<TransactionRow['confirm']>, string> = {
 @Component({
   selector: 'app-transactions',
   imports: [
+    MatIconModule,
     RouterLink,
     UiPage,
     UiDataList,

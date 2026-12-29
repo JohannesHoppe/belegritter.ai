@@ -1548,22 +1548,40 @@ test('eine Zuordnung löst er erst, wenn die Zahlung eindeutig ist und der Nutze
   assert.match(read.last().text, /ändere nichts/);
 });
 
+const bankLine = (id: string, cents: number, more: object = {}) => ({ id, account: 'Burgbank', name: `Firma ${id}`, date: '2026-12-20', purpose: '', cents, state: 'open' as const, ...more });
 test('nach dem Lesen der Umsätze nennt er auch, was ungeklärt ist, und sagt nur dann „fehlt nichts“, wenn es stimmt', async (t) => {
-  const row = (id: string, cents: number, more: object = {}) => ({ id, account: 'Burgbank', name: `Firma ${id}`, date: '2026-12-20', purpose: '', cents, state: 'open' as const, ...more });
-  const told = async (lines: ReturnType<typeof row>[]) => {
+  const told = async (lines: ReturnType<typeof bankLine>[]) => {
     const talk = setUp(t, { lines });
     await carryAndRead(talk, { command: 'readTransactions' });
     return talk.last();
   };
-  const clear = await told([row('a', 5000, { confirm: 'link', match: { sure: false, message: '' } }), row('b', -900, { state: 'assigned' })]);
+  const clear = await told([bankLine('a', 5000, { confirm: 'link', match: { sure: false, message: '' } }), bankLine('b', -900, { state: 'assigned' })]);
   assert.match(clear.text, /Zu keiner Ausgabe fehlt ein Beleg\.$/);
-  const rest = await told([row('c', 94000, { state: 'partial', openCents: 9400 })]);
+  const rest = await told([bankLine('c', 94000, { state: 'partial', openCents: 9400 })]);
   assert.match(rest.text, /Ein Umsatz ist noch ungeklärt:$/);
   assert.doesNotMatch(rest.text, /fehlt/);
   assert.match(rest.items!.join(), /Firma c, 940,00.€ Eingang, davon 94,00.€ offen/);
-  const both = await told([row('d', -1200, { missing: true }), row('e', 7000)]);
+  const both = await told([bankLine('d', -1200, { missing: true }), bankLine('e', 7000)]);
   assert.match(both.text, /Zu einer Ausgabe fehlt ein Beleg\. War davon etwas privat, sag es mir einfach:/);
   assert.equal(both.items!.at(-1), 'Außerdem: Ein Umsatz ist noch ungeklärt.');
+});
+
+test('die Liste steht schon im Gespräch: Zählt die KI sie noch einmal auf, liest der Nutzer sie trotzdem nur einmal', async (t) => {
+  const lines = [bankLine('a', -1200, { missing: true }), bankLine('b', -900, { missing: true })];
+  let calls = 0;
+  const { say, chat, finish } = setUp(t, { lines, assistant: async ({ run, results }) => {
+    if (++calls === 1) { await run({ command: 'readTransactions', said: '' }, 'Umsätze lesen'); return 'NICHTS'; }
+    const items = results().flatMap((shown) => shown.items ?? []);
+    assert.equal(items.length, 2);
+    return `Zu zwei Ausgaben fehlt ein Beleg:\n${items.map((item) => `- ${item}`).join('\n')}\n\nMehr fehlt nicht.`;
+  } });
+  await say('Welche Belege fehlen?');
+  await finish();
+  await chat.settled();
+  assert.equal(calls, 2);
+  const { messages } = chat.page();
+  assert.equal(messages.filter((m) => [m.text, ...m.items ?? []].join().includes('Firma a')).length, 1);
+  assert.equal(messages.at(-1)!.text, 'Mehr fehlt nicht.');
 });
 
 test('hält die Notbremse den Assistenten an, geht es erst nach einem Ja weiter', async (t) => {

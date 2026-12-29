@@ -118,12 +118,18 @@
             @if (t.examples) {
               <p class="muted small">{{ t.examples }}</p>
             }
-            @if (t.link; as link) {
-              <a matButton="outlined" class="way" [routerLink]="link.to">{{ link.label }}</a>
-            }
           </li>
         }
       </ul>
+      @if (ways().length) {
+        <div class="cluster" data-testid="month-ways">
+          @for (way of ways(); track way.to) {
+            <a matButton="outlined" [routerLink]="way.to"
+              >{{ way.label }}<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
+            /></a>
+          }
+        </div>
+      }
     }
     <button
       type="button"

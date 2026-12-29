@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { unknown } from '../src/lexware/transactions.ts';
-import { besideQuestion, explain } from '../src/core/words.ts';
+import { besideList, besideQuestion, explain } from '../src/core/words.ts';
 
 test('volle Festplatte: SQLite und das Dateisystem melden es auf Englisch, der Nutzer liest es auf Deutsch', () => {
   const db = new DatabaseSync(':memory:');
@@ -38,4 +38,11 @@ test('steht die Frage schon mit Knöpfen da, fragt der Text daneben nicht noch e
   assert.equal(besideQuestion('Bitte bestätige das mit Ja. War der andere privat?', question), 'War der andere privat?');
   assert.equal(besideQuestion('Danach schreiben wir das Angebot.', question), 'Danach schreiben wir das Angebot.');
   assert.equal(besideQuestion('Das war am 21. Dezember. Soll ich das so buchen?', question), 'Das war am 21. Dezember.');
+});
+
+test('steht eine Liste schon da, zählt der Text darunter sie nicht noch einmal auf', () => {
+  const list = ['27.12.2026, Tresorwacht GmbH, 57,12 €', '21.12.2026, Burgbank, 0,73 €', 'Außerdem: 3 Umsätze sind noch ungeklärt.'];
+  assert.equal(besideList('Zu zwei Ausgaben fehlt noch ein Beleg:\n\n- 27.12.2026, Tresorwacht GmbH, 57,12 €\n- 21.12.2026, Burgbank, 0,73 €\n\nDie Bankgebühr braucht keinen.', list), 'Die Bankgebühr braucht keinen.');
+  assert.equal(besideList('Hier sind sie:\n1. Tresorwacht GmbH, 57,12 €\n2. Burgbank, 0,73 €', list), '', 'auch ohne Datum und mit Nummern');
+  for (const own of ['Davon fehlt noch:\n- 21.12.2026, Burgbank, 0,73 €', 'So geht es:\n- Tresorwacht GmbH\n- Burgbank\n- Lad beide Belege hoch', 'Zu zwei Ausgaben fehlt ein Beleg.']) assert.equal(besideList(own, list), own, 'ein Teil oder etwas Neues ist seine Antwort');
 });

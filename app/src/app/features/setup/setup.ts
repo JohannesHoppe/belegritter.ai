@@ -12,6 +12,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -27,6 +28,7 @@ import { BusinessChoice } from '../business/business-choice';
 @Component({
   selector: 'app-setup',
   imports: [
+    MatIconModule,
     NgTemplateOutlet,
     ReactiveFormsModule,
     MatButtonModule,

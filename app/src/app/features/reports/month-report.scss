@@ -51,9 +51,8 @@ section + section {
     margin: 0;
     overflow-wrap: anywhere;
   }
+}
 
-  a {
-    display: inline-block;
-    padding: 12px 0;
-  }
+.todos + .cluster {
+  margin: 4px 0 16px;
 }

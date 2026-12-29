@@ -116,13 +116,23 @@ test('Belegritter schreibt keine Logdatei, und nur diese Stellen der Anwendung g
   assert.deepEqual(found.sort(), allowed);
 });
 
-test('innerhalb der Anwendung führt nie ein unterstrichener Link, denn den erwartet man nur zu einer Webseite', async () => {
-  let seen = 0;
+test('ein Weg innerhalb der Anwendung sieht aus wie ein Knopf, und sein Icon zeigt, wohin er führt', async () => {
+  let inside = 0, outside = 0;
   for (const path of files('app/src/app/**/*.{html,ts}').filter((f) => !f.endsWith('.spec.ts'))) {
-    for (const [tag] of readFileSync(join(root, path), 'utf8').matchAll(/<a\b[^>]*\brouterLink\b[^>]*>/gi)) {
-      seen++;
-      assert.match(tag, /\bmatButton\b|mat-list-item|class="(?:tile|shell-brand)"/, path);
+    const source = readFileSync(join(root, path), 'utf8');
+    for (const [, tag = '', body = ''] of source.matchAll(/(<a\s(?:"[^"]*"|[^">])*>)(.*?)<\/a\s*>/gs)) {
+      const within = /\brouterLink\]?=/.test(tag), button = /\bmatButton\b/.test(tag), text = body.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(), where = `${path}: „${text}“`;
+      // Einen unterstrichenen Link erwartet man nur zu einer Webseite.
+      if (within) { inside++; assert.ok(button || /\bmat-list-item\b|class="(?:tile|shell-brand)"/.test(tag), `${where} sieht nicht aus wie ein Knopf`); }
+      if (!button) continue;
+      const icons = body.match(/<mat-icon\b[^>]*>/g) ?? [], end = icons[0]?.includes('iconPositionEnd');
+      assert.equal(icons.length, 1, `${where} braucht genau ein Icon`);
+      if (!within) { outside++; assert.ok(end && icons[0]!.includes('"open_in_new"'), `${where} führt ins Netz`); }
+      else if (icons[0]!.includes('"arrow_forward"')) assert.ok(end, `${where}: der Pfeil steht hinter dem Text`);
+      assert.doesNotMatch(text, /^(?:Weiter|Öffnen)$/, `${where} nennt das Ziel nicht`);
     }
+    // Auch ein Sprung auf derselben Seite führt woandershin.
+    for (const [whole] of source.matchAll(/<(a|button)\s(?:"[^"]*"|[^">])*>\s*Zu[mr]? .*?<\/\1\s*>/gs)) assert.match(whole, /iconPositionEnd\s+svgIcon="arrow_forward"/, path);
   }
-  assert.ok(seen > 5);
+  assert.ok(inside > 5 && outside > 5);
 });

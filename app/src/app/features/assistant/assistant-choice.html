@@ -115,8 +115,11 @@
             target="_blank"
             rel="noopener noreferrer"
             data-testid="assistant-sign-in-page"
-            >Seite noch einmal öffnen</a
-          >
+            >Seite noch einmal öffnen<mat-icon
+              iconPositionEnd
+              svgIcon="open_in_new"
+              aria-hidden="true"
+          /></a>
         </div>
       } @else if (p.signIn && !keyKnown()) {
         <p data-testid="assistant-sign-in">
@@ -137,8 +140,8 @@
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="assistant-way"
-                >{{ step.page }}</a
-              >
+                >{{ step.page }}<mat-icon iconPositionEnd svgIcon="open_in_new" aria-hidden="true"
+              /></a>
               <br />{{ step.text }}
             </li>
           }

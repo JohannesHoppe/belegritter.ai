@@ -40,7 +40,11 @@
             </li>
           }
         </ul>
-        <a matButton="outlined" class="way" routerLink="/umsaetze">Zu den Umsätzen</a>
+        @if (!o.paidTwice.length) {
+          <a matButton="outlined" class="way" routerLink="/umsaetze"
+            >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
+          /></a>
+        }
       </section>
     }
 
@@ -54,7 +58,9 @@
             </li>
           }
         </ul>
-        <a matButton="outlined" class="way" routerLink="/umsaetze">Zu den Umsätzen</a>
+        <a matButton="outlined" class="way" routerLink="/umsaetze"
+          >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
+        /></a>
       </section>
     }
 

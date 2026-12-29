@@ -6,7 +6,7 @@ Drei Gedanken tragen alles:
 
 - **Der Nutzer behält die Kontrolle.** Was der Belegritter gerade tut, ist immer zu sehen und lässt sich immer anhalten.
 - **Jede Seite folgt einem Seitentyp.** Wer eine Seite kennt, findet sich auf allen zurecht.
-- **Das Bedienelement verrät, was geschieht.** Ein unterstrichener Link führt ins Netz auf eine andere Webseite. Innerhalb der Anwendung führen Knöpfe, Kacheln und das Menü. Ein Knopf tut etwas oder bringt einen woandershin, ein Schalter wechselt einen Zustand.
+- **Das Bedienelement verrät, was geschieht.** Ein unterstrichener Link führt ins Netz auf eine andere Webseite. Innerhalb der Anwendung führen Knöpfe, Kacheln und das Menü. Ob ein Knopf etwas tut oder woandershin führt, zeigt sein Icon ([Knöpfe und Wege](#knöpfe-und-wege)). Ein Schalter wechselt einen Zustand.
 
 ## Rahmen
 
@@ -141,6 +141,25 @@ Icons: `<mat-icon svgIcon="name" />` aus `src/app/ui/icons.ts`. Fehlt eines, kom
 - **Der Rückzug steht links, die Primäraktion rechts.**
 - **Ein gesperrter Knopf nennt seinen Grund.** Unvollständige Eingaben sperren nicht: Der Knopf bleibt frei, und nach dem Absenden steht der Fehler am Feld.
 - **Eine Auswahl löst nie eine Aktion aus,** sie setzt nur einen Wert oder eine Ansicht.
+
+### Knöpfe und Wege
+
+Im Code bleibt jeder Weg ein Link (`<a routerLink>`), damit „In neuem Tab öffnen“ und Vorleseprogramme funktionieren. Zu sehen ist ein Knopf (`matButton`). Einen unterstrichenen Link erwartet man nur zu einer Webseite, etwa bei den Quellen unter einer Antwort.
+
+| Der Knopf …                                 | Icon                                         | Beispiel                 |
+| ------------------------------------------- | -------------------------------------------- | ------------------------ |
+| führt weiter                                | `arrow_forward` hinter dem Text              | _Zu den Umsätzen_        |
+| führt zurück                                | `arrow_back` vor dem Text                    | _Zurück_                 |
+| führt zu einer Tätigkeit und heißt nach ihr | das der Tätigkeit, vor dem Text              | _Rückfragen beantworten_ |
+| führt ins Netz                              | `open_in_new` hinter dem Text                | _Version wechseln_       |
+| tut etwas auf der Stelle                    | keines oder das der Tätigkeit, nie ein Pfeil | _Zahlungen zuordnen_     |
+
+- **Höchstens ein Icon je Knopf.** Der Text nennt das Ziel, nie nur _Öffnen_. _Weiter_ steht allein nur zwischen den Schritten der Einrichtung und auf dem Knopf, der Angehaltenes fortsetzt.
+- **Kein Link im Satz.** Der Satz nennt das Ziel in Worten, der Knopf steht darunter.
+- **Jedes Ziel einmal je Fläche,** auch wenn mehrere Hinweise dorthin führen.
+- **Ohne Knopfform** bleiben Menü, Kacheln, Zeilen einer Liste und die Marke im Kopf. _Abbrechen_ bleibt ohne Icon.
+
+`test/architektur.test.ts` prüft Form und Icon jedes Weges.
 
 ### Rückmeldung
 

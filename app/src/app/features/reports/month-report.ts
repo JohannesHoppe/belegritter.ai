@@ -80,10 +80,13 @@ export class MonthReport {
       return {
         ...t,
         examples: more > 0 ? `${examples} und ${more} weitere` : examples,
-        link: links[t.kind],
       };
     }),
   );
+  /** Jedes Ziel einmal, auch wenn sich mehrere Punkte auf derselben Seite erledigen lassen. */
+  readonly ways = computed(() => [
+    ...new Set((this.report()?.todos ?? []).flatMap((t) => links[t.kind] ?? [])),
+  ]);
 
   constructor() {
     // Der Bericht kann nach der Seite kommen. Was der Nutzer gerade tippt, bleibt stehen.

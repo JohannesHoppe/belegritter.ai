@@ -72,7 +72,7 @@ import type { Named } from '../flow/processReceipts.ts';
 import { tradeText } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
 import { Refused, readOnlyText, type Outcome, type LinkPlan, type RuleFix, type Workbench } from './workbench.ts';
-import { allOf, besideQuestion, explain, oneOrMany, unasked } from '../core/words.ts';
+import { allOf, besideList, besideQuestion, explain, oneOrMany, unasked } from '../core/words.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
 /** Was nach einem Ja geschieht. Die Felder bleiben dabei, denn Entwürfe überstehen keinen Neustart. */
@@ -368,7 +368,7 @@ export class Chat {
       // Wie der Nutzer geantwortet hat, steht sonst nirgends. Es sind seine Worte, also stehen sie auch als seine da.
       ...(state === 'accepted' || state === 'declined' ? [{ by: 'user' as const, text: `(Antwort auf diese Frage: ${state === 'accepted' ? 'Ja' : 'Nein'})` }] : []),
     ]);
-    const after = rows.at(-1)?.id ?? 0, rounds = store.rounds(rows[0]?.id ?? 0, steady(counts.rounds, roundsKept, 4)), produced: number[] = [];
+    const after = rows.at(-1)?.id ?? 0, rounds = store.rounds(rows[0]?.id ?? 0, steady(counts.rounds, roundsKept, 4)), produced: number[] = [], lists: string[][] = [];
     // Was ein Werkzeug gezeigt hat, steht schon in dessen Ergebnis. Als eigener Satz des Modells verleitete es dazu, Fragen selbst zu schreiben, statt das Werkzeug zu nehmen.
     const inSteps = new Set([...rounds.flatMap((r) => r.shown), ...this.#results.flatMap((s) => s.id ?? [])]);
     // „Das kommt dran, sobald …“ verschwindet wieder. Die Schritte danach hängen dann an der Nachricht davor.
@@ -381,7 +381,7 @@ export class Chat {
     const { plan } = store;
     const planned = plan ? [{ by: 'user' as const, text: `(Hinweis vom Belegritter: Dein offener Plan vom ${german(plan.day)} zu „${short(plan.said)}“:\n${plan.steps.map((s, i) => `${i + 1}. ${s.text}${s.done ? ' (erledigt)' : ''}`).join('\n')}\nGeht es dem Nutzer gerade um etwas anderes, erledige zuerst das.)` }] : [];
     let forHim: Shown | undefined;
-    const handOver = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; produced.push(...list.flatMap((s) => s.id ?? [])); return list; };
+    const handOver = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; produced.push(...list.flatMap((s) => s.id ?? [])); lists.push(...list.flatMap((s) => (s.id !== undefined && s.items ? [s.items] : []))); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     const relearn = async () => { this.#aliases.learn([...store.people, ...await workbench.names(this.#tools.about?.sensitive ?? false)]); };
     await relearn();
@@ -452,7 +452,7 @@ export class Chat {
         // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
         if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
         // Manchmal setzt er das Zeichen fürs Schweigen vor oder hinter einen Satz. Der Nutzer liest nur den Satz.
-        const words = answer.replace(/^NICHTS\P{L}+(?=\p{L})/u, '').replace(/(?<=\S)\s+NICHTS\P{L}*$/u, '');
+        const words = lists.reduce(besideList, answer.replace(/^NICHTS\P{L}+(?=\p{L})/u, '').replace(/(?<=\S)\s+NICHTS\P{L}*$/u, ''));
         // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
         const asked = store.waiting().find((m) => produced.includes(m.id)), added = asked ? besideQuestion(words, [asked.text, ...asked.items ?? []].join(' ')) : words;
         const silent = /^NICHTS\W*$/.test(words) || (words !== '' && added === '');

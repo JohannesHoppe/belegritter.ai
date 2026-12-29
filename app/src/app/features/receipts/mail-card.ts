@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom, type Observable } from 'rxjs';
 import type { MailSetup } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
@@ -11,7 +12,7 @@ import { LoadError } from '../shared/load-error';
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. */
 @Component({
   selector: 'app-mail-card',
-  imports: [MatButtonModule, JobButton, LoadError],
+  imports: [MatButtonModule, MatIconModule, JobButton, LoadError],
   templateUrl: './mail-card.html',
   styleUrl: './mail-card.scss',
 })
