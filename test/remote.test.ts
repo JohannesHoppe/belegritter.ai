@@ -133,28 +133,3 @@ test('bricht die Verbindung zum Vermittler ab, meldet sich der Rechner von selbs
   await until(() => host.online);
   assert.equal((await (await again()).request('/api/chat')).status, 200);
 });
-
-test('der Vermittler liefert dem Handy die gekennzeichnete Oberfläche, sonst nichts von seinem Rechner', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'oberflaeche-')), assets = join(folder, 'browser');
-  await mkdir(assets);
-  await writeFile(join(assets, 'index.html'), '<!doctype html><html lang="de"></html>');
-  await writeFile(join(assets, 'main.js'), 'los()');
-  await writeFile(join(folder, 'geheim.txt'), 'geheim');
-  const server = relay({ assets }).listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(async () => { server.close(); server.closeAllConnections(); await rm(folder, { recursive: true }); });
-  const { port } = server.address() as AddressInfo;
-  // `fetch` räumt `..` vorher weg, ein Angreifer nicht.
-  const get = async (path: string) => { const [res] = await once(request({ port, path, host: '127.0.0.1' }).end(), 'response') as [IncomingMessage]; return { status: res.statusCode, policy: String(res.headers['content-security-policy']), text: Buffer.concat(await res.toArray()).toString() }; };
-  const page = await get('/belege');
-  assert.match(page.text, /<html data-handy lang="de">/);
-  assert.match(page.policy, /connect-src 'self'/);
-  // Gelesen wird nur beim Start. So kosten auch viele Abrufe zugleich keinen Speicher.
-  await rm(join(assets, 'main.js'));
-  assert.equal((await get('/main.js')).text, 'los()');
-  assert.match((await get('/%')).text, /data-handy/);
-  for (const path of ['/../geheim.txt', '/%2e%2e/geheim.txt', '/..%2fgeheim.txt', '/%00.txt', '//x/geheim.txt', '/fehlt.js']) {
-    const { status, text } = await get(path);
-    assert.deepEqual([status, text], [404, ''], path);
-  }
-});

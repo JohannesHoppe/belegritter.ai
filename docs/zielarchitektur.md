@@ -74,7 +74,7 @@ Rechner des Nutzers
 | **Speicher** | `src/storage/` | SQLite, Migrationen, Sicherung | |
 | **Server** | `src/server/` | HTTP, AG-UI, Kopplung des Handys, liefert die Oberfläche aus | Fachlogik enthalten |
 | **Oberfläche** | `app/` | Angular-Web-App | Fachlogik enthalten, Lexware oder KI direkt ansprechen |
-| **Vermittler** | `vermittler/` | eigenes Programm im Netz: liefert dem Handy die Oberfläche und reicht verschlüsselte Pakete weiter | Inhalte kennen, etwas speichern oder protokollieren |
+| **Vermittler** | `vermittler/` | eigenes Programm im Netz: reicht verschlüsselte Pakete zwischen Handy und Rechner weiter | Code ausliefern, Inhalte kennen, etwas speichern oder protokollieren |
 | **Hülle** | `desktop/` | Fenster, Autostart, Schlüsselbund, Updates | Fachlogik enthalten |
 
 Abhängigkeiten zeigen nur nach innen, der Kern kennt keinen der anderen Teile. Ein Test prüft das anhand der Importe.

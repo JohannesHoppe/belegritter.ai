@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { randomText } from '../src/remote/channel.ts';
 import { lineOf, relay, roomOf, type Limits } from '../vermittler/server.ts';
 
-async function setUp(t: TestContext, tools: { beat?: number; addressHeader?: string; limits?: Partial<Limits> } = {}) {
+async function setUp(t: TestContext, tools: { origin?: string; beat?: number; addressHeader?: string; limits?: Partial<Limits> } = {}) {
   const server = relay({ beat: 20, ...tools }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const { port } = server.address() as AddressInfo, open = new Set<{ destroy(): void }>();
@@ -193,4 +193,21 @@ test('erkennt einen Anschluss an der Adresse', () => {
 test('jede Antwort verlangt künftig eine verschlüsselte Verbindung', async (t) => {
   const { ask } = await setUp(t);
   assert.equal((await ask('GET', 'nichts')).headers['strict-transport-security'], 'max-age=31536000');
+});
+
+test('außer dem Vermitteln gibt es hier nichts', async (t) => {
+  const { ask } = await setUp(t);
+  for (const path of ['', '../', '../index.html', '../main.js', '../vermittler/server.ts', '../%2e%2e/package.json', '../%']) assert.equal((await ask('GET', path)).statusCode, 404, path);
+});
+
+test('nur die eigene Oberfläche darf im Browser mitlesen, was er antwortet', async (t) => {
+  const origin = 'https://app.example', { ask, room, session, auth } = await setUp(t, { origin });
+  await ask('GET', room, auth);
+  const allowed = async (method: string, path: string, headers: OutgoingHttpHeaders) => { const { headers: h } = await ask(method, path, headers); assert.equal(h.vary, 'Origin'); return h['access-control-allow-origin']; };
+  assert.equal(await allowed('GET', `${room}/${session}`, { Origin: origin }), origin);
+  assert.equal(await allowed('POST', `${room}/${session}`, { Origin: origin }), origin);
+  for (const headers of [{}, { Origin: 'https://fremd.example' }, { Origin: 'null' }, { Origin: `${origin}.fremd.example` }]) assert.equal(await allowed('GET', `${room}/${randomText(16)}`, headers), undefined);
+  // Die Oberfläche stellt nur Anfragen, die keine Vorabfrage brauchen. Eine solche bekommt deshalb nie ein Ja.
+  const asked = await ask('OPTIONS', `${room}/${session}`, { Origin: origin, 'Access-Control-Request-Method': 'DELETE', 'Access-Control-Request-Headers': 'authorization' });
+  assert.deepEqual([asked.statusCode, asked.headers['access-control-allow-methods'], asked.headers['access-control-allow-headers']], [405, undefined, undefined]);
 });

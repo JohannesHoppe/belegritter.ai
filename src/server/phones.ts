@@ -5,17 +5,19 @@ import { newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../remo
 import { keep, type AccessStore } from './connection.ts';
 import type { PhoneSetup } from './protocol.ts';
 
-/** Die Adresse des Vermittlers (`vermittler/server.ts`). Von dort lädt das Handy auch die Oberfläche. Ohne Adresse gibt es den Zugang vom Handy nicht. */
-export const relayFrom = ({ BELEGRITTER_VERMITTLER: relay }: NodeJS.ProcessEnv): string | undefined => relay || undefined;
+/** Zwei getrennte Adressen: Der Vermittler (`vermittler/server.ts`) reicht nur weiter, die Oberfläche für das Handy (`scripts/phoneApp.ts`) kommt von woanders. */
+export interface PhoneAddresses { relay: string; app: string }
+/** Ohne beide Adressen gibt es den Zugang vom Handy nicht. */
+export const phoneAddresses = ({ BELEGRITTER_VERMITTLER: relay, BELEGRITTER_HANDY: app }: NodeJS.ProcessEnv): PhoneAddresses | undefined => relay && app ? { relay, app } : undefined;
 
 /** Der Zugang vom Handy. Aus, bis der Nutzer ein Handy koppelt; bis dahin spricht Belegritter nicht mit dem Vermittler. */
 export class Phones {
-  readonly #tools: { relay: string | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number };
+  readonly #tools: { addresses: PhoneAddresses | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number };
   #local: Local | undefined; #host: PhoneHost | undefined; #message: string | undefined;
 
-  constructor(tools: { relay: string | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number }) { this.#tools = tools; }
+  constructor(tools: { addresses: PhoneAddresses | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number }) { this.#tools = tools; }
 
-  get setup(): PhoneSetup { return this.#tools.relay ? this.#now : { state: 'unavailable' }; }
+  get setup(): PhoneSetup { return this.#tools.addresses ? this.#now : { state: 'unavailable' }; }
 
   get #now(): Extract<PhoneSetup, { online: boolean }> {
     return { state: this.#host ? 'on' : 'off', online: this.#host?.online ?? false, phones: this.#host?.phones.map(({ shared, ...rest }) => ({ id: shared, ...rest })) ?? [], ...(this.#message ? { message: this.#message } : {}) };
@@ -24,17 +26,17 @@ export class Phones {
   /** Beim Start: verbinden, falls schon ein Handy gekoppelt ist. */
   async open(local: Local): Promise<void> {
     this.#local = local;
-    if (!this.#tools.relay) return;
+    if (!this.#tools.addresses) return;
     // Lässt sich der Speicher nicht lesen, sagt das schon die Verbindung zu Lexware.
     const access = await this.#tools.access.read().then((a) => a?.phones, () => undefined);
-    if (access?.phones.length && !this.#host) this.#start(this.#tools.relay, access);
+    if (access?.phones.length && !this.#host) this.#start(this.#tools.addresses.relay, access);
   }
 
   /** Zeigt einen neuen QR-Code. */
   async pair(): Promise<PhoneSetup> {
-    if (!this.#tools.relay) return this.setup;
-    const host = this.#host ?? this.#start(this.#tools.relay, await newPhoneAccess());
-    const url = `${new URL('/', this.#tools.relay).href}#${host.pair()}`;
+    if (!this.#tools.addresses) return this.setup;
+    const host = this.#host ?? this.#start(this.#tools.addresses.relay, await newPhoneAccess());
+    const url = `${new URL('/', this.#tools.addresses.app).href}#${host.pair()}`;
     return { ...this.#now, code: { url, rows: qrCode(url).map((row) => row.map(Number).join('')) } };
   }
 

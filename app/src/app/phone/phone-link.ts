@@ -81,9 +81,12 @@ export class PhoneLink {
     },
     secret?: string,
   ): Promise<PhoneLine> {
-    const { location, defaultView } = this.document;
+    const { documentElement, defaultView } = this.document;
+    // Eine fremde Seite könnte den Belegritter einbetten und zu Klicks verleiten.
+    if (defaultView?.top !== defaultView?.self)
+      throw new Error('Öffne den Belegritter bitte direkt, nicht in einer anderen Seite.');
     const line = await this.openLine({
-      relay: location.origin,
+      relay: documentElement.dataset['handy'] ?? '',
       ...paired,
       ...(secret ? { secret } : {}),
       name: nameOf(defaultView?.navigator.userAgent ?? ''),

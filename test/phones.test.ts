@@ -7,7 +7,7 @@ import { qrCode } from '../src/core/qr.ts';
 import { newPair } from '../src/remote/channel.ts';
 import { PhoneLine, readCode } from '../src/remote/phone.ts';
 import type { Access } from '../src/server/connection.ts';
-import { Phones, relayFrom } from '../src/server/phones.ts';
+import { phoneAddresses, Phones } from '../src/server/phones.ts';
 import { relay } from '../vermittler/server.ts';
 
 test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen', async (t) => {
@@ -16,7 +16,7 @@ test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   let stored: Access | undefined = { key: 'k', organizationId: 'o' };
   const access = { read: () => Promise.resolve(stored), write: (value: Access) => { stored = value; return Promise.resolve(); } };
-  const begin = async () => { const phones = new Phones({ relay: address, access, changed: () => undefined, today: () => '2026-12-29', retryMs: 20 }); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
+  const begin = async () => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example' }, access, changed: () => undefined, today: () => '2026-12-29', retryMs: 20 }); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
   const online = async (phones: Phones) => { for (let i = 0; i < 200; i++) { const { setup } = phones; if ('online' in setup && setup.online) return; await sleep(10); } assert.fail('nicht verbunden'); };
   const first = await begin();
   t.after(() => { first.close(); second?.close(); server.close(); server.closeAllConnections(); });
@@ -25,7 +25,7 @@ test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen
 
   const setup = await first.pair();
   assert.ok('code' in setup && setup.code);
-  assert.ok(setup.code.url.startsWith(`${address}#`));
+  assert.ok(setup.code.url.startsWith('https://app.example/#'));
   assert.deepEqual(setup.code.rows, qrCode(setup.code.url).map((row) => row.map(Number).join('')));
   await online(first);
   const { secret, ...computer } = readCode(new URL(setup.code.url).hash)!, own = await newPair();
@@ -44,7 +44,7 @@ test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen
 });
 
 test('ohne Vermittler gibt es den Zugang nicht', async () => {
-  const phones = new Phones({ relay: relayFrom({}), access: { read: () => assert.fail('liest nichts'), write: () => assert.fail('schreibt nichts') }, changed: () => undefined });
+  const phones = new Phones({ addresses: phoneAddresses({ BELEGRITTER_VERMITTLER: 'https://vermittler.example' }), access: { read: () => assert.fail('liest nichts'), write: () => assert.fail('schreibt nichts') }, changed: () => undefined });
   await phones.open(() => assert.fail('fragt nichts'));
   assert.deepEqual([phones.setup, await phones.pair()], [{ state: 'unavailable' }, { state: 'unavailable' }]);
 });

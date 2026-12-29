@@ -45,7 +45,7 @@ import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, practiceBusiness, type Practice } from './practice.ts';
-import { Phones, relayFrom } from './phones.ts';
+import { phoneAddresses, Phones } from './phones.ts';
 import { Postbox } from './postbox.ts';
 import type { Job } from './protocol.ts';
 import { Rhythm } from './rhythm.ts';
@@ -100,7 +100,7 @@ try {
   const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models, live.signal) }, 'local');
   const searches = new MailStore(path), shares = new ShareStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, signal: () => live.signal, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
-  const phones = new Phones({ relay: relayFrom(env), access, changed: () => live.send({ type: 'changed', what: ['phones'] }) });
+  const phones = new Phones({ addresses: phoneAddresses(env), access, changed: () => live.send({ type: 'changed', what: ['phones'] }) });
   const workbench = watch(new Workbench({
     ...stores, company, tariff, subscription, shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());

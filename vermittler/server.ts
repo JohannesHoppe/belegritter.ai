@@ -1,14 +1,13 @@
 /**
  * Der Vermittler zwischen Handy und Rechner, ein eigenes kleines Programm im Netz und kein Teil der Anwendung.
- * Er liefert dem Handy die Oberfläche aus, unter `/r/` reicht er verschlüsselte Pakete weiter, die er nicht öffnen kann (`src/remote/channel.ts`), und speichert und protokolliert nichts.
+ * Er reicht unter `/r/` verschlüsselte Pakete weiter, die er nicht öffnen kann (`src/remote/channel.ts`), und speichert und protokolliert nichts.
+ * Code liefert er keinen aus: Die Oberfläche kommt von einer anderen Adresse (`scripts/phoneApp.ts`). So kann, wer ihn betreibt, dem Handy keine veränderte unterschieben.
  *
  * Ein Raum gehört genau einem Rechner: Sein Name ist der Hashwert eines Geheimnisses, das nur dieser Rechner kennt. So kann sich niemand als der Rechner ausgeben, auch kein gestrichenes Handy.
  */
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { isIPv4, isIPv6 } from 'node:net';
-import { extname, join, relative, sep } from 'node:path';
 
 export const roomOf = (token: string): string => createHash('sha256').update(token).digest('base64url');
 
@@ -19,7 +18,7 @@ const usual = {
   phones: 8, rooms: 5_000,
   /** Alle offenen Ströme zusammen. */ streams: 2_000,
   /** Je Anschluss. Im Mobilfunk teilen sich viele Handys eine Adresse, deshalb großzügig. */ roomsEach: 10, streamsEach: 40, heldEach: 8_000_000,
-  /** Alle Verbindungen, auch solche, die nur die Oberfläche laden. */ connections: 4_000,
+  /** Alle Verbindungen, auch solche ohne Strom. */ connections: 4_000,
   /** So lange darf ein Empfänger nichts abnehmen. */ stuckMs: 30_000,
 };
 export type Limits = typeof usual;
@@ -29,26 +28,7 @@ const waitForPhone = 2;
 const farewellMs = 5_000;
 const beatMs = 20_000;
 
-const headers = { 'Strict-Transport-Security': 'max-age=31536000', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'" };
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
-
-interface File { type: string; content: Buffer }
-
-/** Dieselbe Oberfläche wie am Rechner. Am Kennzeichen erkennt sie, dass sie auf dem Handy läuft. Jede Datei liegt genau einmal im Speicher, egal wie viele sie abrufen, und was nicht darin steht, gibt es nicht. */
-function readPages(root: string): Map<string, File> {
-  const names = readdirSync(root, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
-  return new Map(names.map((name) => {
-    const kind = extname(name), content = readFileSync(name);
-    return ['/' + relative(root, name).split(sep).join('/'), { type: types[kind] ?? 'application/octet-stream', content: kind === '.html' ? Buffer.from(content.toString().replace('<html ', '<html data-handy ')) : content }];
-  }));
-}
-
-function sendPage(res: ServerResponse, file: File | undefined, stuckMs: number): void {
-  if (!file) { res.writeHead(404, headers).end(); return; }
-  // Auch wer eine Datei nicht abholt, wird getrennt.
-  res.setTimeout(stuckMs, () => { res.destroy(); });
-  res.writeHead(200, { ...headers, 'Content-Type': file.type, 'Content-Length': file.content.length }).end(file.content);
-}
+const headers = { 'Strict-Transport-Security': 'max-age=31536000', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" };
 
 /** Ein offener Strom zu einem Rechner oder Handy. Nach dem Ende schreibt ihn niemand mehr an, und wer nichts abnimmt, wird getrennt. */
 class Stream {
@@ -120,8 +100,8 @@ interface Room { computer: Stream; phones: Map<string, Stream> }
 /** Ein Ereignis für den Rechner: Welches Handy meldet sich, und was schickt es. */
 export interface FromPhone { session: string; packet?: string; gone?: true }
 
-export function relay({ assets, beat = beatMs, addressHeader, limits }: { /** Der Ordner mit der gebauten Oberfläche. */ assets?: string; beat?: number; /** In dieser Kopfzeile nennt ein vorgeschalteter Dienst die echte Adresse. Nur setzen, wenn allein er den Vermittler erreicht, denn sonst kann sie jeder fälschen. */ addressHeader?: string; limits?: Partial<Limits> } = {}): Server {
-  const max = { ...usual, ...limits }, pages = assets ? readPages(assets) : undefined, rooms = new Map<string, Room>(), lines = new Map<string, Line>();
+export function relay({ origin, beat = beatMs, addressHeader, limits }: { /** Die Adresse der Handy-Oberfläche. Nur ihr erlaubt der Browser, die Antworten zu lesen. */ origin?: string; beat?: number; /** In dieser Kopfzeile nennt ein vorgeschalteter Dienst die echte Adresse. Nur setzen, wenn allein er den Vermittler erreicht, denn sonst kann sie jeder fälschen. */ addressHeader?: string; limits?: Partial<Limits> } = {}): Server {
+  const max = { ...usual, ...limits }, rooms = new Map<string, Room>(), lines = new Map<string, Line>();
   let streams = 0, held = 0;
 
   /** Der Anschluss, von dem die Anfrage kommt. `change` bucht um und vergisst ihn, sobald er nichts mehr belegt. */
@@ -146,7 +126,6 @@ export function relay({ assets, beat = beatMs, addressHeader, limits }: { /** De
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
-    if (pages && req.method === 'GET' && !path.startsWith('/r/')) return sendPage(res, pages.get(extname(path) ? path : '/index.html'), max.stuckMs);
     // Wer abgewiesen wird, dessen Rest liest er nicht mehr: `close` beendet die Verbindung nach der Antwort.
     const end = (status: number) => { res.writeHead(status, { ...headers, ...(status >= 400 ? { Connection: 'close' } : {}) }).end(); };
     const [, name, session] = /^\/r\/([\w-]{43})(?:\/([\w-]{22}))?$/.exec(path) ?? [];
@@ -206,6 +185,8 @@ export function relay({ assets, beat = beatMs, addressHeader, limits }: { /** De
     // Bricht eine Verbindung ab, betrifft das nur sie. Ohne diese Zeilen beendete ein solcher Fehler den ganzen Dienst.
     req.on('error', () => { res.destroy(); });
     res.on('error', () => { res.destroy(); });
+    res.setHeader('Vary', 'Origin');
+    if (origin && req.headers.origin === origin) res.setHeader('Access-Control-Allow-Origin', origin);
     handle(req, res).catch(() => { res.destroy(); });
   });
   // Gilt nur für das Eintreffen einer Anfrage, nicht für offene Ströme.
@@ -235,4 +216,4 @@ async function read(req: IncomingMessage, most: number): Promise<string | undefi
   });
 }
 
-if (import.meta.main) relay({ assets: join(import.meta.dirname, '../app/dist/browser'), ...(process.env.ADRESSZEILE ? { addressHeader: process.env.ADRESSZEILE } : {}) }).listen(Number(process.env.PORT ?? 8080), process.env.HOST ?? '127.0.0.1');
+if (import.meta.main) relay({ ...(process.env.HERKUNFT ? { origin: process.env.HERKUNFT } : {}), ...(process.env.ADRESSZEILE ? { addressHeader: process.env.ADRESSZEILE } : {}) }).listen(Number(process.env.PORT ?? 8080), process.env.HOST ?? '127.0.0.1');
