@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -63,6 +64,25 @@ test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') }, async () => (taken.address() as AddressInfo).port);
   t.after(async () => { await browser.close(); taken.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
   assert.equal(await (await browser.context.newPage()).evaluate(() => 1 + 1), 2);
+});
+
+test('stürzt Chrome beim Start ab, versucht er es genau einmal neu, sonst sagt er gleich Bescheid', { skip: process.platform === 'win32' }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const starts = async () => (await readFile(join(dir, 'starts'), 'utf8')).trim().split('\n').length, settings = { visible: false, profileDir: join(dir, 'profil') };
+  for (const [end, expected] of [['kill -ABRT $$', 2], ['exit 0', 1]] as const) {
+    await rm(join(dir, 'starts'), { force: true });
+    await writeFile(join(dir, 'chrome'), `#!/bin/sh\necho x >> "${join(dir, 'starts')}"\n${end}\n`, { mode: 0o700 });
+    await assert.rejects(openBrowser(settings, undefined, [join(dir, 'chrome')]), /ließ sich nicht öffnen/);
+    assert.equal(await starts(), expected, end);
+  }
+  // Der zweite Start gelingt: Das nachgestellte Programm stürzt einmal ab und ist danach das echte Chrome.
+  const real = browserPaths().find((p) => existsSync(p));
+  assert.ok(real);
+  await writeFile(join(dir, 'chrome'), `#!/bin/sh\nif [ ! -f "${join(dir, 'abgestuerzt')}" ]; then touch "${join(dir, 'abgestuerzt')}"; kill -ABRT $$; fi\nexec "${real}" "$@"\n`, { mode: 0o700 });
+  const browser = await openBrowser(settings, undefined, [join(dir, 'chrome')]);
+  t.after(() => browser.close());
+  assert.equal(browser.found, false);
 });
 
 test('ein Profilordner, den es schon gibt, und die Adresse des Fensters gehören danach nur dem Nutzer', { skip: process.platform === 'win32' }, async (t) => {

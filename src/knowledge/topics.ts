@@ -106,6 +106,30 @@ export const topics = {
     sources: ['ustg_1980/__12', 'ustg_1980/__4', 'https://datenbank.nwb.de/Dokument/378652_12___16/'],
     words: 'Steuersatz Prozent Ferienwohnung Hotel Pension Zimmer Gast Beherbergung Endreinigung Bettwäsche Frühstück Parkplatz Hund',
   },
+  stuhlmiete: {
+    title: 'Stuhlmiete und vermietete Arbeitsplätze',
+    words: 'Stuhlmieter Stuhl Platz Behandlungsraum Kabine Raum Untermiete vermieten vermietet Friseur Salon Studio Kosmetik',
+    text: 'Es kommt darauf an, was der Mieter bekommt. Ein eigener Raum oder fest abgegrenzter Platz, den nur er nutzen darf, ist Vermietung und in der Regel ohne Umsatzsteuer, auch mit Möbeln darin. Bekommt er vor allem anderes, etwa Empfang, Terminbuchung, Kasse oder Handtücher, oder nutzt jeder gerade den freien Stuhl, spricht das für eine Leistung mit 19 % Umsatzsteuer. Aufteilen lässt sich eine solche Gesamtleistung nicht. Was im Vertrag „Miete“ heißt, entscheidet nicht, es zählt, wie es wirklich läuft. Kleinunternehmer berechnen ohnehin keine Umsatzsteuer. Den Vertrag sollte eine Steuerberatung ansehen, bevor die erste Rechnung hinausgeht.',
+    sources: ['ustg_1980/__4', 'ustg_1980/__19', 'https://datenbank.nwb.de/Dokument/378652_4___12___1/', 'https://datenbank.nwb.de/Dokument/378652_4___12___5/', 'https://datenbank.nwb.de/Dokument/378652_4___12___6/'],
+  },
+  kunde_geld_zurueck: {
+    title: 'Ein Kunde bekommt Geld zurück',
+    words: 'Kundin Erstattung bar auszahlen zurückgeben Reklamation unzufrieden Umtausch Retoure Kasse Rückgabe',
+    text: 'Das Geld mindert die Einnahme, mit demselben Steuersatz wie beim Verkauf. Es zählt an dem Tag, an dem es zurückgeht, der alte Tag bleibt, wie er ist. Gab es eine Rechnung aus Lexware, gehört eine Gutschrift dazu. Gab es keine, wie meist an der Ladenkasse, gibst du es dort als Rückgabe ein. Dann steckt es schon im Tagesabschluss, und zu buchen ist nichts weiter. Kann die Kasse das nicht, erfasst du in Lexware einen Beleg vom Typ Einnahmenminderung mit derselben Kategorie wie die Einnahme und der Zahlart Kasse. Lass dir die Auszahlung mit Datum, Betrag und Grund unterschreiben.',
+    sources: ['ustg_1980/__17', '547891-negative-betrage-in-lexware-office', '548407-wie-erfasse-ich-entnahmen-und-einlagen-bei-kapitalgesellschaften'],
+  },
+  ware_fuer_zuhause: {
+    title: 'Ware für zuhause: eigene Waren privat mitnehmen',
+    words: 'Sachentnahme Warenentnahme Eigenverbrauch Privatentnahme Wertabgabe selbst essen mitnehmen Familie Regal Laden',
+    text: 'Das ist erlaubt, muss aber erfasst werden: Es erhöht den Gewinn, und wenn der Einkauf Vorsteuer brachte, kommt Umsatzsteuer dazu. Es zählt der Einkaufspreis. Bei Essen und Getränken geht es statt mit einzelnen Aufzeichnungen auch mit einem festen Jahresbetrag, monatlich gebucht. Je Person sind es 2026 ohne Umsatzsteuer: Bäckerei 1.885 €, Café und Konditorei 2.208 €, Metzgerei 2.054 €, Gaststätte 2.453 € mit kalten und 4.001 € mit warmen Speisen, Lebensmittelladen 1.763 €. Für Kinder bis 12 gilt die Hälfte, bis 2 nichts. Andere Ware wie Kleidung oder Tabak wird immer einzeln aufgeschrieben. Eine GmbH hat keine Privatentnahmen, dort ist es anders. Wie es gebucht wird, klärt am besten eine Steuerberatung.',
+    sources: ['ustg_1980/__3', 'ustg_1980/__10', 'estg/__6', 'https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Weitere_Steuerthemen/Betriebspruefung/Richtsatzsammlung/2025-12-23-pauschbetraege-2026.html'],
+  },
+  ware_spenden: {
+    title: 'Ware spenden, etwa an die Tafel',
+    words: 'Spende gespendet Sachspende Tafel Verein verschenken verschenkt Lebensmittel Brot Reste übrig',
+    text: 'Auch gespendete Ware zählt für die Umsatzsteuer grundsätzlich wie verkauft, wenn der Einkauf Vorsteuer brachte. Maßgeblich ist aber, was sie bei der Abgabe noch wert ist. Lebensmittel kurz vor dem Mindesthaltbarkeitsdatum und Frisches wie Brot oder Obst, das so nicht mehr verkäuflich ist, dürfen mit 0 € angesetzt werden, dann fällt keine Umsatzsteuer an. Einwandfreie Neuware zählt mit dem Einkaufspreis. Beim Gewinn darf Ware, die direkt an eine gemeinnützige Organisation geht, mit dem Buchwert angesetzt werden. Schreib auf, was wann an wen ging und in welchem Zustand es war. Ob etwas zu buchen ist und ob sich eine Spendenbescheinigung lohnt, klärt eine Steuerberatung.',
+    sources: ['ustg_1980/__3', 'ustg_1980/__10', 'https://datenbank.nwb.de/Dokument/378652_10___6/', 'estg/__6'],
+  },
   storno_gast: {
     title: 'Ein Gast storniert: Anzahlung und Stornokosten',
     text: 'Ob du die Anzahlung behalten darfst, richtet sich nach dem, was du mit dem Gast vereinbart hast, bei Buchungen über ein Portal nach dessen Bedingungen. Zahlst du sie zurück, bekommt der Gast zu seiner Rechnung eine Stornorechnung oder Gutschrift. Behältst du sie als Stornokosten, ist sie grundsätzlich Schadensersatz: Darauf kommt keine Umsatzsteuer, und eine Rechnung, die schon Umsatzsteuer ausweist, muss berichtigt werden. Einnahme bleibt das Geld trotzdem. Kommt der Gast ohne Absage einfach nicht, kann es anders sein. Das klärt die Steuerberatung.',
@@ -218,6 +242,7 @@ export const topics = {
   },
   anschaffungen: {
     title: 'Geräte und andere Anschaffungen',
+    words: 'Waschmaschine Kühlschrank Möbel Maschine Werkzeug neu kaufen gekauft kaputt ersetzen absetzen',
     text: 'Bis 952 € auf der Rechnung (800 € plus 19 %) darf ein Gerät im Kaufjahr ganz abgeschrieben werden, auch bei Kleinunternehmern. Denn die Umsatzsteuer rechnet man für die Grenze immer heraus. Kleinunternehmer schreiben dann den vollen Preis ab. Ohne Umsatzsteuer gilt: Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte), bis 800 € ein geringwertiges Wirtschaftsgut, das auch im Kaufjahr ganz zählt. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Über 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer am Beleg selbst die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
     sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor', 'estg/__6'],
   },

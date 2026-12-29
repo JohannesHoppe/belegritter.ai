@@ -39,7 +39,7 @@ export function browserPaths(platform: string = process.platform, env: NodeJS.Pr
  *
  * Der Anschluss ist nur auf diesem Rechner erreichbar, an einem zufälligen Port. Er kennt keine Anmeldung, andere Programme auf diesem Rechner könnten ihn also benutzen, solange das Fenster offen ist.
  */
-export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileDir'>, choosePort = freePort): Promise<OpenBrowser> {
+export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileDir'>, choosePort = freePort, paths = browserPaths(), again = true): Promise<OpenBrowser> {
   await mkdir(settings.profileDir, { recursive: true, mode: 0o700 });
   await chmod(settings.profileDir, 0o700);
   const addressFile = join(settings.profileDir, 'belegritter-fenster');
@@ -56,7 +56,7 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
   }
   const found = browser !== undefined;
   if (!browser) {
-    const path = browserPaths().find((p) => existsSync(p));
+    const path = paths.find((p) => existsSync(p));
     if (!path) throw new Error('Der Belegritter braucht Google Chrome oder Microsoft Edge.');
     const port = await choosePort(), startFile = join(settings.profileDir, 'belegritter-start.log'), output = await open(startFile, 'w', 0o600);
     const child = spawn(path, [
@@ -66,14 +66,16 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
       ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : process.platform === 'linux' ? ['--password-store=basic'] : []),
       ...(settings.visible ? [] : ['--headless=new', '--disable-blink-features=AutomationControlled']), 'about:blank',
     ], { stdio: ['ignore', 'ignore', output.fd], detached: true });
-    let failed = '';
+    let failed = '', crashed = false;
     child.on('error', (error) => { failed = error.message; });
     // Gehört das Profil schon zu einem offenen Chrome, übergibt das neue an dieses und beendet sich sofort.
-    child.on('exit', (code, signal) => { failed ||= `Chrome hat sich beendet (${signal ?? code}).`; });
+    child.on('exit', (code, signal) => { crashed = signal !== null; failed ||= `Chrome hat sich beendet (${signal ?? code}).`; });
     child.unref();
     await output.close();
     // Auf einem ausgelasteten Rechner braucht Chrome beim ersten Start manchmal deutlich länger als 20 Sekunden.
     for (const deadline = Date.now() + 60_000; !browser;) {
+      // Auf dem Mac startet Chrome aus einer frischen Kopie seiner selbst und stürzt dabei selten ab. Beim nächsten Mal klappt es. Ist nur das Profil belegt, endet Chrome ohne Absturz.
+      if (crashed && again) return openBrowser(settings, choosePort, paths, false);
       if (failed || Date.now() > deadline) {
         child.kill();
         throw new Error('Der Browser ließ sich nicht öffnen. Ist noch ein Lexware-Fenster offen, schließ es bitte und versuch es noch einmal.', { cause: `${failed || 'Chrome hat sich nicht gemeldet.'} ${(await readFile(startFile, 'utf8')).slice(-500)}` });
