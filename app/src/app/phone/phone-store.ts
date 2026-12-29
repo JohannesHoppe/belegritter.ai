@@ -23,6 +23,20 @@ export class PhoneStore {
     await this.use('readwrite', (store) => promised(store.put(paired, 'rechner')));
   }
 
+  /** Speichert das Schlüsselpaar zur Probe und liest es zurück. Geht das nicht, soll der Rechner von diesem Handy gar nicht erst erfahren. Gekoppelt ist ein Handy nur mit dem Eintrag `rechner`. */
+  async tryOut(own: Pair): Promise<void> {
+    try {
+      await this.use('readwrite', (store) => promised(store.put(own, 'probe')));
+      const kept = await this.use('readonly', (store) =>
+        promised<Pair | undefined>(store.get('probe')),
+      );
+      if (!(kept?.privateKey instanceof CryptoKey) || kept.shared !== own.shared)
+        throw new Error('Der Speicher gibt den Schlüssel nicht zurück.');
+    } finally {
+      await this.use('readwrite', (store) => promised(store.delete('probe')));
+    }
+  }
+
   private async use<T>(
     mode: IDBTransactionMode,
     work: (store: IDBObjectStore) => Promise<T>,

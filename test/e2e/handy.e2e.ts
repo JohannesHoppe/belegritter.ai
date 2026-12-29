@@ -24,7 +24,7 @@ const pages = createServer((req, res) => {
 });
 const seen: string[] = [];
 const problems: string[] = [];
-let middle: Server, base: string, directory: string, server: ChildProcess, browser: Browser, computer: Page, phone: Page;
+let middle: Server, base: string, relayAt: string, directory: string, server: ChildProcess, browser: Browser, computer: Page, phone: Page;
 
 const watch = (page: Page) => { page.setDefaultTimeout(15_000); page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); }); page.on('pageerror', (e) => problems.push(e.message)); return page; };
 
@@ -33,7 +33,7 @@ before(async () => {
   const listen = async (one: Server) => { one.listen(0, '127.0.0.1'); await once(one, 'listening'); return `http://127.0.0.1:${(one.address() as AddressInfo).port}/`; };
   base = `${await listen(pages)}app/`;
   middle = relay({ origin: new URL(base).origin });
-  const relayAt = await listen(middle);
+  relayAt = await listen(middle);
   await buildPhoneApp(join(directory, 'app'), { relay: relayAt });
   server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--unsichtbar'], {
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -67,7 +67,6 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   assert.ok('code' in setup && setup.code);
   await computer.getByTestId('phone-code').waitFor();
 
-  await phone.goto('about:blank');
   await phone.goto(setup.code.url);
   await phone.getByTestId('pair-accept').waitFor();
   assert.equal(await computer.getByTestId('phone').count(), 0, 'Ohne Tippen wird nichts gekoppelt.');
@@ -110,4 +109,65 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   await computer.getByTestId('phone').waitFor({ state: 'detached' });
   await phone.goto(base);
   await phone.getByRole('heading', { name: 'Dein Rechner antwortet nicht' }).waitFor();
+});
+
+/** Lässt den Rechner einen QR-Code zeigen und öffnet ihn auf einem neuen Handy, bis dort gefragt wird. */
+async function scanned(prepare?: () => void) {
+  const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  if (prepare) await fresh.addInitScript(prepare);
+  const one = await fresh.newPage(), packets: string[] = [];
+  one.setDefaultTimeout(15_000);
+  one.on('request', (r) => { if (r.url().startsWith(relayAt)) packets.push(r.url()); });
+  const scan = async () => {
+    const answered = computer.waitForResponse((r) => r.url().endsWith('/api/phones') && r.request().method() === 'POST');
+    await computer.getByTestId('phone-pair').click();
+    const setup = await (await answered).json() as PhoneSetup;
+    assert.ok('code' in setup && setup.code);
+    await one.goto(setup.code.url);
+    await one.getByTestId('pair-accept').click();
+  };
+  return { one, packets, scan, end: () => fresh.close() };
+}
+const notPaired = 'Das Handy konnte nicht gekoppelt werden. Versuch es bitte noch einmal.';
+
+test('kann das Handy seinen Schlüssel nicht speichern, erfährt der Rechner nichts von ihm', async () => {
+  const { one, packets, scan, end } = await scanned(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value: { privateKey?: unknown; own?: unknown }, key) {
+      if (value.privateKey || value.own) throw new DOMException('The object can not be cloned.', 'DataCloneError');
+      return put.call(this, value, key);
+    };
+  });
+  await scan();
+  await one.getByText(notPaired).waitFor();
+  assert.deepEqual(packets, [], 'Kein Paket geht hinaus.');
+  assert.equal(await computer.getByTestId('phone-number').count() + await computer.getByTestId('phone').count(), 0);
+  await end();
+  await computer.reload();
+  await computer.getByTestId('phones').waitFor();
+});
+
+test('lehnt der Rechner ab, ist das Handy nicht gekoppelt, und der nächste Versuch klappt', async () => {
+  const { one, scan, end } = await scanned();
+  await scan();
+  await one.getByTestId('pair-number').waitFor();
+  await computer.getByTestId('phone-decline').click();
+  await one.getByText('Das Koppeln hat nicht geklappt.').waitFor();
+  const kept = () => one.evaluate(() => new Promise<unknown[]>((resolve, reject) => {
+    const open = indexedDB.open('belegritter', 1);
+    open.onerror = () => { reject(open.error!); };
+    open.onsuccess = () => { const all = open.result.transaction('handy').objectStore('handy').getAllKeys(); all.onsuccess = () => { open.result.close(); resolve(all.result); }; };
+  }));
+  assert.deepEqual(await kept(), [], 'Auf dem Handy bleibt nichts liegen.');
+  await one.reload();
+  await one.getByRole('heading', { name: 'Kopple dein Handy' }).waitFor();
+  assert.equal(await computer.getByTestId('phone').count(), 0);
+
+  await scan();
+  await one.getByTestId('pair-number').waitFor();
+  await computer.getByTestId('phone-accept').click();
+  await one.getByTestId('chat-text').waitFor();
+  await computer.getByTestId('phone').waitFor();
+  assert.deepEqual(await kept(), ['rechner']);
+  await end();
 });
