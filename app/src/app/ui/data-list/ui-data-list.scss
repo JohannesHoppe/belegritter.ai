@@ -164,6 +164,16 @@ mat-action-list .dl-item {
   border-radius: var(--mat-sys-corner-small);
 }
 
+// Am Telefon zählt jeder Punkt Breite: eine reine Anzeigezeile schließt mit der Seite ab.
+mat-list-item.dl-item.mdc-list-item {
+  padding-inline: 0;
+
+  .dl-meta {
+    margin-inline-end: 0;
+    padding-inline-start: 8px;
+  }
+}
+
 .dl-actions-inline {
   flex: none;
 }

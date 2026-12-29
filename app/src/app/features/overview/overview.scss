@@ -157,25 +157,58 @@
   }
 }
 
+/* Am Handy steht der Satz über den beiden Figuren, damit er nicht zwischen ihnen zerbricht. */
 @container (max-width: 480px) {
   .arena {
+    flex-wrap: wrap;
+    justify-content: space-evenly;
     padding: 16px;
     gap: 12px;
+
+    .grow {
+      flex: 1 0 100%;
+      order: -1;
+    }
   }
 
   .knight {
-    width: 64px;
-    height: 100px;
+    width: 90px;
+    height: 126px;
   }
 
   app-monster {
-    width: 110px;
-    height: 110px;
+    width: 126px;
+    height: 126px;
   }
 
   .tiles {
     grid-template-columns: 1fr;
     gap: 8px;
+  }
+
+  /* Eine Kachel ist hier eine Zeile: Zahl, Bezeichnung, Zeichen. */
+  .tile {
+    grid-template-columns: 64px 1fr auto;
+    column-gap: 8px;
+    padding: 10px 16px;
+
+    mat-icon {
+      grid-column: 3;
+      grid-row: 1 / 3;
+    }
+
+    .muted {
+      grid-column: 2;
+    }
+  }
+
+  .tile-count {
+    grid-row: 1 / 3;
+    font: var(--mat-sys-headline-medium);
+  }
+
+  .tile-label {
+    grid-column: 2;
   }
 }
 

@@ -56,7 +56,7 @@ export class ReportsPage {
   readonly day = day;
 
   readonly views: { key: View; label: string }[] = [
-    { key: 'invoices', label: 'Offene Rechnungen' },
+    { key: 'invoices', label: 'Rechnungen' },
     { key: 'month', label: 'Monat' },
     { key: 'findings', label: 'Bestand' },
     { key: 'binder', label: 'Mappe' },

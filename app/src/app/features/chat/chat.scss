@@ -9,6 +9,11 @@
   width: 132px;
   height: auto;
   margin-bottom: 12px;
+
+  /* Am Handy passt die Begrüßung samt Eingabefeld auf einen Blick. */
+  @media (max-width: 575.98px) {
+    width: 100px;
+  }
 }
 
 .messages {
