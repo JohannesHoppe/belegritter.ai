@@ -279,6 +279,12 @@ code {
   gap: 48px;
 }
 
+/* Platz für die Marker, die über den Rand laufen */
+.hb-marker {
+  gap: 48px 88px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+
 .hb-zwei {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
 }

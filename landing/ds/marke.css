@@ -83,26 +83,48 @@
   background: var(--zug-flaeche) center / 100% 100% no-repeat;
 }
 
+/* Von Hand malt niemand zweimal dieselbe Fläche: Auf einer Seite sieht keine aus wie die andere.
+   Jede Form lässt sich zusätzlich umdrehen. */
+.marker-schraeg::before {
+  background-image: var(--zug-schraeg);
+}
+
+.marker-zickzack::before {
+  background-image: var(--zug-zickzack);
+}
+
+.marker-gedreht::before {
+  transform: rotate(180deg);
+}
+
 .ton-orange {
   --zug-wort: url('../assets/marker/wort-orange.webp');
   --zug-knopf: url('../assets/marker/knopf-orange.webp');
   --zug-flaeche: url('../assets/marker/flaeche-orange.webp');
+  --zug-schraeg: url('../assets/marker/schraeg-orange.webp');
+  --zug-zickzack: url('../assets/marker/zickzack-orange.webp');
 }
 
 .ton-limette {
   --zug-wort: url('../assets/marker/wort-limette.webp');
   --zug-knopf: url('../assets/marker/knopf-limette.webp');
   --zug-flaeche: url('../assets/marker/flaeche-limette.webp');
+  --zug-schraeg: url('../assets/marker/schraeg-limette.webp');
+  --zug-zickzack: url('../assets/marker/zickzack-limette.webp');
 }
 
 .ton-violett {
   --zug-wort: url('../assets/marker/wort-violett.webp');
   --zug-knopf: url('../assets/marker/knopf-violett.webp');
   --zug-flaeche: url('../assets/marker/flaeche-violett.webp');
+  --zug-schraeg: url('../assets/marker/schraeg-violett.webp');
+  --zug-zickzack: url('../assets/marker/zickzack-violett.webp');
 }
 
 .ton-petrol {
   --zug-wort: url('../assets/marker/wort-petrol.webp');
   --zug-knopf: url('../assets/marker/knopf-petrol.webp');
   --zug-flaeche: url('../assets/marker/flaeche-petrol.webp');
+  --zug-schraeg: url('../assets/marker/schraeg-petrol.webp');
+  --zug-zickzack: url('../assets/marker/zickzack-petrol.webp');
 }

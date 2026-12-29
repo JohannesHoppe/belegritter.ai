@@ -689,11 +689,19 @@ button:focus-visible {
 }
 
 .chat-send {
-  padding: 10px 18px;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 40px;
   border-radius: var(--rundung-knopf);
   background: var(--farbe-flaeche-tief);
   color: var(--mat-sys-on-surface-variant);
-  font: var(--mat-sys-label-large);
+}
+
+.chat-send svg {
+  width: 20px;
+  height: 20px;
+  fill: currentcolor;
 }
 
 .chat-send.bereit {
@@ -802,49 +810,97 @@ button:focus-visible {
   font: var(--mat-sys-body-medium);
 }
 
-.fenster-leiste {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
-  background: var(--farbe-papier);
-}
-
-.fenster-leiste img {
-  width: 24px;
-  height: 24px;
-}
-
-.fenster-leiste strong {
-  font-size: 1.25rem;
-}
-
-.fenster-leiste .uebung {
-  margin-left: auto;
-  padding: 2px 10px;
-  border-radius: var(--rundung-etikett);
-  background: var(--farbe-orange-hell);
-  font: var(--mat-sys-label-medium);
-}
-
 .menue {
   display: none;
-  padding: 12px;
-  border-right: 1px solid var(--mat-sys-outline-variant);
+  padding: 14px 12px;
   background: var(--farbe-flaeche);
 }
 
+.menue-marke {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 12px;
+  font-size: 1.05rem;
+}
+
 .menue span {
-  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 12px;
+}
+
+.menue svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: var(--mat-sys-on-surface-variant);
+}
+
+.menue small,
+.live-titel {
+  padding: 10px 12px 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.live-titel {
+  display: block;
+  padding: 16px 0 0;
 }
 
 .menue .aktiv {
+  position: relative;
+  isolation: isolate;
   font-weight: 700;
 }
 
 .menue .aktiv::before {
-  inset: 0 -4px;
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -1px -8px -1px -6px;
+  background: url('assets/marker/lang-orange.webp') center / 100% 100% no-repeat;
+}
+
+.ansicht-firma {
+  margin: -20px -20px 18px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  font-weight: 600;
+}
+
+.live-kopf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.1rem;
+}
+
+.live-kopf > strong {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.live-jetzt {
+  margin: 26px 14px 30px;
+}
+
+.live-jetzt::before {
+  inset: -14px -20px;
+}
+
+.live-karte {
+  padding: 12px;
+  border-radius: var(--rundung-knopf);
+  background: var(--farbe-papier);
+}
+
+.live-karte > .chip-stopp {
+  margin-top: 10px;
 }
 
 .ansicht,
@@ -853,9 +909,8 @@ button:focus-visible {
   padding: 20px;
 }
 
-.ansicht > h3,
-.zuschauen > h3 {
-  margin-bottom: 12px;
+.ansicht > h3 + .muted {
+  margin: 4px 0 14px;
 }
 
 .eintrag {
@@ -892,16 +947,16 @@ button:focus-visible {
 
 .browser-leiste {
   display: flex;
-  gap: 6px;
-  padding: 9px 12px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
   background: var(--farbe-flaeche-tief);
 }
 
-.browser-leiste i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--mat-sys-outline);
+.browser-leiste svg {
+  width: 16px;
+  height: 16px;
+  fill: var(--mat-sys-on-surface-variant);
 }
 
 .browser-seite {
@@ -932,24 +987,30 @@ button:focus-visible {
 }
 
 .schritte li {
-  padding: 3px 0 3px 24px;
   position: relative;
+  padding: 7px 0 7px 26px;
 }
 
-.schritte li::before {
-  content: '✓';
+.schritte li + li {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.schritte svg {
   position: absolute;
-  left: 2px;
-  color: var(--farbe-limette-tief);
-  font-weight: 700;
+  top: 9px;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  fill: var(--mat-sys-on-surface-variant);
 }
 
 .schritte .jetzt::before {
   content: '';
-  top: 0.55em;
-  left: 3px;
-  width: 9px;
-  height: 9px;
+  position: absolute;
+  top: 0.85em;
+  left: 2px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: var(--farbe-petrol);
 }
@@ -976,13 +1037,13 @@ button:focus-visible {
 
 @container (min-width: 900px) {
   .fenster-inhalt {
-    grid-template-columns: 180px minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-columns: 200px minmax(0, 1.35fr) minmax(0, 1fr);
   }
 
   .menue {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
   }
 }
 

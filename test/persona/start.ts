@@ -1,6 +1,6 @@
 /**
  * Öffnet Belegritter für eine Persona (docs/personas.md): eigener Betrieb, eigene Dateien, eigener Browser.
- * `node test/persona/start.ts <Betrieb> <Ordner>` läuft, bis man es beendet. Bedient wird mit `hand.ts`.
+ * `node test/persona/start.ts <Betrieb> <Ordner> [handy]` läuft, bis man es beendet; `handy` zeigt die Oberfläche so schmal wie auf dem Telefon. Bedient wird mit `hand.ts`.
  */
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -13,8 +13,8 @@ import { chromium } from 'playwright-core';
 import { businesses } from '../../testdaten/betriebe/alle.ts';
 import { act, journal, type Wish } from './hands.ts';
 
-const [name = '', folder = ''] = process.argv.slice(2), business = businesses[name];
-if (!business || !folder) throw new Error(`Aufruf: node test/persona/start.ts <${Object.keys(businesses).join('|')}> <Ordner>`);
+const [name = '', folder = '', size] = process.argv.slice(2), business = businesses[name];
+if (!business || !folder) throw new Error(`Aufruf: node test/persona/start.ts <${Object.keys(businesses).join('|')}> <Ordner> [handy]`);
 const directory = resolve(folder);
 await mkdir(directory, { recursive: true });
 const businessFile = join(directory, 'betrieb.json');
@@ -30,7 +30,7 @@ const url = await new Promise<string>((found, failed) => {
   server.once('exit', (code) => { failed(new Error(`Der Server hat sich beendet (${code}).`)); });
 });
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true }), page = await browser.newPage({ viewport: { width: 1280, height: 850 }, reducedMotion: 'reduce' });
+const browser = await chromium.launch({ channel: 'chrome', headless: true }), page = await browser.newPage({ ...(size === 'handy' ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 850 } }), reducedMotion: 'reduce' });
 const { log, close: closeLog } = await journal(join(directory, 'verlauf.jsonl'));
 // Was der Browser meldet, ist ein Befund, auch wenn die Persona nichts davon sieht.
 page.on('pageerror', (error) => { log({ error: error.message }); });
