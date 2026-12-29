@@ -180,22 +180,26 @@ export class PhoneHost {
     if (!request?.head) return;
     if (message.body !== undefined) {
       const part = toBytes(message.body);
-      if ((request.size += part.length) > maxUpload) throw new Error('Das ist zu groß.');
-      request.parts.push(part);
+      // Zu Großes sammelt er nicht, hört es aber bis zum Ende an, damit die Verbindung für alles andere bleibt.
+      if ((request.size += part.length) > maxUpload) request.parts = []; else request.parts.push(part);
     }
     if (message.more) return;
-    const { head, parts, abort } = request;
+    const { head, parts, abort, size } = request;
     delete request.head;
-    void this.#answer(id, session, message.id, head, new Uint8Array(Buffer.concat(parts)), abort.signal).finally(() => session.requests.delete(message.id));
+    const done = () => session.requests.delete(message.id);
+    if (size > maxUpload) { void this.#refuse(id, session, message.id, 413, 'Die Datei ist größer als 5 MB. Mehr nimmt Lexware nicht an.').finally(done); return; }
+    void this.#answer(id, session, message.id, head, new Uint8Array(Buffer.concat(parts)), abort.signal).finally(done);
+  }
+
+  async #refuse(id: string, session: Session, nr: number, status: number, message: string): Promise<void> {
+    await this.#say(id, session, { id: nr, status, type: 'application/json' });
+    await this.#say(id, session, { id: nr, body: toText(new TextEncoder().encode(JSON.stringify({ code: 'phone', message }))) });
+    await this.#say(id, session, { id: nr, end: true });
   }
 
   async #answer(id: string, session: Session, nr: number, { method, path, type }: Extract<ToComputer, { method: string }>, body: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<void> {
     const say = (message: ToPhone) => this.#say(id, session, message);
-    if (!mayPhone(method, path)) {
-      await say({ id: nr, status: 403, type: 'application/json' });
-      await say({ id: nr, body: toText(new TextEncoder().encode(JSON.stringify({ code: 'phone', message: 'Das geht nur am Rechner.' }))) });
-      return say({ id: nr, end: true });
-    }
+    if (!mayPhone(method, path)) return this.#refuse(id, session, nr, 403, 'Das geht nur am Rechner.');
     try {
       const answer = await this.#tools.local({ method, path, signal, ...(type ? { type } : {}), ...(method === 'POST' ? { body } : {}) });
       const kind = answer.headers.get('content-type');

@@ -93,7 +93,12 @@
     <!-- Alle anderen Zeilen sind Anzeige: kein Knopf, kein Pfeil, nur die Aktionen sind bedienbar. -->
     <mat-list class="dl-list" role="list" [attr.aria-label]="label() || null">
       @for (item of pageItems(); track track()(item)) {
-        <mat-list-item class="dl-item" [class.dl-with-lead]="rowLead()" role="listitem">
+        <mat-list-item
+          class="dl-item"
+          [class.dl-with-lead]="rowLead()"
+          [class.dl-actions-only]="phoneActions() && !metaCols().length"
+          role="listitem"
+        >
           @if (rowLead(); as rl) {
             <span matListItemIcon class="dl-lead-icon">
               <ng-container *ngTemplateOutlet="rl.template; context: { $implicit: item }" />

@@ -59,6 +59,14 @@ test('große Inhalte kommen vollständig an, in beide Richtungen und nebeneinand
   assert.equal(small, 'klein');
 });
 
+test('zu Großes lehnt der Rechner ab, und die Verbindung bleibt', async (t) => {
+  const { connect } = await setUp(t);
+  const line = await connect(), answer = await line.request('/api/inbox?name=a.pdf', { method: 'POST', body: new Uint8Array(6_100_000) });
+  assert.equal(answer.status, 413);
+  assert.match((await answer.json() as { message: string }).message, /größer als 5 MB/);
+  assert.equal((await line.request('/api/chat')).status, 200);
+});
+
 test('ein Strom von Ereignissen kommt laufend an und endet am Rechner, wenn das Handy ihn schließt', async (t) => {
   let ended = false;
   const { connect } = await setUp(t, ({ signal }) => {

@@ -65,6 +65,20 @@ test('koppeln, Belege ansehen, wiederkommen und gestrichen werden', async () => 
 
   await phone.getByTestId('nav-toggle').click();
   await phone.getByTestId('nav-belege').click();
+  // Ein Foto, wie es eine Handykamera macht: zu groß für Lexware, deshalb verkleinert es das Handy.
+  const photo = await phone.evaluate(async () => {
+    const canvas = new OffscreenCanvas(4000, 3000), drawing = canvas.getContext('2d')!, noise = drawing.createImageData(4000, 3000);
+    for (let i = 0; i < noise.data.length; i += 65_536) crypto.getRandomValues(noise.data.subarray(i, i + 65_536));
+    for (let i = 3; i < noise.data.length; i += 4) noise.data[i] = 255;
+    drawing.putImageData(noise, 0, 0);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.7 })).arrayBuffer());
+    return Array.from({ length: Math.ceil(bytes.length / 30_000) }, (_, i) => btoa(String.fromCharCode(...bytes.subarray(i * 30_000, (i + 1) * 30_000))));
+  });
+  const picture = Buffer.concat(photo.map((part) => Buffer.from(part, 'base64')));
+  assert.ok(picture.length > 5_000_000, `${picture.length}`);
+  await phone.getByTestId('inbox-camera').setInputFiles({ name: 'image.jpg', mimeType: 'image/jpeg', buffer: picture });
+  await phone.getByTestId('inbox-state').getByText('image.jpg').waitFor();
+
   await phone.locator('app-show-button button').first().click();
   await phone.getByRole('dialog').waitFor();
 

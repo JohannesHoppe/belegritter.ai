@@ -168,9 +168,10 @@ describe('Gespräch', () => {
     const picker = get<HTMLInputElement>('chat-files');
     Object.defineProperty(picker, 'files', { value: [new File(['a'], 'beleg.pdf')] });
     picker.dispatchEvent(new Event('change'));
-    http
-      .expectOne((r) => r.method === 'POST' && r.urlWithParams === '/api/inbox?name=beleg.pdf')
-      .flush({ folder: '/Belege', waiting: ['beleg.pdf'] });
+    const upload = await vi.waitFor(() =>
+      http.expectOne((r) => r.method === 'POST' && r.urlWithParams === '/api/inbox?name=beleg.pdf'),
+    );
+    upload.flush({ folder: '/Belege', waiting: ['beleg.pdf'] });
     const press = await vi.waitFor(() =>
       http.expectOne((r) => r.method === 'POST' && r.body?.press === 'uploadReceipts'),
     );

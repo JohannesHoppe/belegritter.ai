@@ -226,6 +226,14 @@ mat-list-item.dl-item.mdc-list-item {
   text-overflow: ellipsis;
 }
 
+// Stehen rechts nur Aktionen, brauchen sie genau ihre eigene Breite. Alles andere gehört dem Text,
+// der hier oft ein ganzer Satz ist.
+.dl-item.dl-actions-only .dl-meta {
+  flex: none;
+  max-width: none;
+  margin-inline-start: 0;
+}
+
 // Der Weiter-Pfeil steht immer ganz rechts und schrumpft nie mit.
 .dl-meta > mat-icon {
   flex: none;

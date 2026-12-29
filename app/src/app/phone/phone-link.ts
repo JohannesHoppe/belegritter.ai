@@ -70,6 +70,8 @@ export class PhoneLink {
     const line = await this.open({ computer, own }, secret);
     this.current = Promise.resolve(line);
     await this.store.write({ computer, own });
+    // Sonst räumt mancher Browser den Schlüssel weg, wenn der Platz knapp wird.
+    await this.document.defaultView?.navigator.storage?.persist?.().catch(() => false);
   }
 
   private async open(

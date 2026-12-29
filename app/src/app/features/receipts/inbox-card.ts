@@ -6,6 +6,7 @@ import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { InboxFiles, receiptFiles } from '../../data/inbox-files';
 import { plural } from '../../shared/plural';
+import { ON_PHONE } from '../../phone/on-phone';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
@@ -23,6 +24,11 @@ import { LoadError } from '../shared/load-error';
         <h2 id="inbox-title" class="box-title">Neue Belege</h2>
         @if (books.stage() === 'practice') {
           <p class="muted">Wähle einen Beleg aus und probier das Hochladen aus.</p>
+        } @else if (onPhone) {
+          <p class="muted">
+            Fotografiere einen Beleg oder wähle eine Datei. Sie kommt in den Belegordner auf deinem
+            Rechner.
+          </p>
         } @else {
           <p class="muted">
             Leg Belege als PDF, JPG, PNG oder E-Rechnung (XML) in diesen Ordner. Wählst du sie hier
@@ -53,6 +59,27 @@ import { LoadError } from '../shared/load-error';
           }
         </div>
         <div class="cluster">
+          @if (onPhone) {
+            <button
+              type="button"
+              matButton="filled"
+              [disabled]="adding()"
+              data-testid="inbox-photo"
+              (click)="camera.click()"
+            >
+              <mat-icon svgIcon="photo_camera" aria-hidden="true" />
+              Beleg fotografieren
+            </button>
+            <input
+              #camera
+              type="file"
+              hidden
+              accept="image/jpeg"
+              capture="environment"
+              data-testid="inbox-camera"
+              (change)="add(camera)"
+            />
+          }
           <button
             type="button"
             matButton="outlined"
@@ -72,7 +99,7 @@ import { LoadError } from '../shared/load-error';
             data-testid="inbox-files"
             (change)="add(picker)"
           />
-          @if (inbox.movable) {
+          @if (inbox.movable && !onPhone) {
             <button
               type="button"
               matButton
@@ -113,6 +140,7 @@ export class InboxCard {
 
   private readonly files = inject(InboxFiles);
   readonly accept = receiptFiles;
+  readonly onPhone = inject(ON_PHONE);
 
   readonly adding = signal(false);
   /** Mehr Namen machten die Karte zu lang. */
