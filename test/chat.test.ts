@@ -2076,6 +2076,11 @@ test('Rückzahlungen: Er sagt vorher jeden Schritt, und gebucht wird erst nach d
     await chat.answer(last().id, true);
     assert.match(did.at(-1)!, /^return p/);
   }
+  const pending = setUp(t), plan = pending.workbench.planReturn;
+  Object.assign(pending.workbench, { planReturn: async (...args: Parameters<typeof plan>) => { const found = await plan(...args); if ('plan' in found) delete found.plan.back; return found; } });
+  await carryAndRead(pending, { command: 'settleReturn', kind: 'twice' });
+  assert.match(pending.last().text, /^Soll ich das so buchen\? Sieh bitte zuerst im Online-Banking nach, ob das Geld wirklich zweimal da ist/);
+
   const several = await run({ command: 'settleReturn', kind: 'twice' }, { choices: true });
   assert.match(several.last().text, /mehrere Zahlungen/);
   assert.notEqual(several.last().state, 'waiting');

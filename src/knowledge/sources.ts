@@ -171,6 +171,11 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Weitere_Steuerthemen/Betriebspruefung/Richtsatzsammlung/2025-12-23-pauschbetraege-2026.html': { read: '2026-12-29', title: 'Bundesfinanzministerium: Pauschbeträge für Sachentnahmen 2026' },
   '548924-doppelzahlung-von-belegen': { read: '2026-12-29', title: 'Doppelzahlung von Belegen' },
   '831839-leasing-in-der-buchhaltung-wem-gehort-dein-leasinggegenstand-steuerlich': { read: '2026-12-29', title: 'Leasing in der Buchhaltung' },
+  'https://lexetius.com/2006,743': { read: '2026-12-29', title: 'Bundesfinanzhof, Urteil V R 49/04: Milchersatz aus Soja, Reis und Hafer' },
+  'https://www.ihk.de/blueprint/servlet/resource/blob/2640440/819a7c283585352d92a3cc818e2a4fef/flyer-beitrag-im-ueberblick-data.pdf': { read: '2026-12-29', title: 'IHK Darmstadt: Der IHK-Beitrag im Überblick' },
+  'ihkg/__3': { read: '2026-12-29' },
+  'https://www.tk.de/techniker/versicherung/gut-versichert-in-jeder-lebenslage/versichert-als-selbststaendige/gewinneinbruch/krankenkassen-beitrag-nach-gewinneinbruch-2006908': { read: '2026-12-29', title: 'Techniker Krankenkasse: Beitrag nach einem Gewinneinbruch' },
+  'https://informationsportal.de/wp-content/uploads/2024-03-20_Beitragsverfahrensgrundsaetze_Selbstzahler_11.Aenderung_final_Stand_01.04.2024_barrierefrei.pdf': { read: '2026-12-29', title: 'GKV-Spitzenverband: Beitragsverfahrensgrundsätze Selbstzahler, §§ 6 und 6a' },
   'https://lexetius.com/1991,214': { read: '2026-12-29', title: 'Bundesfinanzhof, Urteil XI R 35/89: Gestohlenes Bargeld' },
   '547981-wie-erstelle-ich-steuerlich-besondere-rechnungen': { read: '2026-12-29', title: 'Wie erstelle ich steuerlich besondere Rechnungen?' },
   '548262-zusammenfassende-meldung-zm': { read: '2026-12-29', title: 'Zusammenfassende Meldung (ZM)' },
@@ -188,7 +193,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', inso: 'InsO', ksvg: 'KSVG', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];

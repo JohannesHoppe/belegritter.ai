@@ -2029,6 +2029,7 @@ export class Chat {
     if (back && !onlyBack && (twice || voucher) && first.date.slice(0, 4) !== back.date.slice(0, 4)) return this.#say({ text: `Zwischen Zahlung und Rückzahlung liegt ein Jahreswechsel. Dann gehört der Ausgleich in Lexware nicht auf Durchlaufende Posten, sondern auf einen Beleg vom Typ ${first.cents < 0 ? 'Ausgabenminderung' : 'Einnahmenminderung'}. Erfass ihn bitte in Lexware, am besten nach Rücksprache mit deiner Steuerberatung.`, items: [first, back].map(describeLine), page: 'transactions' });
     const passing = 'Durchlaufende Posten. Dort heben sie sich auf und zählen weder als Einnahme noch als Ausgabe.';
     const steps = [
+      twice && !back ? 'Sieh bitte zuerst im Online-Banking nach, ob das Geld wirklich zweimal da ist, denn manchmal steht ein Umsatz in Lexware nur doppelt.' : '',
       was.length > 0 ? `Ich löse die Zahlung zuerst von: ${was.join('; ')}. Der Beleg gilt danach wieder als offen.` : '',
       voucher ? `Der Beleg ${voucher.number ?? voucher.name} über ${euro(voucher.openCents!)} gilt als bezahlt, ${euro(over)} sind zu viel.` : '',
       onlyBack ? `Die Zahlung ist schon richtig gebucht. Die Rückzahlung kommt jetzt auch auf ${passing}`

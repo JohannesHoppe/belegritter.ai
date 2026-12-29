@@ -1,6 +1,7 @@
 import { countedInMonth, isCredit, isExpense, isIncome, unpaid, type Entry } from './books.ts';
 import { euro, type Receipt } from './decide.ts';
 import { hasNoPrivate } from './legalForm.ts';
+import { monthLabel, shiftMonth } from './period.ts';
 
 /** Etwas, das später teuer wird, wenn es niemand rechtzeitig sagt. `key` merkt sich Belegritter, damit er es nur einmal von sich aus sagt. `topic` ist das Thema zum Nachlesen. */
 export interface Pitfall { key: string; topic: string; text: string }
@@ -42,6 +43,9 @@ const healthFund = /\b(aok|barmer|techniker krankenkasse|tk|dak|ikk|bkk|kkh|hkk|
 const advice = 'Sprich das bitte bald mit deinem Steuerberater an.';
 const about = (cents: number) => `rund ${(Math.round(cents / 10_000) * 100).toLocaleString('de-DE')} €`;
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+
+/** Ab so viel weniger lohnt sich der Antrag beim Finanzamt, und ab da senkt auch eine gesetzliche Kasse den Beitrag. */
+const muchLess = 3 / 4;
 
 function yearOf({ entries, transactions, taxFree }: PitfallFacts, year: string) {
   const counted = countedInMonth(entries, year), signed = (e: Entry) => (isCredit(e.type) ? -1 : 1) * e.grossCents;
@@ -117,6 +121,13 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
   }
   if (good && !now.prepaid) add('steuer', 'steuer_ruecklage', `Das Jahr läuft gut: Bisher bleiben dir nach deinen Belegen ${about(now.surplusCents)} übrig. ${now.paid.length > 0 ? 'Eine Vorauszahlung für die Einkommensteuer sehe ich auf deinem Konto nicht.' : 'Zahlst du schon Einkommensteuer voraus? Dein Konto habe ich dafür noch nicht gelesen.'} Leg jetzt Geld dafür zurück, sonst kommen Nachzahlung und Vorauszahlung später auf einmal. Frag deinen Steuerberater, ob du freiwillig vierteljährlich vorauszahlen solltest.`);
   else if (good && last.months >= 6 && last.surplusCents > 0 && now.surplusCents > 1.25 * last.surplusCents) add('mehr', 'steuer_ruecklage', `Dieses Jahr bleiben dir bisher ${about(now.surplusCents)}, letztes Jahr waren es ${about(last.surplusCents)}. Deine Vorauszahlungen richten sich vermutlich noch nach dem alten Gewinn. Leg den Unterschied zurück und frag deinen Steuerberater, ob du sie anpassen lassen solltest.`);
+
+  // Viele Betriebe buchen ein bis zwei Monate später. Verglichen wird deshalb nur, was schon vollständig sein dürfte.
+  const until = shiftMonth(today.slice(0, 7), -2).slice(5), early = (y: string) => yearOf({ ...facts, entries: entries.filter((e) => e.date && e.date.slice(5, 7) <= until) }, y);
+  if (month >= '05' && now.prepaid && last.months >= 6 && last.surplusCents >= worthTaxing) {
+    const [less, more] = [early(year), early(before)];
+    if (new Set(less.income.map((e) => e.date!.slice(0, 7))).size >= Number(until) - 1 && more.surplusCents >= worthTaxing / 3 && less.surplusCents < muchLess * more.surplusCents) add('weniger', 'vorauszahlung_senken', `Dieses Jahr läuft es wohl schwächer: Von Januar bis ${monthLabel(`${year}-${until}`)} ${less.surplusCents > 0 ? `bleiben dir nach deinen gebuchten Belegen ${about(less.surplusCents)}` : 'bleibt dir nach deinen gebuchten Belegen nichts übrig'}, im gleichen Zeitraum davor waren es ${about(more.surplusCents)}. Trotzdem zahlst du Einkommensteuer voraus. Du kannst das Finanzamt bitten, die Vorauszahlungen zu senken. Dann hast du wieder etwas Luft. Bist du freiwillig gesetzlich versichert, kann mit dem neuen Bescheid auch dein Kassenbeitrag sinken. Besprich mit deinem Steuerberater, ob es sich lohnt.`);
+  }
 
   if (good && !wages && fundMonths >= 3) {
     const paidCents = -sum(funds.map((t) => t.cents)) / fundMonths, earned = now.surplusCents / Number(today.slice(5, 7));

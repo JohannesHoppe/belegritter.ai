@@ -68,6 +68,20 @@ test('Einkommensteuer: an die Rücklage erinnert er nur ohne Vorauszahlung oder 
   assert.deepEqual(keys({ entries: [entry('invoice', 23800, '2026-05-01'), entry('purchaseinvoice', 15000, '2026-05-02')] }), []);
 });
 
+test('ein schwaches Jahr: er rät, die Vorauszahlungen senken zu lassen, aber nicht wegen eines Rückstands beim Buchen', () => {
+  const each = (year: string, euros: number, last = 12) => Array.from({ length: last }, (_, i) => entry('invoice', euros, `${year}-${String(i + 1).padStart(2, '0')}-05`));
+  const tax = [paid('Finanzamt Zinnburg', 'EINK.ST 2.VJ.26', 900, '2026-06-10')], before = each('2025', 4000);
+  const at = (more: Partial<PitfallFacts>) => keys({ today: '2026-09-01', entries: [...before, ...each('2026', 2000, 8)], transactions: tax, ...more }).includes('weniger');
+  assert.equal(at({}), true);
+  assert.equal(at({ entries: [...before, ...each('2026', 4000, 7)] }), false, 'August fehlt nur, weil noch nicht gebucht ist');
+  assert.equal(at({ entries: [...before, ...each('2026', 4000, 3)] }), false, 'drei Monate gebucht, der Rest liegt noch');
+  assert.equal(at({ entries: [...before, ...each('2026', 4000, 3), ...['04', '05', '06', '07'].map((m) => entry('purchaseinvoice', 100, `2026-${m}-05`))] }), false, 'Ausgaben sind gebucht, Einnahmen noch nicht');
+  assert.equal(at({ entries: [...before, ...each('2026', 3500, 8)] }), false);
+  for (const quiet of [{ transactions: [] }, { company: true }, { today: '2026-04-20' }, { entries: each('2026', 2000, 8) }]) assert.equal(at(quiet), false);
+  const said = pitfallsFor({ today: '2026-09-01', entries: [...before, ...each('2026', 2000, 8)], transactions: tax, smallBusiness: false, taxFree: true, company: false }).find((p) => p.key === 'weniger:2026')!.text;
+  assert.match(said, /Von Januar bis Juli 2026 bleiben dir nach deinen gebuchten Belegen rund 14\.000 €, im gleichen Zeitraum davor waren es rund 28\.000 €/);
+});
+
 test('Krankenkasse: auffällig ist ein kleiner Beitrag bei gutem Gewinn, nicht der Beitrag für Angestellte', () => {
   const entries = [entry('invoice', 47600, '2026-05-01'), entry('invoice', 11900, '2026-06-01')], tax = paid('Finanzamt Zinnburg', 'Einkommensteuer', 900, '2026-09-10');
   const monthly = (euros: number, name = 'AOK Zinnburg') => ['06', '07', '08', '09'].map((m) => paid(name, 'Beitrag', euros, `2026-${m}-15`));

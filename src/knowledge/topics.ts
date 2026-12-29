@@ -6,6 +6,7 @@ export interface Topic { title: string; text: string; sources: readonly string[]
 
 const invoicesAbroad = '548215-wie-erfasse-ich-fremdleistungen-13b-in-der-eu-als-ausgabe';
 const payout = '548916-auszahlungen-von-zahlungsdienstleistern-verbuchen-stripe-ebay-etsy-mollie-amazon-etc';
+const ihkFlyer = 'https://www.ihk.de/blueprint/servlet/resource/blob/2640440/819a7c283585352d92a3cc818e2a4fef/flyer-beitrag-im-ueberblick-data.pdf';
 const register = '601480-registrierkasse-kassentagesabschluss-buchen-inklusive-kartenzahlungen-und-trinkgeld';
 
 /** Was für viele Betriebe gilt. Der Assistent schlägt es nach, wenn es darum geht, damit nicht alles mit jeder Nachricht mitgeht. */
@@ -84,9 +85,15 @@ export const topics = {
   },
   essen_steuersatz: {
     title: 'Essen und Trinken: 7 oder 19 % Umsatzsteuer',
-    text: 'Speisen haben 7 %, egal ob der Gast sie mitnimmt oder am Tisch isst. Das gilt für Brötchen und Gebäck ebenso wie für den Imbiss, das Restaurant und das Catering. Getränke haben in der Regel 19 %, auch Kaffee im Becher und Mineralwasser. 7 % gelten nur für Milchgetränke zum Mitnehmen, wenn sie zu mindestens 75 % aus Milch bestehen. Ein Cappuccino oder Milchkaffee kann darunter liegen. Gemahlener Kaffee und Tee im Päckchen haben auch 7 %. Kleinunternehmer weisen keine Umsatzsteuer aus.',
-    sources: ['ustg_1980/__12', 'ustg_1980/anlage_2'],
-    words: 'Steuersatz Mehrwertsteuer Prozent Brötchen Brot Gebäck Speisen Restaurant Imbiss vor Ort mitnehmen Getränke Kaffee Catering Lebensmittel',
+    text: 'Speisen haben 7 %, egal ob der Gast sie mitnimmt oder am Tisch isst. Das gilt für Brötchen und Gebäck ebenso wie für den Imbiss, das Restaurant und das Catering. Getränke haben in der Regel 19 %, auch Kaffee im Becher und Mineralwasser. 7 % gelten nur für Milchgetränke zum Mitnehmen, wenn sie zu mindestens 75 % aus Milch bestehen. Ein Cappuccino oder Milchkaffee kann darunter liegen. Hafer-, Soja- und Reisdrinks gelten nicht als Milch und haben 19 %, auch als Latte zum Mitnehmen. Gemahlener Kaffee und Tee im Päckchen haben auch 7 %. Kleinunternehmer weisen keine Umsatzsteuer aus.',
+    sources: ['ustg_1980/__12', 'ustg_1980/anlage_2', 'https://lexetius.com/2006,743'],
+    words: 'Steuersatz Mehrwertsteuer Prozent Brötchen Brot Gebäck Speisen Restaurant Imbiss vor Ort mitnehmen Getränke Kaffee Catering Lebensmittel Hafermilch Haferdrink Sojamilch Pflanzenmilch Latte Macchiato',
+  },
+  ihk_beitrag: {
+    title: 'IHK-Beitrag',
+    text: 'Der Beitrag zur Industrie- und Handelskammer ist eine Betriebsausgabe. Umsatzsteuer steckt nicht darin, es gibt also keine Vorsteuer. In Lexware Office passt die Kategorie Beiträge, ohne Steuer. Wer nicht im Handelsregister steht, zahlt in der Regel nichts, solange der Gewinn aus dem Gewerbe höchstens 5.200 € im Jahr beträgt. Einzelne Gründer zahlen im Jahr der Eröffnung und im Jahr danach nichts, wenn der Gewinn höchstens 25.000 € beträgt und sie in den fünf Jahren davor nicht selbständig waren. Kam trotzdem ein Bescheid, frag bei der Kammer nach und achte auf die Frist im Bescheid.',
+    sources: [ihkFlyer, 'ihkg/__3'],
+    words: 'IHK Handelskammer Industrie- und Handelskammer Kammerbeitrag Grundbeitrag Umlage Beitragsbescheid Pflichtmitglied Mitgliedschaft',
   },
   rechnung_vorjahr: {
     title: 'Eine Rechnung aus dem letzten Jahr noch buchen',
@@ -389,6 +396,13 @@ export const topics = {
     text: 'Wie gut ein Jahr lief, erfährt das Finanzamt erst aus der Steuererklärung. Dann verlangt es die Steuer dafür nach und richtet auch die Vorauszahlungen danach aus, bis zu 15 Monate nach Ende eines Jahres sogar noch für dieses. So können zwei Jahre auf einmal fällig werden. Daran sind schon gesunde Betriebe gescheitert. Vorauszahlungen sind am 10. März, 10. Juni, 10. September und 10. Dezember fällig, ab 400 € im Jahr. Wer früh merkt, dass es gut läuft, bittet das Finanzamt selbst um eine Anpassung. Dann kommt die Steuer in vier Teilen statt auf einmal. Bis dahin hilft ein eigenes Konto, auf das von jedem Eingang ein Teil geht. Wie viel, weiß die Steuerberatung, denn es hängt vom ganzen Einkommen ab.',
     sources: ['estg/__37', 'estg/__32a', 'https://finanzen.hessen.de/sites/finanzen.hessen.de/files/2026-04/steuerwegweiser_fuer_existenzgruender-stand_april_2026.pdf', 'https://www.lexware.de/wissen/buchhaltung-finanzen/nachtraegliche-steuervorauszahlung/', 'https://www.lexware.de/wissen/gruendung/steuerfehler-diese-fehler-kommen-dich-teuer-zu-stehen/'],
     words: 'Rücklage sparen Steuerbescheid Finanzamt vierteljährlich Quartal Steuernachzahlung Gründer erste drei Jahre viel verdient Gewinn',
+  },
+  vorauszahlung_senken: {
+    title: 'Weniger verdient: Vorauszahlungen und Kassenbeitrag senken lassen',
+    text: 'Vorauszahlungen zur Einkommensteuer richten sich nach dem letzten Steuerbescheid. Verdienst du deutlich weniger, kann das Finanzamt sie auf Antrag senken, bis 15 Monate nach Ende des Jahres. Bei ELSTER heißt das Formular Antrag auf Anpassung von Vorauszahlungen. Dafür brauchst du eine Schätzung, was dieses Jahr übrig bleibt. Zahlst du Gewerbesteuer voraus, frag auch danach. Ob es klappt, entscheidet das Amt. War die Schätzung zu niedrig, zahlst du später nach. Bist du freiwillig gesetzlich versichert, kann danach auch dein Kassenbeitrag sinken: wenn dein Gewinn um mehr als ein Viertel unter dem letzten Steuerbescheid liegt. Die Kasse will dafür einen Antrag und den neuen Vorauszahlungsbescheid und senkt erst ab dem Monat danach. Besprich die Schätzung mit deiner Steuerberatung.',
+    sources: ['estg/__37', 'gewstg/__19', 'https://informationsportal.de/wp-content/uploads/2024-03-20_Beitragsverfahrensgrundsaetze_Selbstzahler_11.Aenderung_final_Stand_01.04.2024_barrierefrei.pdf', 'https://www.tk.de/techniker/versicherung/gut-versichert-in-jeder-lebenslage/versichert-als-selbststaendige/gewinneinbruch/krankenkassen-beitrag-nach-gewinneinbruch-2006908'],
+    form: { label: 'Zum Antrag bei ELSTER', address: 'https://www.elster.de/eportal/formulare-leistungen/alleformulare/eingvorauszlg', read: '2026-12-29', form: true },
+    words: 'Anpassung herabsetzen reduzieren schlechtes Jahr Umsatz eingebrochen Gewinneinbruch weniger Aufträge Flaute Krankenkasse Beitrag senken zu hoch Luft',
   },
   krankenkasse_selbst: {
     title: 'Eigene Krankenkasse: Nachzahlung für Selbstständige',
