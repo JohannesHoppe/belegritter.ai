@@ -81,8 +81,10 @@ export class PhoneHost {
     this.#asking = undefined;
     const { id, session, name } = asking, shared = session.claims!.own;
     const phone = { shared, name, since: this.#tools.today() };
-    this.#access = { ...this.#access, phones: [...this.#access.phones.filter((p) => p.shared !== shared), phone] };
-    await this.#tools.keep(this.#access);
+    const next = { ...this.#access, phones: [...this.#access.phones.filter((p) => p.shared !== shared), phone] };
+    // Erst gespeichert, dann gültig. Sonst käme ein Handy herein, obwohl der Nutzer einen Fehler sieht.
+    try { await this.#tools.keep(next); } catch (error) { this.#drop(id); throw error; }
+    this.#access = next;
     this.#welcome(id, session, phone);
   }
 

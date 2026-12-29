@@ -168,6 +168,14 @@ test('abgelehnt, abgebrochen oder zu spät: Das Handy bleibt draußen, und der Q
   }
 });
 
+test('lässt sich die Kopplung nicht speichern, gilt sie auch nicht', async (t) => {
+  const { host, address } = await setUp(t, undefined, { keep: () => Promise.reject(new Error('Der Speicher ist voll.')) }), phone = await asks(address, host.pair());
+  await until(() => !!host.asking);
+  await assert.rejects(host.confirm(phone.number), /Speicher ist voll/);
+  assert.equal(await phone.result, 'abgewiesen');
+  assert.equal(host.phones.length, 0);
+});
+
 test('wartet schon ein Handy, kommt kein zweites mit demselben QR-Code dazwischen', async (t) => {
   const { host, address, connect } = await setUp(t), code = host.pair(), first = await asks(address, code);
   await until(() => !!host.asking);
