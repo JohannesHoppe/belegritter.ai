@@ -8,10 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import type { PhoneSetup } from '../../src/server/protocol.ts';
 import { buildPhoneApp } from '../../scripts/phoneApp.ts';
 import { relay } from '../../vermittler/server.ts';
-import { listen, phonePages } from '../fixtures/phonePages.ts';
+import { listen, openCode, pairingUrl, phonePages } from '../fixtures/phonePages.ts';
 
 const root = join(import.meta.dirname, '..', '..');
 const seen: string[] = [];
@@ -53,13 +52,10 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   await phone.goto(base);
   await phone.getByRole('heading', { name: 'Kopple dein Handy' }).waitFor();
 
-  const answered = computer.waitForResponse((r) => r.url().endsWith('/api/phones') && r.request().method() === 'POST');
-  await computer.getByTestId('phone-pair').click();
-  const setup = await (await answered).json() as PhoneSetup;
-  assert.ok('code' in setup && setup.code);
+  const url = await pairingUrl(computer);
   await computer.getByTestId('phone-code').waitFor();
 
-  await phone.goto(setup.code.url);
+  await openCode(phone, url);
   await phone.getByTestId('pair-accept').waitFor();
   assert.equal(await computer.getByTestId('phone').count(), 0, 'Ohne Tippen wird nichts gekoppelt.');
   await phone.getByTestId('pair-accept').click();
@@ -86,7 +82,7 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   await phone.goto(base);
   await phone.getByTestId('chat-text').waitFor();
   assert.deepEqual(problems, []);
-  const secret = setup.code.url.split('.').at(-1)!;
+  const secret = url.split('.').at(-1)!;
   assert.ok(seen.length > 0 && !seen.some((url) => url.includes(secret)), 'Das Geheimnis geht nie an den, der die Seite ausliefert.');
 
   // Eine fremde Seite, die ihn einbettet, bekommt nichts zu sehen.
@@ -111,11 +107,7 @@ async function scanned(prepare?: () => void) {
   one.setDefaultTimeout(15_000);
   one.on('request', (r) => { if (r.url().startsWith(relayAt)) packets.push(r.url()); });
   const scan = async () => {
-    const answered = computer.waitForResponse((r) => r.url().endsWith('/api/phones') && r.request().method() === 'POST');
-    await computer.getByTestId('phone-pair').click();
-    const setup = await (await answered).json() as PhoneSetup;
-    assert.ok('code' in setup && setup.code);
-    await one.goto(setup.code.url);
+    await openCode(one, await pairingUrl(computer));
     await one.getByTestId('pair-accept').click();
   };
   return { one, packets, scan, end: () => fresh.close() };

@@ -6,9 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { _electron, chromium, type ElectronApplication, type Page } from 'playwright-core';
 import { buildPhoneApp } from '../../scripts/phoneApp.ts';
-import type { PhoneSetup } from '../../src/server/protocol.ts';
 import { relay } from '../../vermittler/server.ts';
-import { listen, phonePages } from '../fixtures/phonePages.ts';
+import { listen, openCode, pairingUrl, phonePages } from '../fixtures/phonePages.ts';
 import { madeUpMind, openForTest, program } from '../fixtures/program.ts';
 
 test('koppelt ein Handy, behält es über einen Neustart und vergisst es nach dem Entfernen', async (t) => {
@@ -53,16 +52,12 @@ test('koppelt ein Handy, behält es über einen Neustart und vergisst es nach de
   const kept = async () => (await readdir(join(directory, 'programm'))).filter((name) => name.includes('-handys'));
 
   let window = await start();
-  const answered = window.waitForResponse((r) => r.url().endsWith('/api/phones') && r.request().method() === 'POST');
-  await window.getByTestId('phone-pair').click();
-  const setup = await (await answered).json() as PhoneSetup;
-  assert.ok('code' in setup && setup.code);
-  const { url } = setup.code;
+  const url = await pairingUrl(window);
   assert.ok(url.startsWith(`${app}#`), 'Der QR-Code nennt eine andere Adresse als die eingebaute.');
 
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   phone.setDefaultTimeout(30_000);
-  await phone.goto(url);
+  await openCode(phone, url);
   await phone.getByTestId('pair-accept').click();
   const number = await phone.getByTestId('pair-number').textContent();
   assert.equal(await window.getByTestId('phone-number').textContent(), number, 'Beide zeigen dieselbe Zahl.');
