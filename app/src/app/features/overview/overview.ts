@@ -16,7 +16,7 @@ import { AssistantCard } from '../assistant/assistant-card';
 import { ChatInput } from '../shared/chat-input';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
-import { Dragon, dragonMood } from './dragon';
+import { Monster, monsterMood } from './monster';
 
 /** Startseite: wie groß der Berg ist, was auf den Nutzer wartet und was er anstoßen kann. */
 @Component({
@@ -30,7 +30,7 @@ import { Dragon, dragonMood } from './dragon';
     UiPage,
     JobButton,
     LoadError,
-    Dragon,
+    Monster,
   ],
   templateUrl: './overview.html',
   styleUrl: './overview.scss',
@@ -46,7 +46,7 @@ export class OverviewPage {
 
   readonly overview = this.books.overview.value;
   readonly count = this.books.openCount;
-  readonly mood = computed(() => dragonMood(this.count()));
+  readonly mood = computed(() => monsterMood(this.count()));
   /** Um diese Belege kümmert sich der Nutzer selbst. */
   private readonly left = computed(() => this.overview()?.open.left ?? 0);
   readonly headline = computed(() =>

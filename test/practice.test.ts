@@ -40,7 +40,7 @@ const today = '2026-12-24';
 
 test('was erst später eintrifft, kommt genau einmal dazu, der neueste Umsatz zuerst', async () => {
   let minutes = 0;
-  const bill = electrician.inFolder[0]!, line = { daysAgo: 0, name: 'Rabenpost Kurier GmbH', purpose: bill.number, cents: -1999 };
+  const bill = electrician.inFolder[0]!, line = { daysAgo: 0, name: 'Musterpost Kurier GmbH', purpose: bill.number, cents: -1999 };
   const lexware = new PracticeLexware({ business: { ...electrician, later: [{ afterMinutes: 5, papers: [bill], transactions: [line] }] }, today, read: async () => '', pauseMs: 0, now: () => minutes * 60_000 });
   const seen = async () => [(await lexware.get<{ content: { voucherNumber?: string }[] }>('/voucherlist')).content.filter((v) => v.voucherNumber === bill.number).length, lexware.lines.length - electrician.transactions.length];
   assert.deepEqual(await seen(), [0, 0]);
@@ -113,14 +113,14 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.answer(book.id, { answer: 'book' });
   const old = (when: Condition) => workbench.bookedBefore([{ type: 'ask', name: 'Kanzlei', text: 'Vorher hat die Kanzlei gebucht.', when }]).map((r) => r.number);
   assert.equal(old({ before: today }).length, 3, 'das hat vielleicht schon die Kanzlei gebucht');
-  assert.deepEqual([old({ before: '2020-01-01' }), old({ before: today, suppliers: ['Turmfunk'] }), old({ suppliers: ['Turmfunk'] })], [[], ['TT-4105'], []]);
+  assert.deepEqual([old({ before: '2020-01-01' }), old({ before: today, suppliers: ['Mustertel'] }), old({ suppliers: ['Mustertel'] })], [[], ['TT-4105'], []]);
   // Danach zählt „gerade gebucht“ nur, was der nächste Durchgang bucht. Auf der Belegseite steht weiter alles.
   assert.deepEqual(workbench.justBooked().length, 3);
   await run('bookReceipts');
   assert.deepEqual([workbench.justBooked(), workbench.receipts().filter((r) => r.state === 'booked').length], [[], 3]);
 
   await run('suggestRules');
-  assert.ok(workbench.suggestions().some((s) => s.source === 'books' && /Rabenpost/.test(s.text)));
+  assert.ok(workbench.suggestions().some((s) => s.source === 'books' && /Musterpost/.test(s.text)));
 
   // Die Umsatzsteuer für mehrere Monate ist die Summe der einzelnen, und der Monatsbericht nennt dieselbe Zahl.
   const months = workbench.reports().months.slice(0, 2);
@@ -138,11 +138,11 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.deepEqual([income!.withoutFile, income!.expenseCents], [[], undefined]);
 
   // „Diese Regel war falsch“: erst zeigen, was sie gebucht hat, dann ändern, dann jede Buchung einzeln vorlegen.
-  const [advisor, ...more] = workbench.bookRules('Federkiel');
+  const [advisor, ...more] = workbench.bookRules('Zahlemann');
   assert.deepEqual(more, []);
   const open = workbench.questions().length;
   const fix = await workbench.planRuleFix(advisor!.id, 'Porto');
-  assert.deepEqual([fix.booked.length, fix.fixed?.type === 'book' && fix.fixed.category, workbench.bookRules('Federkiel')[0]!.text], [1, 'Porto', advisor!.text]);
+  assert.deepEqual([fix.booked.length, fix.fixed?.type === 'book' && fix.fixed.category, workbench.bookRules('Zahlemann')[0]!.text], [1, 'Porto', advisor!.text]);
   assert.match(fix.booked[0]!, /FK-705/);
   workbench.fixRule(fix);
   assert.throws(() => workbench.fixRule(fix), /inzwischen geändert/);
@@ -158,7 +158,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.deepEqual(Object.values(rows()).map((r) => [r.state, r.confirm, r.missing]), [
     ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['assigned', undefined, undefined], ['open', 'discount', undefined], ['open', 'private', undefined], ['open', undefined, true], ['assigned', undefined, undefined], ['open', undefined, true],
   ]);
-  for (const name of ['Drachenfels', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id, rows()[name]!.match!.message);
+  for (const name of ['Stromkreis', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id, rows()[name]!.match!.message);
   assert.equal(workbench.transactions().filter((r) => r.state === 'assigned').length, 7);
 
   // Eine Auszahlung von PayPal steht auf beiden Konten als Umbuchung. Eine Seite gelöst, fragt er.
@@ -206,7 +206,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.equal(parts.length, 2);
   await workbench.release(part!.id, parts);
   assert.deepEqual([split().state, split().openCents], ['open', undefined]);
-  const [paid] = workbench.assignedTo((l) => l.name.startsWith('Turmfunk'));
+  const [paid] = workbench.assignedTo((l) => l.name.startsWith('Mustertel'));
   const linked = await workbench.viewAssigned(paid!.id);
   assert.match(linked.join(), /TT-/);
   await workbench.release(paid!.id, linked);
@@ -217,9 +217,9 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.ok(!workbench.bookings().some((b) => b.subject.startsWith('Kino')), 'gelöst heißt: nicht mehr so gebucht');
   // Alles passt noch wie vorher. Trotzdem wartet er jetzt auf ein Ja.
   await run('linkTransactions');
-  assert.deepEqual([rows()['Turmfunk']!.state, rows()['Kino']!.state], ['open', 'open']);
-  for (const name of ['Turmfunk', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id, rows()[name]!.match!.message);
-  assert.deepEqual([rows()['Turmfunk']!.state, rows()['Kino']!.state], ['assigned', 'assigned']);
+  assert.deepEqual([rows()['Mustertel']!.state, rows()['Kino']!.state], ['open', 'open']);
+  for (const name of ['Mustertel', 'Kino']) await workbench.confirmTransaction(rows()[name]!.id, rows()[name]!.match!.message);
+  assert.deepEqual([rows()['Mustertel']!.state, rows()['Kino']!.state], ['assigned', 'assigned']);
 
   // Kontogebühren kommen ohne Beleg, alle auf einmal und die älteste zuerst.
   const fees = workbench.withoutReceipt(isFee);
@@ -248,7 +248,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   await workbench.remind('rechnung-1');
   await run('checkBooks');
   assert.deepEqual(workbench.reports().invoices.map((i) => [i.number, i.reminder]), [['RE-1029', 'done'], ['RE-1034', undefined]]);
-  workbench.begin({ job: 'collectBinder', binder: { from: '2020-01', to: today.slice(0, 7), supplier: 'Drachenfels' } });
+  workbench.begin({ job: 'collectBinder', binder: { from: '2020-01', to: today.slice(0, 7), supplier: 'Stromkreis' } });
   while (live.busy) await new Promise((r) => setTimeout(r, 20));
   const { binder } = workbench.reports();
   assert.ok(binder && binder.count > 0);
@@ -256,7 +256,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
   assert.equal((await readdir(binder.folder)).length, binder.count + 1);
   assert.deepEqual((await workbench.inbox()).waiting, [], 'die Mappe wird nicht wieder hochgeladen');
   assert.ok(workbench.log().every((e) => e.outcome === 'done'));
-  assert.deepEqual(failed(), [`Ich buche Burgbank vom ${german(fees[0]!.date)} als ${feeAccount}.`]);
+  assert.deepEqual(failed(), [`Ich buche Musterbank vom ${german(fees[0]!.date)} als ${feeAccount}.`]);
 });
 
 test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie in den Ordner und sucht sie nicht noch einmal', async (t) => {
@@ -297,7 +297,7 @@ test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift
   const live = new Live(), line = (daysAgo: number, name: string, purpose: string, cents: number) => ({ daysAgo, name, purpose, cents });
   const practice = await openPractice({
     live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
-    more: [line(5, 'Familie Zugbrücke', 'RE-1034', 25000), line(2, 'Familie Zugbrücke', 'Zuviel gezahlt', -1200), line(4, 'Kistenwerk Eichenhain', 'Lastschrift Regalsystem', -4711), line(1, 'Kistenwerk Eichenhain', 'Erstattung', 4711), line(1, 'Burgbank', 'Rücklastschrift RE-1031', -83800)],
+    more: [line(5, 'Familie Mustermann', 'RE-1034', 25000), line(2, 'Familie Mustermann', 'Zuviel gezahlt', -1200), line(4, 'Kistenwerk Eichenhain', 'Lastschrift Regalsystem', -4711), line(1, 'Kistenwerk Eichenhain', 'Erstattung', 4711), line(1, 'Musterbank', 'Rücklastschrift RE-1031', -83800)],
   });
   t.after(() => practice.close());
   const { workbench } = practice;
@@ -311,7 +311,7 @@ test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift
     await assert.rejects(workbench.bookReturn(found), /inzwischen geändert/, 'dasselbe Ja zweimal');
     return found;
   };
-  const over = await settle('tooMuch', 'Zugbrücke');
+  const over = await settle('tooMuch', 'Mustermann');
   assert.equal(over.plan.voucher?.number, 'RE-1034');
   assert.deepEqual(await workbench.viewAssigned(row('Familie', 25000)[0]!.id), ['RE-1034, 238,00 €', 'Durchlaufende Posten (1370), 12,00 €']);
   assert.equal(row('Familie', -1200)[0]!.state, 'assigned');
@@ -324,7 +324,7 @@ test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift
   const back = await settle('chargeback', 'Gasthof');
   assert.deepEqual([back.was, back.plan.feeCents], [['RE-1031, 833,00 €'], 500]);
   assert.deepEqual(await workbench.viewAssigned(row('Gasthof', 83300)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €']);
-  assert.deepEqual(await workbench.viewAssigned(row('Burgbank', -83800)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €', 'Nebenkosten des Geldverkehrs (6855), 5,00 €']);
+  assert.deepEqual(await workbench.viewAssigned(row('Musterbank', -83800)[0]!.id), ['Durchlaufende Posten (1370), 833,00 €', 'Nebenkosten des Geldverkehrs (6855), 5,00 €']);
 });
 
 test('Sammelauszahlung: zwei Rechnungen und die Gebühr dazwischen', async (t) => {
@@ -395,9 +395,9 @@ test('eine Abbuchung, zu der nichts passt, erklärt der Nutzer auf Knopfdruck f�
 
 test('Gehälter und mögliche Doppelzahlungen bucht kein einzelner Klick als privat, und die Frage steht an der Zahlung', async (t) => {
   const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [
-    { daysAgo: 1, name: 'Mira Zinne', purpose: 'Gehalt', cents: -184627 }, { daysAgo: 15, name: 'Mira Zinne', purpose: 'Gehalt', cents: -184627 },
-    { daysAgo: 2, name: 'Jule Zinne', purpose: 'Lohn November', cents: -90000 },
-    { daysAgo: 3, name: 'Möbel Burgtor', purpose: 'Danke', cents: -20000 }, { daysAgo: 4, name: 'Möbel Burgtor', purpose: 'Danke', cents: -20000 },
+    { daysAgo: 1, name: 'Mira Muster', purpose: 'Gehalt', cents: -184627 }, { daysAgo: 15, name: 'Mira Muster', purpose: 'Gehalt', cents: -184627 },
+    { daysAgo: 2, name: 'Jule Muster', purpose: 'Lohn November', cents: -90000 },
+    { daysAgo: 3, name: 'Möbel Wohnfix', purpose: 'Danke', cents: -20000 }, { daysAgo: 4, name: 'Möbel Wohnfix', purpose: 'Danke', cents: -20000 },
   ] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => '2026-12-27' });
   t.after(close);
   await workbench.start();
@@ -405,7 +405,7 @@ test('Gehälter und mögliche Doppelzahlungen bucht kein einzelner Klick als pri
   await workbench.begin({ job: 'readTransactions' });
   const rows = workbench.transactions();
   assert.deepEqual(rows.map((r) => r.mayBePrivate), rows.map(() => undefined));
-  assert.deepEqual(rows.map((r) => /Ist das doppelt bezahlt\?/.test(r.match!.message)), rows.map((r) => r.name !== 'Jule Zinne'));
+  assert.deepEqual(rows.map((r) => /Ist das doppelt bezahlt\?/.test(r.match!.message)), rows.map((r) => r.name !== 'Jule Muster'));
 });
 
 test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpft nach dem Ja', async (t) => {
@@ -523,7 +523,7 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   await workbench.begin({ job: 'bookReceipts' });
   assert.deepEqual([own(), state(), workbench.unbooked], [[0, 0], 'left', unbooked - 1]);
   const other = workbench.questions()[0]!;
-  assert.equal((await say({ id: other.id, category: 'Drachenfutter' })).text, 'Das ging nicht.');
+  assert.equal((await say({ id: other.id, category: 'Tierbedarf' })).text, 'Das ging nicht.');
   assert.equal(workbench.questions().length, all - 2);
 });
 
@@ -606,7 +606,7 @@ test('bei einer Kreditrate nennt die Übersicht den Zinsanteil aus dem Verwendun
   await workbench.begin({ job: 'readTransactions' });
   chat.say('Was ist offen?');
   await chat.settled();
-  assert.match(chat.page().messages.flatMap((m) => m.items ?? []).join(' '), /Burgbank Darlehen[^;]*Kreditrate, laut Verwendungszweck 87,70.€ Zinsen/);
+  assert.match(chat.page().messages.flatMap((m) => m.items ?? []).join(' '), /Musterbank Darlehen[^;]*Kreditrate, laut Verwendungszweck 87,70.€ Zinsen/);
 });
 
 test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweisen', async (t) => {
@@ -653,7 +653,7 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   const slips = ['BB-70112', 'BB-70391'].map((number) => workbench.questions().find((q) => q.number === number)!);
   for (const { id } of slips) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category: 'Wareneinkauf' })).named);
   await workbench.begin({ job: 'readTransactions' });
-  const card = () => workbench.transactions().find((l) => l.name === 'Burgbank Kreditkarten')!, ids = slips.map((s) => s.receipt), plan = workbench.planLink(card().id, ids);
+  const card = () => workbench.transactions().find((l) => l.name === 'Musterbank Kreditkarten')!, ids = slips.map((s) => s.receipt), plan = workbench.planLink(card().id, ids);
   assert.deepEqual(plan, { leftCents: 0, discountCents: 0, overCents: 9400 });
   await assert.rejects(workbench.linkPayment(card().id, ids, { leftCents: 0, discountCents: 0 }), /inzwischen etwas geändert/, 'vom offenen Rest muss der Nutzer gewusst haben');
   await workbench.linkPayment(card().id, ids, { leftCents: 0, discountCents: 0, overCents: 9400 });
@@ -661,7 +661,7 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   await workbench.begin({ job: 'readTransactions' });
   assert.equal(card().state, 'partial');
   assert.deepEqual(ids.map((id) => workbench.documentsLike((e) => e.id === id)[0]!.openCents), [0, 0]);
-  const rest = 'Ein Teil ist zugeordnet. Zu den übrigen 94,00 € fehlt noch ein Beleg.', loan = workbench.transactions().find((l) => l.name === 'Burgbank Darlehen')!;
+  const rest = 'Ein Teil ist zugeordnet. Zu den übrigen 94,00 € fehlt noch ein Beleg.', loan = workbench.transactions().find((l) => l.name === 'Musterbank Darlehen')!;
   assert.equal(card().match!.message.replace(/\s/g, ' '), rest, 'auch solange die Abrechnung selbst noch eine Rückfrage ist');
   assert.equal(loan.missing, undefined);
   assert.match(loan.match!.message, /87,70.€ Zinsen und 412,30.€ Tilgung/);
@@ -675,19 +675,19 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
   chat.say('Was fehlt noch?');
   await chat.settled();
   const items = chat.page().messages.findLast((m) => m.text === 'Das ist offen:')!.items!.join('\n').replace(/\s/g, ' ');
-  assert.match(items, /Burgbank Kreditkarten, noch 94,00 € von 412,37 €/);
-  assert.equal(items.split('Burgbank Kreditkarten').length, 2, 'die Karte steht nur einmal da');
+  assert.match(items, /Musterbank Kreditkarten, noch 94,00 € von 412,37 €/);
+  assert.equal(items.split('Musterbank Kreditkarten').length, 2, 'die Karte steht nur einmal da');
   assert.match(items, /^Das musst du noch tun:/, 'was nur der Nutzer kann, steht zuerst');
 });
 
 test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen in einer Frage', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'confirmPayments', name: 'Turmfunk', said: '' }, 'Zahlungen'); return 'NICHTS'; } } });
+  const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'confirmPayments', name: 'Mustertel', said: '' }, 'Zahlungen'); return 'NICHTS'; } } });
   t.after(close);
   await workbench.start();
   await workbench.begin({ job: 'bookReceipts' });
-  for (const { id } of workbench.questions().filter((q) => q.supplier.startsWith('Turmfunk'))) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category: 'Telekommunikation' })).named);
+  for (const { id } of workbench.questions().filter((q) => q.supplier.startsWith('Mustertel'))) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category: 'Telekommunikation' })).named);
   await workbench.begin({ job: 'readTransactions' });
-  const phone = () => workbench.transactions().filter((l) => l.name.startsWith('Turmfunk') && l.confirm === 'link'), before = phone();
+  const phone = () => workbench.transactions().filter((l) => l.name.startsWith('Mustertel') && l.confirm === 'link'), before = phone();
   assert.ok(before.length >= 2, `${before.length}`);
   chat.say('Die Telefonzahlungen bitte alle auf einmal');
   await chat.settled();
@@ -698,7 +698,7 @@ test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen 
   assert.match(chat.page().messages.at(-1)!.text, new RegExp(`^Alle ${before.length} Zahlungen sind zugeordnet`));
   assert.deepEqual(before.map(({ id }) => workbench.transactions().find((l) => l.id === id)!.state), before.map(() => 'assigned'));
   // In einem Monat fehlt die Abbuchung. Weil der Anbieter sonst abbucht, rät er nicht zur Überweisung.
-  const { rows } = await workbench.planTransfers('Turmfunk'), open = rows.filter((r) => r.plan.action !== 'none');
+  const { rows } = await workbench.planTransfers('Mustertel'), open = rows.filter((r) => r.plan.action !== 'none');
   assert.ok(open.length > 0);
   for (const { plan } of open) assert.match(plan.action === 'ask' ? plan.why.join(' ') : plan.action, /bucht sonst ab, zuletzt am/);
 });
@@ -731,7 +731,7 @@ test('was die Miete gekostet hat, zählt er aus den Belegen dieser Kategorie zus
   assert.ok(text.startsWith(`2026, Miete/Pacht: ${euro(booked.reduce((s, e) => s + e.grossCents, 0))} aus ${booked.length} Belegen`), text);
   assert.match(items!.join('\n'), /^Gezählt habe ich: Kulturhaus Alte Mühle e\. V\.\n.*noch nicht gebucht\. Ob davon etwas dazugehört/);
   assert.match((await ask('Bewirtung')).text, /Unter „Bewirtung“ ist nichts gebucht/);
-  assert.match((await ask('Drachenfutter')).text, /Eine Kategorie „Drachenfutter“ gibt es in Lexware nicht/);
+  assert.match((await ask('Tierbedarf')).text, /Eine Kategorie „Tierbedarf“ gibt es in Lexware nicht/);
 });
 
 test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest wird genannt', async (t) => {
@@ -1042,7 +1042,7 @@ test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechn
 });
 
 test('privates Geld auf dem Geschäftskonto: Der Lohn wird zur Einlage, andere Eingänge gehen so nicht', async (t) => {
-  const pay = { daysAgo: 2, name: 'Metallbau Amboss GmbH', purpose: 'Lohn und Gehalt', cents: 214350 };
+  const pay = { daysAgo: 2, name: 'Metallbau Eisenhart GmbH', purpose: 'Lohn und Gehalt', cents: 214350 };
   const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [pay] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
@@ -1058,7 +1058,7 @@ test('privates Geld auf dem Geschäftskonto: Der Lohn wird zur Einlage, andere E
 });
 
 test('in einer GmbH bucht er nichts als privat, auch nicht nach einer Regel', async (t) => {
-  const { workbench, close } = await openPractice({ business: { ...electrician, company: 'Elektro Ritterberg', legalForm: 'Gesellschaft mit beschränkter Haftung (GmbH)' }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  const { workbench, close } = await openPractice({ business: { ...electrician, company: 'Elektro Markus', legalForm: 'Gesellschaft mit beschränkter Haftung (GmbH)' }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
   await workbench.begin({ job: 'readTransactions' });
@@ -1115,7 +1115,7 @@ test('Malerin: Schulden zwei Kunden denselben Betrag, nennt die Übersicht die R
   await workbench.start();
   await chat.order({ command: 'status', said: '' });
   const line = chat.page().messages.at(-1)!.items!.find((i) => i.startsWith('Passt eindeutig'))!;
-  assert.match(line, /Hausverwaltung Torbogen, 654,50.€ vom 23\.12\.2026, bezahlt [^;]*RE-3041[^;]*RE-3044/);
+  assert.match(line, /Hausverwaltung Haustür, 654,50.€ vom 23\.12\.2026, bezahlt [^;]*RE-3041[^;]*RE-3044/);
   assert.doesNotMatch(line, /Efeu|RE-3046/);
 });
 
@@ -1151,7 +1151,7 @@ test('wer schon überwiesen hat, gilt nicht als überfällig, auch wenn die Ums�
     const { text, items = [], yes } = chat.page().messages.at(-1)!;
     if (command === 'remind') { assert.equal(yes, undefined, text); assert.match(text, /120,00.€|Sandkorn/); continue; }
     const late = items.filter((i) => /überfällig/i.test(i)).join(' | ');
-    assert.match(late, /Federkiel/);
+    assert.match(late, /Bleistift/);
     if (command === 'status') assert.doesNotMatch(late, /Sandkorn/); else assert.match(late, /Sandkorn[^|]*Davon sind 120,00.€ schon auf dem/);
     const paid = workbench.transactions().find((l) => l.name === 'Berta Sandkorn')!, bill = workbench.documentsLike((e) => e.type === 'purchaseinvoice' && e.status !== 'unchecked')[0]!, plan = workbench.planLink(paid.id, [bill.id]);
     assert.match('no' in plan ? plan.no : '', /^Mit dieser Zahlung hast du 120,00.€ bekommen\. .*die du selbst bezahlst\. Welche Rechnung hat dein Kunde damit bezahlt\?/);

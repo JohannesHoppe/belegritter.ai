@@ -1,16 +1,16 @@
 import { bill, type Business } from '../../src/practice/business.ts';
 
-const hosting = { supplier: 'Wolkenburg Hosting S.à r.l.', address: '12 Rue des Remparts, L-1855 Luxemburg', iban: 'LU981234567890125001' }; // prüfung-ausnahme: erfunden, die Hilfe für Beispiele kann nur deutsche
-const phone = { supplier: 'Turmfunk Telekom GmbH', address: 'Signalstraße 7, 10001 Beispielstadt', iban: 'DE80123456780000001001' };
+const hosting = { supplier: 'Wolkenheim Hosting S.à r.l.', address: '12 Rue des Remparts, L-1855 Luxemburg', iban: 'LU981234567890125001' }; // prüfung-ausnahme: erfunden, die Hilfe für Beispiele kann nur deutsche
+const phone = { supplier: 'Mustertel Telekom GmbH', address: 'Signalstraße 7, 10001 Beispielstadt', iban: 'DE80123456780000001001' };
 const backup = { supplier: 'Tresorwacht Backup GmbH', address: 'Panzergasse 3, 20002 Beispielhausen', iban: 'DE62123456780000015002' };
 const hardware = { supplier: 'Blechkiste Computerhandel', address: 'Platinenweg 17, 30003 Beispielheim', iban: 'DE35123456780000015003' };
-const office = { supplier: 'Steuerbüro Federkiel', address: 'Tintengasse 3, 12345 Musterstadt', iban: 'DE19123456780000002002' };
+const office = { supplier: 'Steuerbüro Zahlemann', address: 'Tintengasse 3, 12345 Musterstadt', iban: 'DE19123456780000002002' };
 const pixels = { supplier: 'Pixel Forge Inc.', address: '500 Anvil Street, Springfield, IL 62701, USA', iban: '' };
 const reverse = 'Steuerschuldnerschaft des Leistungsempfängers.';
 
 /** Ein IT-Techniker allein: viele kleine Abos, Hardware für Kunden, Wartung zum festen Preis. */
 export const itService: Business = {
-  company: 'IT-Service Kabelsalat', address: ['Steckergasse 4', '12345 Musterstadt'], about: { trades: ['it'], text: '' },
+  company: 'IT-Service Kim', address: ['Steckergasse 4', '12345 Musterstadt'], about: { trades: ['it'], text: '' },
   booked: [121, 91, 61, 31].flatMap((d, i) => [
     { paper: { ...bill(hosting, d, `WH-${88120 + i * 37}`, 'Server und Speicher', 24000, 0), note: reverse }, category: 'Fremdleistungen §13b' },
     { paper: bill(phone, d - 2, `TT-${7201 + i}`, 'Glasfaser und Mobilfunk', 6900), category: 'Telekommunikation' },
@@ -37,14 +37,14 @@ export const itService: Business = {
   ],
   transactions: [
     { daysAgo: 1, name: 'Praxis Nord', purpose: 'Wartung', cents: 35700 },
-    { daysAgo: 1, name: 'Wolkenburg Hosting S.à r.l.', purpose: 'WH-88268', cents: -24000 },
+    { daysAgo: 1, name: 'Wolkenheim Hosting S.à r.l.', purpose: 'WH-88268', cents: -24000 },
     { daysAgo: 2, name: 'Tresorwacht Backup GmbH', purpose: 'Lastschrift Mandat 4471', cents: -5712 },
     { daysAgo: 3, name: 'Tischlerei Hobelspan', purpose: 'RE-1204 erste Rate', cents: 30000 },
     { daysAgo: 5, name: 'Blechkiste Computerhandel', purpose: 'BC-5510 BC-5511', cents: -237800 },
     { daysAgo: 8, name: 'Pixel Forge Inc.', purpose: 'Kartenzahlung 45,00 USD', cents: -4170 },
-    { daysAgo: 8, name: 'Burgbank', purpose: 'Auslandseinsatzentgelt Karte', cents: -73 },
+    { daysAgo: 8, name: 'Musterbank', purpose: 'Auslandseinsatzentgelt Karte', cents: -73 },
     { daysAgo: 7, name: 'Supermarkt Einkaufskorb', purpose: 'Kartenzahlung', cents: -4316 },
   ],
-  contacts: ['Turmfunk Telekom GmbH', 'Tresorwacht Backup GmbH', 'Blechkiste Computerhandel', 'Steuerbüro Federkiel'],
+  contacts: ['Mustertel Telekom GmbH', 'Tresorwacht Backup GmbH', 'Blechkiste Computerhandel', 'Steuerbüro Zahlemann'],
   rules: [],
 };

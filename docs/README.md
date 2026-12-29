@@ -16,7 +16,7 @@
 | [plan.md](plan.md) | Etappen vom lesenden Zugang bis zur Anwendung für Desktop und Handy, was vorher zu klären ist |
 | [veroeffentlichen.md](veroeffentlichen.md) | Neue Version: bauen, signieren, von Apple prüfen lassen, veröffentlichen |
 | [mitschnitt.md](mitschnitt.md) | Werkzeug nur für die Entwicklung, kein Teil der Anwendung: festhalten, was Belegritter sieht, entscheidet und tut |
-| [figuren.md](figuren.md) | Ritter und Zetteldrache: Prompts und wie die Bilder entstehen |
+| [figuren.md](figuren.md) | Ritter und Bürokratiemonster: Prompts und wie die Bilder entstehen |
 
 ## Regeln für Einträge
 

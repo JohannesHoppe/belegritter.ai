@@ -137,7 +137,7 @@ const sendActivity = () => {
             id: 2,
             by: 'code',
             job: 'answer',
-            title: 'Zahlungserinnerung an Zugbrücke Bau',
+            title: 'Zahlungserinnerung an Feierabend Bau',
             state: 'queued',
             since,
           } as const,
@@ -175,7 +175,7 @@ const IDEAS: Idea[] = [
 const PREVIEW: SalesPreview = {
   draft: 'entwurf',
   kind: 'invoice',
-  customer: 'Zugbrücke Bau GmbH',
+  customer: 'Feierabend Bau GmbH',
   items: [
     {
       name: 'Beratung',
@@ -197,11 +197,11 @@ const PREVIEW: SalesPreview = {
 };
 const chat: ChatMessage[] = [];
 let followUps: FollowUpRow[] = [
-  { id: 1, day: '2027-01-02', text: 'Turmfunk nach der fehlenden Rechnung fragen' },
+  { id: 1, day: '2027-01-02', text: 'Mustertel nach der fehlenden Rechnung fragen' },
 ];
 let notes: NoteRow[] = [
   { id: 2, at: '2026-12-22T09:12:00Z', text: 'Der Steuerberater will alles bis zum 10. haben' },
-  { id: 1, at: '2026-12-18T16:40:00Z', text: 'Burg Zinne zahlt immer bar' },
+  { id: 1, at: '2026-12-18T16:40:00Z', text: 'Druckerei Muster zahlt immer bar' },
 ];
 const tell = (message: Omit<ChatMessage, 'id' | 'at'>) => {
   chat.push({ ...message, id: chat.length + 1, at: new Date().toISOString() });
@@ -217,20 +217,20 @@ async function reply(text: string): Promise<void> {
   thinking = false;
   sendActivity();
   if (/zeig/i.test(text)) {
-    const what = { kind: 'document', id: 'r0', label: 'Zugbrücke Bau GmbH, Nr. RE-1007' } as const;
+    const what = { kind: 'document', id: 'r0', label: 'Feierabend Bau GmbH, Nr. RE-1007' } as const;
     tell({ by: 'ritter', text: 'Hier ist der Beleg:', show: [what] });
     send({ type: 'show', what });
   } else if (/schick/i.test(text))
     tell({
       by: 'ritter',
-      text: 'Soll ich diese Rechnung an Zugbrücke Bau GmbH über 952,00 € jetzt per E-Mail verschicken? Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.',
+      text: 'Soll ich diese Rechnung an Feierabend Bau GmbH über 952,00 € jetzt per E-Mail verschicken? Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.',
       items: [
         'An: buero@zugbruecke.example',
-        'Betreff: Rechnung RE-1007 von Elektro Ritterberg',
+        'Betreff: Rechnung RE-1007 von Elektro Markus',
         'Text: Sehr geehrte Damen und Herren,\n\nim Anhang finden Sie Ihre Rechnung RE-1007 vom 02.03.2026.\n\nMit freundlichen Grüßen',
         'Anhang: Rechnung_RE-1007.pdf',
       ],
-      show: [{ kind: 'document', id: 'r0', label: 'Zugbrücke Bau GmbH, Nr. RE-1007' }],
+      show: [{ kind: 'document', id: 'r0', label: 'Feierabend Bau GmbH, Nr. RE-1007' }],
       state: 'waiting',
       yes: 'Jetzt verschicken',
     });
@@ -246,8 +246,8 @@ async function reply(text: string): Promise<void> {
       by: 'ritter',
       text: '2 Rechnungen sind offen, zusammen 1.309,00 €.',
       items: [
-        'Zugbrücke Bau GmbH, RE-1007: 952,00 €, seit 12 Tagen überfällig',
-        'Gasthof Zum Fallgitter, RE-1009: 357,00 €, fällig am 14.03.2026',
+        'Feierabend Bau GmbH, RE-1007: 952,00 €, seit 12 Tagen überfällig',
+        'Gasthof Stammtisch, RE-1009: 357,00 €, fällig am 14.03.2026',
       ],
       page: 'reports',
     });
@@ -255,7 +255,7 @@ async function reply(text: string): Promise<void> {
     tell({
       by: 'ritter',
       text: 'Hier ist der Entwurf:',
-      show: [{ kind: 'document', id: 'r9', label: 'Zugbrücke Bau GmbH, 453,87 €' }],
+      show: [{ kind: 'document', id: 'r9', label: 'Feierabend Bau GmbH, 453,87 €' }],
     });
   else if (/buch/i.test(text))
     tell({
@@ -267,7 +267,7 @@ async function reply(text: string): Promise<void> {
   else if (/rechnung/i.test(text))
     tell({
       by: 'ritter',
-      text: 'Soll ich diese Rechnung an Zugbrücke Bau GmbH entwerfen? Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.',
+      text: 'Soll ich diese Rechnung an Feierabend Bau GmbH entwerfen? Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.',
       state: 'waiting',
       yes: 'Entwurf anlegen',
       sales: PREVIEW,
@@ -342,22 +342,22 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
             {
               kind: 'unchecked',
               message: '2 Belege sind noch nicht gebucht und fehlen in den Zahlen.',
-              items: ['Turmfunk Telekom GmbH, TT-2002', 'Tankstelle Zugbrücke, 4711'],
+              items: ['Mustertel Telekom GmbH, TT-2002', 'Tankstelle Feierabend, 4711'],
             },
             {
               kind: 'draft',
               message: '1 eigene Rechnung liegt in Lexware noch als Entwurf.',
-              items: ['Gasthof Zum Fallgitter'],
+              items: ['Gasthof Stammtisch'],
             },
             {
               kind: 'open',
               message: '5 Umsätze haben noch keinen Beleg und keine Kategorie.',
               items: [
                 'Kistenwerk Eichenhain, 16.02.2026',
-                'Kino Zinnenblick, 18.02.2026',
-                'Steuerbüro Federkiel, 20.02.2026',
+                'Kino Flimmerkiste, 18.02.2026',
+                'Steuerbüro Zahlemann, 20.02.2026',
                 'Bäckerei Mühlrad, 21.02.2026',
-                'Parkhaus Burggraben, 22.02.2026',
+                'Parkhaus Marktplatz, 22.02.2026',
               ],
             },
             {
@@ -391,7 +391,7 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
           folder: '/Eigene Belege/mappen/Belege 2026-01 bis 2026-02 Bewirtung',
           count: 7,
           expenseCents: 48230,
-          withoutFile: ['Gasthof Zum Fallgitter, 2026-118, 14.02.2026'],
+          withoutFile: ['Gasthof Stammtisch, 2026-118, 14.02.2026'],
           unchecked: 2,
         };
         changed('reports');
@@ -409,12 +409,12 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
             id: 'f1',
             kind: 'contacts',
             message:
-              'Vermutlich doppelter Kontakt (gleicher Name): „Rabenpost Versand“, „Rabenpost Versand GmbH“.',
+              'Vermutlich doppelter Kontakt (gleicher Name): „Musterpost Versand“, „Musterpost Versand GmbH“.',
           },
           {
             id: 'f2',
             kind: 'draft',
-            message: 'Entwurf seit 61 Tagen: 119,00 € für Familie Zugbrücke.',
+            message: 'Entwurf seit 61 Tagen: 119,00 € für Familie Mustermann.',
           },
         ];
         changed('reports');
@@ -424,7 +424,7 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
   previewReceipts: () => [
     ['api', 'Holt die Liste der ungeprüften Belege'],
     ['browser', 'Öffnet die Belege in Lexware', 'belege'],
-    ['browser', 'Lädt den Beleg von Rabenpost Versand', 'beleg'],
+    ['browser', 'Lädt den Beleg von Musterpost Versand', 'beleg'],
     ['local', 'Liest den Text des Belegs'],
     [
       'local',
@@ -466,7 +466,7 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
   ],
   readTransactions: () => [
     ['browser', 'Öffnet die Kontoumsätze', 'umsaetze'],
-    ['browser', 'Liest die Umsätze der Burgbank', 'umsaetze'],
+    ['browser', 'Liest die Umsätze der Musterbank', 'umsaetze'],
     ['local', 'Sucht passende Belege', undefined, () => changed('transactions')],
   ],
   suggestRules: () => [
@@ -575,7 +575,7 @@ async function readAgain(id: number): Promise<ReadAgain> {
     id: id + 100,
     receipt: question.receipt,
     askedAt: question.askedAt,
-    supplier: 'Gasthof Zinne',
+    supplier: 'Gasthof Stammtisch',
     number: '4711',
     date: '2026-03-02',
     grossCents: 2380,
@@ -657,7 +657,7 @@ function documentOf(id: string): DocumentView {
   if (id === 'r9')
     return {
       id,
-      title: 'Zugbrücke Bau GmbH',
+      title: 'Feierabend Bau GmbH',
       type: 'Rechnung',
       state: 'Entwurf',
       date: '2026-03-02',
@@ -667,7 +667,7 @@ function documentOf(id: string): DocumentView {
       preview: {
         draft: id,
         kind: 'invoice',
-        customer: 'Zugbrücke Bau GmbH',
+        customer: 'Feierabend Bau GmbH',
         prices: 'net',
         date: '2026-03-02',
         items: [
@@ -692,7 +692,7 @@ function documentOf(id: string): DocumentView {
     throw new Refusal(409, 'settled', 'Diesen Beleg finde ich nicht mehr.');
   return {
     id,
-    title: invoice?.customer ?? 'Zugbrücke Bau GmbH',
+    title: invoice?.customer ?? 'Feierabend Bau GmbH',
     type: 'Rechnung',
     state: 'überfällig',
     number: invoice?.number ?? 'RE-1007',
@@ -762,7 +762,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     case 'GET /api/inbox':
       return void json(world.inbox);
     case 'POST /api/inbox/folder':
-      world.inbox = { ...world.inbox, folder: '/Benutzer/ritterberg/Belege', waiting: [] };
+      world.inbox = { ...world.inbox, folder: '/Benutzer/elektro-markus/Belege', waiting: [] };
       changed('inbox');
       return void json(world.inbox);
     case 'GET /api/mail':

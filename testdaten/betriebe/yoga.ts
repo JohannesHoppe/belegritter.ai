@@ -7,7 +7,7 @@ const editing = { supplier: 'Bright Darkroom Inc.', address: '77 Lantern Road, P
 
 /** Yoga im Nebenerwerb: ein Konto für alles, keine Umsatzsteuer. */
 export const yoga: Business = {
-  company: 'Yoga am Burggraben', address: ['Wiesenpfad 3', '12345 Musterstadt'], about: { trades: ['kurse'], text: 'Ich mache das neben meiner Anstellung und bin Kleinunternehmer.' }, smallBusiness: true,
+  company: 'Yoga mit Daniel', address: ['Wiesenpfad 3', '12345 Musterstadt'], about: { trades: ['kurse'], text: 'Ich mache das neben meiner Anstellung und bin Kleinunternehmer.' }, smallBusiness: true,
   booked: [115, 85, 55, 25].map((d, i) => ({ paper: bill(room, d, `AM-${211 + i}`, 'Raum für acht Abende', 16000, 0), category: 'Miete/Pacht' })),
   unpaid: [],
   waiting: [
@@ -25,7 +25,7 @@ export const yoga: Business = {
     { daysAgo: 2, name: 'Betriebssport Hammerwerk', purpose: 'RE-0031', cents: 36000 },
     { daysAgo: 2, name: 'Kulturhaus Alte Mühle e. V.', purpose: 'AM-215', cents: -16000 },
     { daysAgo: 3, name: 'Wanda Kiesel', purpose: 'Wochenende in den Bergen', cents: 69000 },
-    { daysAgo: 4, name: 'Metallbau Amboss GmbH', purpose: 'Lohn und Gehalt', cents: 214350 },
+    { daysAgo: 4, name: 'Metallbau Eisenhart GmbH', purpose: 'Lohn und Gehalt', cents: 214350 },
     { daysAgo: 5, name: 'Mattenlager Sonnengruß', purpose: 'ML-5082', cents: -24990 },
     { daysAgo: 5, name: 'Wohnbau Giebel eG', purpose: 'Miete Wohnung 14', cents: -78000 },
     { daysAgo: 6, name: 'Filmhimmel Streaming', purpose: 'Abo', cents: -1399 },

@@ -24,16 +24,16 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 
 | Persona | Betrieb | Wer | Empfindlich für |
 | --- | --- | --- | --- |
-| **Frau Kreidefels** | `maler` | Malermeisterin, 52. Abends nach der Baustelle, müde, tippt kurz und mit Fehlern. | Lange Texte, Fachwörter, Rückfragen ohne klare Wahl |
-| **Herr Morgenrot** | `baeckerei` | Bäckermeister, 58. Nachmittags nach der Frühschicht, wenig Übung am Rechner. | Englische Wörter, versteckte Knöpfe, Bargeld, das nicht aufgeht |
-| **Frau Tintenfass** | `laden` | Inhaberin eines Ladens mit Onlineverkauf, 41. Macht freitags eine Stunde Buchhaltung. | Doppelte Arbeit, Beträge, die nicht passen |
-| **Herr Gabel** | `imbiss` | Imbissbetreiber, 35. Am Handy, zwischen zwei Bestellungen. | Kleine Schirme, Warten, alles, was er zweimal sagen muss |
-| **Frau Lockenwerk** | `salon` | Friseurmeisterin, 46. Abends nach dem Kassensturz, redet viel und nennt drei Dinge auf einmal. | Trinkgeld, Bargeld, fremdes Geld auf dem eigenen Konto |
-| **Herr Burggraben** | `yoga` | Yogalehrer im Nebenerwerb, 38. Hat Angst, etwas falsch zu machen, und fragt lieber nach. | Steuerwörter, Privates auf demselben Konto |
-| **Frau Leichtfuß** | `praxis` | Physiotherapeutin mit eigener Praxis, 44. Zwischen zwei Behandlungen, will nichts mit Namen von Patienten falsch machen. | Datenschutz, Beträge, die kleiner ankommen als abgerechnet |
-| **Frau Sanddorn** | `ferien` | Vermietet zwei Ferienwohnungen, 61. Sonntagabends, liest gründlich und fragt nach dem Warum. | Englische Rechnungen, einbehaltene Provision, fremdes Geld |
-| **Frau Astloch** | `tischler` | Tischlermeisterin, 49. Gerade umgestiegen, ein halbes Jahr liegt ungebucht da. | Lange Listen, dieselbe Frage immer wieder, kein Ende in Sicht |
-| **Kim Kabelsalat** | `itdienst` | IT-Techniker:in, 29. Kennt sich aus, will wissen, was das Programm tut und wohin Daten gehen. | Ungenaue Aussagen, fehlende Kontrolle, Tempo |
+| **Sandra** | `maler` | Malermeisterin, 52. Abends nach der Baustelle, müde, tippt kurz und mit Fehlern. | Lange Texte, Fachwörter, Rückfragen ohne klare Wahl |
+| **Thomas** | `baeckerei` | Bäckermeister, 58. Nachmittags nach der Frühschicht, wenig Übung am Rechner. | Englische Wörter, versteckte Knöpfe, Bargeld, das nicht aufgeht |
+| **Petra** | `laden` | Inhaberin eines Ladens mit Onlineverkauf, 41. Macht freitags eine Stunde Buchhaltung. | Doppelte Arbeit, Beträge, die nicht passen |
+| **Tobias** | `imbiss` | Imbissbetreiber, 35. Am Handy, zwischen zwei Bestellungen. | Kleine Schirme, Warten, alles, was er zweimal sagen muss |
+| **Nicole** | `salon` | Friseurmeisterin, 46. Abends nach dem Kassensturz, redet viel und nennt drei Dinge auf einmal. | Trinkgeld, Bargeld, fremdes Geld auf dem eigenen Konto |
+| **Daniel** | `yoga` | Yogalehrer im Nebenerwerb, 38. Hat Angst, etwas falsch zu machen, und fragt lieber nach. | Steuerwörter, Privates auf demselben Konto |
+| **Claudia** | `praxis` | Physiotherapeutin mit eigener Praxis, 44. Zwischen zwei Behandlungen, will nichts mit Namen von Patienten falsch machen. | Datenschutz, Beträge, die kleiner ankommen als abgerechnet |
+| **Renate** | `ferien` | Vermietet zwei Ferienwohnungen, 61. Sonntagabends, liest gründlich und fragt nach dem Warum. | Englische Rechnungen, einbehaltene Provision, fremdes Geld |
+| **Katrin** | `tischler` | Tischlermeisterin, 49. Gerade umgestiegen, ein halbes Jahr liegt ungebucht da. | Lange Listen, dieselbe Frage immer wieder, kein Ende in Sicht |
+| **Kim** | `itdienst` | IT-Techniker:in, 29. Kennt sich aus, will wissen, was das Programm tut und wohin Daten gehen. | Ungenaue Aussagen, fehlende Kontrolle, Tempo |
 
 ## Aufgaben und Fallen
 

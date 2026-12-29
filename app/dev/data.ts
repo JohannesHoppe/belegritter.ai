@@ -1,4 +1,4 @@
-/** Erfundene Daten des Beispielbetriebs „Elektro Ritterberg“. */
+/** Erfundene Daten des Beispielbetriebs „Elektro Markus“. */
 import type {
   Inbox,
   MailSetup,
@@ -41,18 +41,18 @@ const share = (category: string, grossCents: number, taxPercent = 19) => ({
 const receipts: ReceiptRow[] = [
   {
     id: 'b1',
-    supplier: 'Turmfunk Telekom GmbH',
+    supplier: 'Mustertel Telekom GmbH',
     number: 'TF-20411',
     date: '2026-03-12',
     grossCents: 4760,
     state: 'clear',
     shares: [share('Telekommunikation', 4760)],
     reason:
-      'Deine Regel „Rechnungen von Turmfunk sind immer Telekommunikation“ passt, und der Betrag ist wie üblich.',
+      'Deine Regel „Rechnungen von Mustertel sind immer Telekommunikation“ passt, und der Betrag ist wie üblich.',
   },
   {
     id: 'b2',
-    supplier: 'Steuerbüro Federkiel',
+    supplier: 'Steuerbüro Zahlemann',
     number: '2026-131',
     date: '2026-03-10',
     grossCents: 238000,
@@ -72,7 +72,7 @@ const receipts: ReceiptRow[] = [
   },
   {
     id: 'b4',
-    supplier: 'Tankstelle am Burgtor',
+    supplier: 'Tankstelle Volltank',
     number: '000512',
     date: '2026-03-06',
     grossCents: 7185,
@@ -82,7 +82,7 @@ const receipts: ReceiptRow[] = [
   },
   {
     id: 'b5',
-    supplier: 'Tankstelle am Burgtor',
+    supplier: 'Tankstelle Volltank',
     number: '000498',
     date: '2026-03-04',
     grossCents: 1480,
@@ -92,7 +92,7 @@ const receipts: ReceiptRow[] = [
   },
   {
     id: 'b6',
-    supplier: 'Rabenpost Versand',
+    supplier: 'Musterpost Versand',
     number: 'RP-9920',
     date: '2026-03-03',
     grossCents: 1249,
@@ -120,17 +120,17 @@ const receipts: ReceiptRow[] = [
   },
   {
     id: 'b9',
-    supplier: 'Turmfunk Telekom GmbH',
+    supplier: 'Mustertel Telekom GmbH',
     number: 'TF-19877',
     date: '2026-02-12',
     grossCents: 4760,
     state: 'booked',
     shares: [share('Telekommunikation', 4760)],
-    reason: 'Gebucht nach deiner Regel „Rechnungen von Turmfunk sind immer Telekommunikation“.',
+    reason: 'Gebucht nach deiner Regel „Rechnungen von Mustertel sind immer Telekommunikation“.',
   },
   {
     id: 'b10',
-    supplier: 'Steuerbüro Federkiel',
+    supplier: 'Steuerbüro Zahlemann',
     number: '2026-064',
     date: '2026-02-10',
     grossCents: 21420,
@@ -140,7 +140,7 @@ const receipts: ReceiptRow[] = [
   },
   {
     id: 'b11',
-    supplier: 'Gasthaus Zum Drachenei',
+    supplier: 'Gasthaus Zum Stammtisch',
     number: '88',
     date: '2026-02-07',
     grossCents: 6420,
@@ -155,7 +155,7 @@ const questions: QuestionRow[] = [
     id: 1,
     receipt: 'b2',
     askedAt: '2026-03-12T18:02:00Z',
-    supplier: 'Steuerbüro Federkiel',
+    supplier: 'Steuerbüro Zahlemann',
     number: '2026-131',
     date: '2026-03-10',
     grossCents: 238000,
@@ -198,7 +198,7 @@ const questions: QuestionRow[] = [
     id: 3,
     receipt: 'b5',
     askedAt: '2026-03-12T18:02:41Z',
-    supplier: 'Tankstelle am Burgtor',
+    supplier: 'Tankstelle Volltank',
     number: '000498',
     date: '2026-03-04',
     grossCents: 1480,
@@ -228,7 +228,7 @@ const tx = (
   match?: TransactionRow['match'],
 ): TransactionRow => ({
   id,
-  account: 'Burgbank Geschäftskonto',
+  account: 'Musterbank Geschäftskonto',
   date,
   name,
   purpose,
@@ -238,12 +238,12 @@ const tx = (
 });
 
 const transactions: TransactionRow[] = [
-  tx('u1', '2026-03-14', 'Turmfunk Telekom GmbH', 'Rechnung TF-20411', -4760, 'suggested', {
+  tx('u1', '2026-03-14', 'Mustertel Telekom GmbH', 'Rechnung TF-20411', -4760, 'suggested', {
     sure: true,
-    message: 'Turmfunk Telekom GmbH, TF-20411: Nummer und Betrag stimmen überein.',
-    show: [{ kind: 'document', id: 'b1', label: 'Turmfunk Telekom GmbH, Nr. TF-20411' }],
+    message: 'Mustertel Telekom GmbH, TF-20411: Nummer und Betrag stimmen überein.',
+    show: [{ kind: 'document', id: 'b1', label: 'Mustertel Telekom GmbH, Nr. TF-20411' }],
   }),
-  tx('u2', '2026-03-13', 'Familie Zugbrücke', 'RE-1042 Danke!', 119000, 'suggested', {
+  tx('u2', '2026-03-13', 'Familie Mustermann', 'RE-1042 Danke!', 119000, 'suggested', {
     sure: true,
     message: 'Deine Rechnung RE-1042: Nummer und Betrag stimmen überein.',
   }),
@@ -252,9 +252,9 @@ const transactions: TransactionRow[] = [
     message: 'Vielleicht Zunftbedarf Zinnkraut, Z-7731. Der Betrag stimmt, eine Nummer fehlt.',
   }),
   {
-    ...tx('u4', '2026-03-10', 'Burgbank', 'Kontoführung Februar', -990, 'open', {
+    ...tx('u4', '2026-03-10', 'Musterbank', 'Kontoführung Februar', -990, 'open', {
       sure: false,
-      message: 'Zu „Burgbank“ über 9,90 € gibt es keinen offenen Beleg.',
+      message: 'Zu „Musterbank“ über 9,90 € gibt es keinen offenen Beleg.',
     }),
     missing: true,
     mayBePrivate: true,
@@ -276,40 +276,40 @@ const transactions: TransactionRow[] = [
     confirm: 'partial',
   },
   {
-    ...tx('u8', '2026-03-09', 'Kino Zinnenblick', 'Kartenzahlung', -1850, 'open', {
+    ...tx('u8', '2026-03-09', 'Kino Flimmerkiste', 'Kartenzahlung', -1850, 'open', {
       sure: false,
       message: 'Nach deiner Regel „Kino ist immer privat“ ist das privat. Stimmt das?',
     }),
     confirm: 'private',
   },
-  tx('u5', '2026-03-06', 'Tankstelle am Burgtor', 'Kartenzahlung 06.03.', -7185, 'suggested', {
+  tx('u5', '2026-03-06', 'Tankstelle Volltank', 'Kartenzahlung 06.03.', -7185, 'suggested', {
     sure: true,
-    message: 'Tankstelle am Burgtor vom 06.03.2026: Tag und Betrag stimmen überein.',
+    message: 'Tankstelle Volltank vom 06.03.2026: Tag und Betrag stimmen überein.',
   }),
   {
-    ...tx('u9', '2026-03-05', 'Tankstelle Zugbrücke', 'Kartenzahlung 05.03.', -10000, 'partial', {
+    ...tx('u9', '2026-03-05', 'Tankstelle Feierabend', 'Kartenzahlung 05.03.', -10000, 'partial', {
       sure: false,
-      message: 'Zu „Tankstelle Zugbrücke“ über 85,00 € gibt es keinen offenen Beleg.',
+      message: 'Zu „Tankstelle Feierabend“ über 85,00 € gibt es keinen offenen Beleg.',
     }),
     openCents: -8500,
     missing: true,
     mail: 'Im Postfach kommen infrage: Quittung.pdf. Sicher bin ich mir nicht.',
   },
-  tx('u6', '2026-02-14', 'Turmfunk Telekom GmbH', 'Rechnung TF-19877', -4760, 'assigned', {
+  tx('u6', '2026-02-14', 'Mustertel Telekom GmbH', 'Rechnung TF-19877', -4760, 'assigned', {
     sure: true,
-    message: 'Turmfunk Telekom GmbH, TF-19877',
+    message: 'Mustertel Telekom GmbH, TF-19877',
   }),
-  tx('u7', '2026-02-12', 'Steuerbüro Federkiel', 'Rg. 2026-064', -21420, 'assigned', {
+  tx('u7', '2026-02-12', 'Steuerbüro Zahlemann', 'Rg. 2026-064', -21420, 'assigned', {
     sure: true,
-    message: 'Steuerbüro Federkiel, 2026-064',
+    message: 'Steuerbüro Zahlemann, 2026-064',
   }),
 ];
 
 const rules: RuleRow[] = [
   {
     id: 1,
-    text: 'Rechnungen von Turmfunk sind immer Telekommunikation',
-    meaning: 'Belege von „Turmfunk“ buche ich auf Telekommunikation.',
+    text: 'Rechnungen von Mustertel sind immer Telekommunikation',
+    meaning: 'Belege von „Mustertel“ buche ich auf Telekommunikation.',
     autonomous: true,
   },
   {
@@ -321,7 +321,7 @@ const rules: RuleRow[] = [
   {
     id: 3,
     text: 'Das Steuerbüro ist Buchführung, außer die Rechnung ist sehr groß',
-    meaning: 'Belege von „Steuerbüro Federkiel“ bis 500,00 € buche ich auf Buchführungskosten.',
+    meaning: 'Belege von „Steuerbüro Zahlemann“ bis 500,00 € buche ich auf Buchführungskosten.',
     autonomous: false,
   },
   {
@@ -335,10 +335,10 @@ const suggestions: SuggestionRow[] = [
   {
     id: 50,
     source: 'books',
-    text: 'Rechnungen von Rabenpost sind immer Porto.',
-    meaning: 'Belege von „Rabenpost“ bekommen die Kategorie „Porto“.',
+    text: 'Rechnungen von Musterpost sind immer Porto.',
+    meaning: 'Belege von „Musterpost“ bekommen die Kategorie „Porto“.',
     why: '9 Belege sind so gebucht.',
-    deviating: ['Rabenpost Versand, Nr. RP-311, 48,00 €, Bürobedarf'],
+    deviating: ['Musterpost Versand, Nr. RP-311, 48,00 €, Bürobedarf'],
   },
   {
     id: 3,
@@ -375,18 +375,18 @@ const log: LogRow[] = [
   {
     id: 3,
     at: '2026-02-12T18:12:00Z',
-    subject: 'Turmfunk Telekom GmbH, 12.02.2026, 47,60 €',
+    subject: 'Mustertel Telekom GmbH, 12.02.2026, 47,60 €',
     change: 'Sonstiges 47,60 € → Telekommunikation 47,60 €',
     current: true,
     reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
-    rules: ['Rechnungen von Turmfunk sind immer Telekommunikation.'],
+    rules: ['Rechnungen von Mustertel sind immer Telekommunikation.'],
     outcome: 'done',
     by: 'rule',
   },
   {
     id: 2,
     at: '2026-02-10T18:05:00Z',
-    subject: 'Steuerbüro Federkiel, 10.02.2026, 214,20 €',
+    subject: 'Steuerbüro Zahlemann, 10.02.2026, 214,20 €',
     change: 'ohne Kategorie → Buchführungskosten 214,20 €',
     current: true,
     reason: 'Du hast den Vorschlag bestätigt.',
@@ -396,10 +396,10 @@ const log: LogRow[] = [
   {
     id: 1,
     at: '2026-02-10T18:01:00Z',
-    subject: 'Rabenpost Versand, 03.02.2026, 12,49 €',
+    subject: 'Musterpost Versand, 03.02.2026, 12,49 €',
     change: 'ohne Kategorie → Porto 12,49 €',
     reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
-    rules: ['Rabenpost ist Porto.'],
+    rules: ['Musterpost ist Porto.'],
     outcome: 'failed',
     by: 'rule',
     detail: 'Lexware war abgemeldet. Der Beleg ist unverändert.',
@@ -415,9 +415,9 @@ export function createWorld(stage: Stage, scene: Scene): World {
     questions,
     transactions,
     inbox: {
-      folder: '/Benutzer/ritterberg/Dokumente/Belegritter',
+      folder: '/Benutzer/elektro-markus/Dokumente/Belegritter',
       movable: true,
-      waiting: ['Turmfunk März.pdf', 'Tankstelle.jpg'],
+      waiting: ['Mustertel März.pdf', 'Tankstelle.jpg'],
     },
     mail: { state: 'on' },
     assistant: { state: 'off' },
@@ -435,7 +435,7 @@ export function createWorld(stage: Stage, scene: Scene): World {
         },
         {
           id: 'r2',
-          customer: 'Familie Zugbrücke',
+          customer: 'Familie Mustermann',
           number: 'RE-1044',
           due: '2026-03-28',
           openCents: 23800,
@@ -454,7 +454,11 @@ export function createWorld(stage: Stage, scene: Scene): World {
       receipts: [],
       questions: [],
       transactions: [],
-      inbox: { folder: '/Benutzer/ritterberg/Dokumente/Belegritter', movable: true, waiting: [] },
+      inbox: {
+        folder: '/Benutzer/elektro-markus/Dokumente/Belegritter',
+        movable: true,
+        waiting: [],
+      },
       mail: { state: 'off' },
       reports: { invoices: [], months: [] },
       rules: [],
@@ -482,7 +486,7 @@ export function overviewOf(w: World): Overview {
   const count = <T>(rows: T[], test: (row: T) => boolean) => rows.filter(test).length;
   return {
     stage: w.stage,
-    companyName: 'Elektro Ritterberg',
+    companyName: 'Elektro Markus',
     signedIn: w.signedIn,
     transactionsRead: true,
     toPay: {

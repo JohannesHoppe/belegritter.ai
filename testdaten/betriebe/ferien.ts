@@ -9,7 +9,7 @@ const town = { supplier: 'Gemeinde Musterstadt', address: 'Rathausplatz 1, 12345
 
 /** Zwei Ferienwohnungen: Die Portale behalten ihre Provision ein und rechnen aus dem Ausland ab, die Kurtaxe geht an die Gemeinde weiter. */
 export const holidayHomes: Business = {
-  company: 'Ferienwohnungen Dünenblick', address: ['Muschelweg 2', '12345 Musterstadt'], about: { trades: ['ferienwohnung'], text: 'Zwei Wohnungen, im August wohnen wir selbst in der kleinen.' }, salesTax: 7,
+  company: 'Ferienwohnungen Renate', address: ['Muschelweg 2', '12345 Musterstadt'], about: { trades: ['ferienwohnung'], text: 'Zwei Wohnungen, im August wohnen wir selbst in der kleinen.' }, salesTax: 7,
   booked: [116, 86, 56, 26].flatMap((d, i) => [
     { paper: bill(laundry, d, `WS-${540 + i * 4}`, 'Bettwäsche und Handtücher', 6400 + i * 300), category: 'Reinigung/Reinigungsmittel' },
     { paper: bill(energy, d - 5, `SB-${7101 + i}`, 'Strom und Gas, Abschlag', 16000), category: 'Strom, Wasser, Gas' },

@@ -187,7 +187,7 @@ describe('Nachladen', () => {
     events.send({ type: 'changed', what: ['overview'] });
     http.expectOne('/api/overview').flush(null, { status: 500, statusText: '' });
     expect(books.overview.failed()).toBe(true);
-    expect(books.overview.value()?.companyName).toBe('Elektro Ritterberg');
+    expect(books.overview.value()?.companyName).toBe('Elektro Markus');
   });
 });
 

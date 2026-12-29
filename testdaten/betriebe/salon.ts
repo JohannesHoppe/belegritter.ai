@@ -2,12 +2,12 @@ import { bill, type Business } from '../../src/practice/business.ts';
 
 const care = { supplier: 'Seidenglanz Haarpflege GmbH', address: 'Lockenweg 12, 10001 Beispielstadt', iban: 'DE55123456780000016001' };
 const towels = { supplier: 'Wäscherei Schaumkrone', address: 'Mangelgasse 4, 12345 Musterstadt', iban: 'DE28123456780000016002' };
-const landlord = { supplier: 'Hausverwaltung Zinne', address: 'Turmplatz 1, 12345 Musterstadt', iban: 'DE98123456780000016003' };
+const landlord = { supplier: 'Hausverwaltung Treppenhaus', address: 'Ringstraße 1, 12345 Musterstadt', iban: 'DE98123456780000016003' };
 const booking = { supplier: 'Terminkrone GmbH', address: 'Kalenderallee 9, 20002 Beispielhausen', iban: 'DE71123456780000016004' };
 
 /** Ein Friseursalon mit zwei Angestellten und einem vermieteten Stuhl. Am Terminal kommt auch Geld an, das dem Salon nicht gehört. */
 export const salon: Business = {
-  company: 'Salon Lockenwerk', address: ['Kammgasse 6', '12345 Musterstadt'], about: { trades: ['friseur'], text: 'Einen Stuhl habe ich vermietet.' },
+  company: 'Salon Nicole', address: ['Kammgasse 6', '12345 Musterstadt'], about: { trades: ['friseur'], text: 'Einen Stuhl habe ich vermietet.' },
   booked: [118, 88, 58, 28].flatMap((d, i) => [
     { paper: bill(care, d, `SG-${4410 + i * 13}`, 'Farbe und Pflege zum Verbrauchen', 28400 + i * 1200), category: 'Materialeinkauf' },
     { paper: bill(towels, d - 3, `WS-${701 + i}`, 'Handtücher waschen', 7800), category: 'Reinigung/Reinigungsmittel' },
@@ -27,7 +27,7 @@ export const salon: Business = {
   invoices: [{ id: 'r1', number: 'RE-0210', customer: 'Stuhlmiete Rita Welle', grossCents: 47600, daysAgo: 20, dueDaysAgo: 6 }],
   transactions: [
     { daysAgo: 1, name: 'Kartenfix Zahlungsdienst', purpose: 'Auszahlung Terminal 7741', cents: 114000 },
-    { daysAgo: 1, name: 'Hausverwaltung Zinne', purpose: 'HZ-35', cents: -116620 },
+    { daysAgo: 1, name: 'Hausverwaltung Treppenhaus', purpose: 'HZ-35', cents: -116620 },
     { daysAgo: 2, name: 'Mira Kamm', purpose: 'Gehalt', cents: -184627 },
     { daysAgo: 3, name: 'Wäscherei Schaumkrone', purpose: 'WS-705', cents: -9282 },
     { daysAgo: 4, name: 'Terminkrone GmbH', purpose: 'TK-9005', cents: -7021 },
@@ -35,6 +35,6 @@ export const salon: Business = {
     { daysAgo: 16, name: 'Jule Borste', purpose: 'Gehalt', cents: -184627 },
   ],
   cash: { openingCents: 10000, entries: [{ daysAgo: 3, category: 'Einnahmen', note: 'Tageseinnahme', cents: 21700 }, { daysAgo: 2, category: 'Geldtransit', note: 'Zur Bank gebracht', cents: -17500 }] },
-  contacts: ['Seidenglanz Haarpflege GmbH', 'Wäscherei Schaumkrone', 'Hausverwaltung Zinne', 'Terminkrone GmbH'],
+  contacts: ['Seidenglanz Haarpflege GmbH', 'Wäscherei Schaumkrone', 'Hausverwaltung Treppenhaus', 'Terminkrone GmbH'],
   rules: [],
 };

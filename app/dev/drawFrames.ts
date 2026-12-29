@@ -9,23 +9,23 @@ import { chromium } from 'playwright-core';
 const row = (cells: string[], mark = false) =>
   `<tr class="${mark ? 'mark' : ''}">${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
 const receipts = [
-  ['12.03.2026', 'Turmfunk Telekom GmbH', 'TF-20411', '47,60 €'],
-  ['10.03.2026', 'Steuerbüro Federkiel', '2026-118', '214,20 €'],
+  ['12.03.2026', 'Mustertel Telekom GmbH', 'TF-20411', '47,60 €'],
+  ['10.03.2026', 'Steuerbüro Zahlemann', '2026-118', '214,20 €'],
   ['09.03.2026', 'Zunftbedarf Zinnkraut', 'Z-7731', '389,13 €'],
-  ['06.03.2026', 'Tankstelle am Burgtor', '000512', '71,85 €'],
-  ['03.03.2026', 'Rabenpost Versand', 'RP-9920', '12,49 €'],
+  ['06.03.2026', 'Tankstelle Volltank', '000512', '71,85 €'],
+  ['03.03.2026', 'Musterpost Versand', 'RP-9920', '12,49 €'],
 ];
 const payments = [
-  ['14.03.2026', 'Turmfunk Telekom GmbH', 'Rechnung TF-20411', '−47,60 €'],
-  ['13.03.2026', 'Familie Zugbrücke', 'Rechnung RE-1042', '1.190,00 €'],
-  ['11.03.2026', 'Steuerbüro Federkiel', 'Rg. 2026-118', '−214,20 €'],
-  ['10.03.2026', 'Burgbank', 'Kontoführung', '−9,90 €'],
+  ['14.03.2026', 'Mustertel Telekom GmbH', 'Rechnung TF-20411', '−47,60 €'],
+  ['13.03.2026', 'Familie Mustermann', 'Rechnung RE-1042', '1.190,00 €'],
+  ['11.03.2026', 'Steuerbüro Zahlemann', 'Rg. 2026-118', '−214,20 €'],
+  ['10.03.2026', 'Musterbank', 'Kontoführung', '−9,90 €'],
 ];
 const table = (rows: string[][], mark = -1) =>
   `<table>${rows.map((r, i) => row(r, i === mark)).join('')}</table>`;
 const form = (category: string, saved: boolean) => `
-  <div class="split"><div class="paper"><b>Turmfunk Telekom GmbH</b><p>Rechnung TF-20411</p><i></i><i></i><i style="width:60%"></i><p class="sum">47,60 €</p></div>
-  <div class="form"><label>Lieferant</label><p>Turmfunk Telekom GmbH</p><label>Datum</label><p>12.03.2026</p><label>Betrag</label><p>47,60 €</p>
+  <div class="split"><div class="paper"><b>Mustertel Telekom GmbH</b><p>Rechnung TF-20411</p><i></i><i></i><i style="width:60%"></i><p class="sum">47,60 €</p></div>
+  <div class="form"><label>Lieferant</label><p>Mustertel Telekom GmbH</p><label>Datum</label><p>12.03.2026</p><label>Betrag</label><p>47,60 €</p>
   <label>Kategorie</label><p class="${category ? 'mark' : ''}">${category || '&nbsp;'}</p><span class="btn">${saved ? '✓ Gespeichert' : 'Speichern'}</span></div></div>`;
 
 const scenes: Record<string, [title: string, body: string]> = {

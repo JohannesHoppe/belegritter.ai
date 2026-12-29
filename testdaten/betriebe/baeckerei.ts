@@ -7,7 +7,7 @@ const oven = { supplier: 'Ofentechnik Glut', address: 'Schornsteinweg 2, 10001 B
 
 /** Eine Bäckerei mit einer Verkaufsstelle: zwei Steuersätze, viel Bargeld, wenig Zeit. */
 export const bakery: Business = {
-  company: 'Bäckerei Morgenrot', address: ['Marktplatz 2', '12345 Musterstadt'], about: { trades: ['baeckerei'], text: '' }, salesTax: 7,
+  company: 'Bäckerei Thomas', address: ['Marktplatz 2', '12345 Musterstadt'], about: { trades: ['baeckerei'], text: '' }, salesTax: 7,
   booked: [118, 88, 58, 29].flatMap((d, i) => [
     { paper: bill(mill, d, `MW-${810 + i * 4}`, 'Weizenmehl und Roggenmehl', 58400 + i * 1900, 7), category: 'Materialeinkauf' },
     { paper: bill(power, d - 5, `SB-${40021 + i}`, 'Strom und Gas, Abschlag', 74000), category: 'Strom, Wasser, Gas' },
@@ -24,17 +24,17 @@ export const bakery: Business = {
   inFolder: [bill(packing, 1, 'TP-528', 'Papiertragetaschen', 5250)],
   quote: { number: 'AG-0208', customer: 'Schule am Anger', daysAgo: 5, items: [{ name: 'Belegte Brötchen für das Sommerfest', quantity: 180, unit: 'Stück', unitCents: 210 }] },
   invoices: [
-    { id: 'r1', number: 'RE-0711', customer: 'Hotel Schlossblick', grossCents: 140000, daysAgo: 26, dueDaysAgo: 12 },
+    { id: 'r1', number: 'RE-0711', customer: 'Hotel Gutenacht', grossCents: 140000, daysAgo: 26, dueDaysAgo: 12 },
     { id: 'r2', number: 'RE-0714', customer: 'Kanzlei Siegelring', grossCents: 32000, daysAgo: 8, dueDaysAgo: -6 },
-    { id: 'r3', number: 'RE-0698', customer: 'Sportverein Burgwiese', grossCents: 18725, daysAgo: 58, dueDaysAgo: 44 },
+    { id: 'r3', number: 'RE-0698', customer: 'Sportverein Beispielstadt', grossCents: 18725, daysAgo: 58, dueDaysAgo: 44 },
   ],
   transactions: [
     { daysAgo: 1, name: 'Bareinzahlung', purpose: 'Einzahlung Automat Marktplatz', cents: 95000 },
-    { daysAgo: 2, name: 'Hotel Schlossblick', purpose: 'RE-0711 abzgl. Retoure 37,50', cents: 136250 },
+    { daysAgo: 2, name: 'Hotel Gutenacht', purpose: 'RE-0711 abzgl. Retoure 37,50', cents: 136250 },
     { daysAgo: 2, name: 'Stadtwerke Beispielstadt', purpose: 'SB-40025', cents: -88060 },
     { daysAgo: 3, name: 'Mühle Windflügel', purpose: 'MW-826', cents: -70727 },
     { daysAgo: 7, name: 'Kartenabrechnung Zahlquelle', purpose: 'Umsätze KW abzgl. Entgelt', cents: 181792 },
-    { daysAgo: 12, name: 'Burgbank', purpose: 'Entgelt Münzrollen', cents: -1200 },
+    { daysAgo: 12, name: 'Musterbank', purpose: 'Entgelt Münzrollen', cents: -1200 },
   ],
   cash: { openingCents: 20000, entries: [
     { daysAgo: 6, category: 'Einnahmen', note: 'Tageseinnahme Speisen', cents: 61240 }, { daysAgo: 6, category: 'Einnahmen', note: 'Tageseinnahme Getränke', cents: 14360 },

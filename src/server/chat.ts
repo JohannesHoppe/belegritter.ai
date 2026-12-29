@@ -215,7 +215,7 @@ const openSteps = (plan: Plan | undefined): string[] => (plan?.steps ?? []).flat
 const short = (title: string) => (title.length > 80 ? `${title.slice(0, 79).trimEnd()}…` : title);
 const named = ({ supplier, grossCents }: { supplier: string; grossCents?: number }) => `${supplier}${grossCents === undefined ? '' : `, ${euro(grossCents)}`}`;
 const cut = (items: string[]) => (items.length > shown ? [...items.slice(0, shown), `und ${items.length - shown} weitere`] : items);
-/** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Turmfunk Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
+/** Das Modell hängt an den Namen manchmal die Kategorie an, etwa „Mustertel Telekommunikation“. Steht der ganze Name nirgends, zählen die Einträge mit den meisten Wörtern daraus. */
 function bestNamed(rows: LogRow[], name: string): LogRow[] {
   const whole = rows.filter((e) => plain(e.subject).includes(plain(name)));
   if (whole.length > 0) return whole;

@@ -2,11 +2,11 @@ import type { Rule } from '../core/rules.ts';
 import { bill, type Business, type Told } from './business.ts';
 
 /** Die Geschichte des Übungsbetriebs: ein paar Wochen Buchhaltung, in denen alles Wichtige einmal vorkommt. Tage zählen rückwärts ab heute. */
-const phone = { supplier: 'Turmfunk Telekom GmbH', address: 'Signalstraße 7, 10001 Beispielstadt', iban: 'DE80123456780000001001' };
-const office = { supplier: 'Steuerbüro Federkiel', address: 'Tintengasse 3, 12345 Musterstadt', iban: 'DE19123456780000002002' };
-const wholesale = { supplier: 'Drachenfels Elektrogroßhandel GmbH', address: 'Lagerweg 44, 20002 Beispielhausen', iban: 'DE55123456780000003003' };
-const post = { supplier: 'Rabenpost Kurier GmbH', address: 'Hornweg 9, 10001 Beispielstadt', iban: 'DE30123456780000005005' };
-const pens = { supplier: 'Raubritter Werbeartikel', address: 'Hohlweg 13, 30003 Beispielheim', iban: 'DE91123456780000004004' };
+const phone = { supplier: 'Mustertel Telekom GmbH', address: 'Signalstraße 7, 10001 Beispielstadt', iban: 'DE80123456780000001001' };
+const office = { supplier: 'Steuerbüro Zahlemann', address: 'Tintengasse 3, 12345 Musterstadt', iban: 'DE19123456780000002002' };
+const wholesale = { supplier: 'Stromkreis Elektrogroßhandel GmbH', address: 'Lagerweg 44, 20002 Beispielhausen', iban: 'DE55123456780000003003' };
+const post = { supplier: 'Musterpost Kurier GmbH', address: 'Hornweg 9, 10001 Beispielstadt', iban: 'DE30123456780000005005' };
+const pens = { supplier: 'Kulifix Werbeartikel', address: 'Hohlweg 13, 30003 Beispielheim', iban: 'DE91123456780000004004' };
 
 
 /** Längst gebucht und bezahlt. Daran misst Belegritter, was üblich ist. */
@@ -36,37 +36,37 @@ const waiting: Told[] = [
 const inFolder: Told[] = [bill(post, 1, 'RP-884', 'Paketversand', 1680)];
 
 /** Ein Angebot, das der Kunde annehmen kann. */
-const quote = { number: 'AG-1007', customer: 'Schmiede Amboss', daysAgo: 12, items: [{ name: 'Beleuchtung der Werkstatt planen', quantity: 4, unit: 'Stunde', unitCents: 8500 }, { name: 'Leuchten montieren', quantity: 1, unit: 'pauschal', unitCents: 64000 }] };
+const quote = { number: 'AG-1007', customer: 'Autowerkstatt Beispiel', daysAgo: 12, items: [{ name: 'Beleuchtung der Werkstatt planen', quantity: 4, unit: 'Stunde', unitCents: 8500 }, { name: 'Leuchten montieren', quantity: 1, unit: 'pauschal', unitCents: 64000 }] };
 
 const invoices = [
   { id: 'rechnung-1', number: 'RE-1029', customer: 'Wassermühle Grabenrand', grossCents: 47600, daysAgo: 52, dueDaysAgo: 38 },
-  { id: 'rechnung-2', number: 'RE-1031', customer: 'Gasthof Zum Fallgitter', grossCents: 83300, daysAgo: 20, dueDaysAgo: 6 },
-  { id: 'rechnung-3', number: 'RE-1034', customer: 'Familie Zugbrücke', grossCents: 23800, daysAgo: 6, dueDaysAgo: -8 },
+  { id: 'rechnung-2', number: 'RE-1031', customer: 'Gasthof Stammtisch', grossCents: 83300, daysAgo: 20, dueDaysAgo: 6 },
+  { id: 'rechnung-3', number: 'RE-1034', customer: 'Familie Mustermann', grossCents: 23800, daysAgo: 6, dueDaysAgo: -8 },
 ];
 
 const transactions = [
-  { daysAgo: 1, name: 'Turmfunk Telekom GmbH', purpose: 'Rechnung TT-4105', cents: -3990 },
-  { daysAgo: 2, name: 'Steuerbüro Federkiel', purpose: 'FK-705', cents: -21420 },
-  { daysAgo: 3, name: 'Gasthof Zum Fallgitter', purpose: 'RE-1031 vielen Dank', cents: 83300 },
-  { daysAgo: 4, name: 'Drachenfels Elektrogroßhandel GmbH', purpose: 'DE-55061 abzgl. 2 % Skonto', cents: -23324 },
-  { daysAgo: 6, name: 'Kino Zinnenblick', purpose: 'Kartenzahlung', cents: -1850 },
+  { daysAgo: 1, name: 'Mustertel Telekom GmbH', purpose: 'Rechnung TT-4105', cents: -3990 },
+  { daysAgo: 2, name: 'Steuerbüro Zahlemann', purpose: 'FK-705', cents: -21420 },
+  { daysAgo: 3, name: 'Gasthof Stammtisch', purpose: 'RE-1031 vielen Dank', cents: 83300 },
+  { daysAgo: 4, name: 'Stromkreis Elektrogroßhandel GmbH', purpose: 'DE-55061 abzgl. 2 % Skonto', cents: -23324 },
+  { daysAgo: 6, name: 'Kino Flimmerkiste', purpose: 'Kartenzahlung', cents: -1850 },
   { daysAgo: 8, name: 'Kistenwerk Eichenhain', purpose: 'Lastschrift Regalsystem', cents: -4711 },
   { daysAgo: 9, name: 'PayPal Europe', purpose: 'Auszahlung PayPal', cents: 11785 },
   { daysAgo: 10, account: 'PayPal', name: 'PayPal', purpose: 'Von Nutzer eingeleitete Abbuchung', cents: -11785 },
-  { daysAgo: 25, name: 'Burgbank', purpose: 'Kontoführung im letzten Monat', cents: -890 },
-  { daysAgo: 55, name: 'Burgbank', purpose: 'Kontoführung im vorletzten Monat', cents: -890 },
+  { daysAgo: 25, name: 'Musterbank', purpose: 'Kontoführung im letzten Monat', cents: -890 },
+  { daysAgo: 55, name: 'Musterbank', purpose: 'Kontoführung im vorletzten Monat', cents: -890 },
 ];
 
-const contacts = ['Turmfunk Telekom GmbH', 'Steuerbüro Federkiel', 'Drachenfels Elektrogroßhandel GmbH', 'Rabenpost Kurier', 'Rabenpost Kurier GmbH'];
+const contacts = ['Mustertel Telekom GmbH', 'Steuerbüro Zahlemann', 'Stromkreis Elektrogroßhandel GmbH', 'Musterpost Kurier', 'Musterpost Kurier GmbH'];
 
 const book = (name: string, text: string, supplier: string, category: string, words?: string[]): Rule => ({ type: 'book', name, text, when: { suppliers: [supplier], ...(words ? { words } : {}) }, category, autonomous: true });
 const rules: Rule[] = [
-  book('Telefon', 'Rechnungen von Turmfunk sind immer Telekommunikation.', 'Turmfunk', 'Telekommunikation'),
-  book('Laufende Buchführung', 'Das Steuerbüro rechnet jeden Monat die Buchführung ab.', 'Steuerbüro Federkiel', 'Buchführungskosten'),
-  book('Material', 'Der Großhandel liefert Material.', 'Drachenfels', 'Materialeinkauf'),
-  book('Fachbücher', 'Bücher vom Großhandel sind Fachliteratur.', 'Drachenfels', 'Zeitschriften/Bücher', ['Fachbuch']),
+  book('Telefon', 'Rechnungen von Mustertel sind immer Telekommunikation.', 'Mustertel', 'Telekommunikation'),
+  book('Laufende Buchführung', 'Das Steuerbüro rechnet jeden Monat die Buchführung ab.', 'Steuerbüro Zahlemann', 'Buchführungskosten'),
+  book('Material', 'Der Großhandel liefert Material.', 'Stromkreis', 'Materialeinkauf'),
+  book('Fachbücher', 'Bücher vom Großhandel sind Fachliteratur.', 'Stromkreis', 'Zeitschriften/Bücher', ['Fachbuch']),
   { type: 'book', name: 'Kino', text: 'Kino ist immer privat.', when: { suppliers: ['Kino'] }, category: 'Privatentnahmen', autonomous: false },
 ];
 
 /** Der Betrieb, den jeder Nutzer zum Üben bekommt. */
-export const electrician: Business = { company: 'Elektro Ritterberg', address: ['Burgweg 1', '12345 Musterstadt'], about: { trades: ['handwerk'], text: '' }, booked, unpaid, waiting, inFolder, quote, invoices, transactions, contacts, rules, cash: { openingCents: 15000, entries: [{ daysAgo: 21, category: 'Porto', note: 'Briefmarken', cents: -950 }] } };
+export const electrician: Business = { company: 'Elektro Markus', address: ['Gartenweg 1', '12345 Musterstadt'], about: { trades: ['handwerk'], text: '' }, booked, unpaid, waiting, inFolder, quote, invoices, transactions, contacts, rules, cash: { openingCents: 15000, entries: [{ daysAgo: 21, category: 'Porto', note: 'Briefmarken', cents: -950 }] } };

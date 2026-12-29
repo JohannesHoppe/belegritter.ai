@@ -21,9 +21,7 @@ describe('Nur ansehen und Arbeiten', () => {
     const { http, fixture, click } = await render('read');
     expect(get('stage-name').textContent).toBe('Nur ansehen');
     await click('mode-switch');
-    expect(document.querySelector('mat-dialog-container')?.textContent).toContain(
-      'Elektro Ritterberg',
-    );
+    expect(document.querySelector('mat-dialog-container')?.textContent).toContain('Elektro Markus');
     http.expectNone('/api/mode');
     await click('confirm-ok');
     const request = await vi.waitFor(() => http.expectOne('/api/mode'));

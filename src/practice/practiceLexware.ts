@@ -67,7 +67,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
   }
 
   #count = 0;
-  #line({ daysAgo, ...rest }: PracticeLine): Line { return { account: 'Übungskonto Burgbank', ...rest, id: `umsatz-${++this.#count}`, date: this.day(daysAgo), assigned: false, linked: [] }; }
+  #line({ daysAgo, ...rest }: PracticeLine): Line { return { account: 'Übungskonto Musterbank', ...rest, id: `umsatz-${++this.#count}`, date: this.day(daysAgo), assigned: false, linked: [] }; }
 
   /** Lässt eintreffen, was inzwischen fällig ist. */
   #arrive(): void {

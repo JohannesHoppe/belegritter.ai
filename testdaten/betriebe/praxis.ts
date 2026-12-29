@@ -8,7 +8,7 @@ const course = { supplier: 'Akademie Kreuzband', address: 'Muskelallee 20, 20002
 
 /** Eine Physiopraxis: Heilbehandlungen sind steuerfrei, aber sie ist keine Kleinunternehmerin. Vom Abrechnungszentrum kommt nur an, was nach Zuzahlungen und Gebühr übrig bleibt. */
 export const physio: Business = {
-  company: 'Physiotherapie Leichtfuß', legalForm: 'Freiberufler', address: ['Lindenhof 7', '12345 Musterstadt'], about: { trades: ['heilberuf'], text: 'Ich habe eine Angestellte. Abends gebe ich einen Rückenkurs.' }, taxFree: 'Umsatzsteuerbefreite Leistung nach § 4 Nr. 14 a) UStG.',
+  company: 'Physiotherapie Claudia', legalForm: 'Freiberufler', address: ['Lindenhof 7', '12345 Musterstadt'], about: { trades: ['heilberuf'], text: 'Ich habe eine Angestellte. Abends gebe ich einen Rückenkurs.' }, taxFree: 'Umsatzsteuerbefreite Leistung nach § 4 Nr. 14 a) UStG.',
   booked: [115, 85, 55, 25].flatMap((d, i) => [
     { paper: bill(rooms, d, `HT-${701 + i}`, 'Miete Praxisräume', 118000, 0), category: 'Miete/Pacht' },
     { paper: bill(center, d - 4, `RF-${2210 + i}`, 'Gebühr für die Abrechnung', 3500 + i * 50), category: 'Nebenkosten des Geldverkehrs' },
@@ -25,7 +25,7 @@ export const physio: Business = {
   quote: { number: 'AG-0011', customer: 'Schreinerei Spanplatte', daysAgo: 6, items: [{ name: 'Rückentraining für das Team', quantity: 5, unit: 'Termin', unitCents: 9000 }] },
   invoices: [
     { id: 'r1', number: 'RE-0088', customer: 'Berta Sandkorn', grossCents: 12000, daysAgo: 20, dueDaysAgo: 6 },
-    { id: 'r2', number: 'RE-0085', customer: 'Konrad Federkiel', grossCents: 18450, daysAgo: 41, dueDaysAgo: 27 },
+    { id: 'r2', number: 'RE-0085', customer: 'Konrad Bleistift', grossCents: 18450, daysAgo: 41, dueDaysAgo: 27 },
   ],
   transactions: [
     { daysAgo: 1, name: 'Abrechnungszentrum Rezeptfix GmbH', purpose: 'Auszahlung RF-2214', cents: 423716 },

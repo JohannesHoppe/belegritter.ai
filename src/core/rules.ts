@@ -55,7 +55,7 @@ export function companyKey(name: string): string {
   return words.replace(/(?: (?:gmbh|mbh|co|kg|ag|ug|haftungsbeschränkt|ohg|gbr|e k|ek|e v|ev|se|inc|ltd))+$/, '');
 }
 
-/** Ein Name steht mal kurz, mal ganz da: „Turmfunk“ und „Turmfunk Telekom GmbH“. Für eine Warnung genügt das, als Beweis nicht. */
+/** Ein Name steht mal kurz, mal ganz da: „Mustertel“ und „Mustertel Telekom GmbH“. Für eine Warnung genügt das, als Beweis nicht. */
 export function similarCompany(a: string, b: string): boolean {
   const [x, y] = [companyKey(a), companyKey(b)];
   return x === y || (Math.min(x.length, y.length) >= 4 && (containsName(x, y) || containsName(y, x)));

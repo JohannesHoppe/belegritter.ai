@@ -7,7 +7,7 @@ const waste = { supplier: 'Entsorgung Kehrwisch', address: 'Tonnenring 9, 10001 
 
 /** Ein Imbiss mit Lieferdienst: Auf dem Konto kommt nur an, was nach der Provision übrig bleibt. */
 export const snackBar: Business = {
-  company: 'Imbiss Goldene Gabel', address: ['Bahnhofstraße 14', '12345 Musterstadt'], about: { trades: ['gastronomie'], text: '' }, salesTax: 7,
+  company: 'Imbiss Tobias', address: ['Bahnhofstraße 14', '12345 Musterstadt'], about: { trades: ['gastronomie'], text: '' }, salesTax: 7,
   booked: [119, 89, 59, 30].flatMap((d, i) => [
     { paper: bill(drinks, d, `GQ-${3310 + i * 6}`, 'Limonade und Wasser', 41200 + i * 1500), category: 'Wareneinkauf' },
     { paper: bill(meat, d - 2, `FH-${905 + i * 5}`, 'Fleisch und Wurst', 72300 + i * 2100, 7), category: 'Materialeinkauf' },

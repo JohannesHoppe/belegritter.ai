@@ -82,7 +82,7 @@ export class ReportsPage {
       intro:
         'Schreib in einem Satz, wer was zu welchem Preis bekommt. Im Gespräch zeigt dir der Belegritter den Entwurf, bevor er ihn anlegt.',
       label: 'Dein Satz',
-      placeholder: 'Rechnung an Schmiede Amboss über drei Stunden Beratung zu je 90 €.',
+      placeholder: 'Rechnung an Autowerkstatt Beispiel über drei Stunden Beratung zu je 90 €.',
       ask: (text) => `Entwirf das: ${text}`,
     };
     this.sheet.open(SentenceSheet, topic, { width: '560px' });

@@ -68,7 +68,7 @@ test('im Auftrag Zugeordnetes steht als eigene Entscheidung im Logbuch, Bestäti
   const linked = workbench.log();
   assert.ok(linked.length > 0);
   assert.deepEqual([...new Set(linked.map((e) => e.by))], ['match']);
-  const { id, match } = workbench.transactions().find((r) => r.name.startsWith('Drachenfels'))!, before = workbench.log().length;
+  const { id, match } = workbench.transactions().find((r) => r.name.startsWith('Stromkreis'))!, before = workbench.log().length;
   await assert.rejects(workbench.confirmTransaction(id, 'Passt zu einem anderen Beleg.'), /inzwischen etwas anderes/);
   assert.equal(workbench.log().length, before, 'das Ja gilt nur dem, was zu sehen war');
   await workbench.confirmTransaction(id, match!.message);

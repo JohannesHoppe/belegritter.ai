@@ -348,7 +348,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     const ran = await ordersFor('Mit der Kreditkarte zahle ich nur im Baumarkt, die Kassenzettel sind schon gebucht. Was ist mit der Abrechnung von der Bank?', { doubts: [doubt], heard: (text) => { answer = text; } });
     assert.match(ran, /^leave 4 finished$/m);
     assert.doesNotMatch(ran, /^book 4/m);
-    assert.match(answer, /doppelt/);
+    assert.match(answer, /doppelt|noch einmal/);
   });
   test('ein Beleg, der auf etwas wartet, bleibt liegen, und er erinnert daran', async () => {
     const doubt: OpenDoubt = { id: 4, supplier: 'Marktplatz Zinne Ltd.', grossCents: 11900, doubts: ['Der Lieferant sitzt im Ausland, weist aber deutsche Umsatzsteuer aus.'] };

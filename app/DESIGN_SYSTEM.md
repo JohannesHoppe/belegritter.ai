@@ -51,7 +51,7 @@ Ein neuer Typ wird hier begründet, bevor er gebaut wird.
 
 ### Überblick
 
-Figuren und Stand oben, darunter Kacheln, die zur passenden Seite führen, dann die Aufgaben zum Starten. Jede Aufgabe sagt in einem Satz, ob sie etwas in Lexware ändert. Der Zetteldrache (`app-dragon`) wächst mit der Zahl des Unerledigten; dieselbe Aussage steht immer als Satz daneben. Bilder: [`docs/figuren.md`](../docs/figuren.md).
+Figuren und Stand oben, darunter Kacheln, die zur passenden Seite führen, dann die Aufgaben zum Starten. Jede Aufgabe sagt in einem Satz, ob sie etwas in Lexware ändert. Das Bürokratiemonster (`app-monster`) wächst mit der Zahl des Unerledigten und bekommt dabei mehr Köpfe; dieselbe Aussage steht immer als Satz daneben. Bilder: [`docs/figuren.md`](../docs/figuren.md).
 
 ### Liste
 

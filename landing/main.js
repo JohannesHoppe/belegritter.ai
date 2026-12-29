@@ -1,7 +1,7 @@
 // Gespräch im Telefon.
 
 // Ein erfundenes Gespräch: erst ein Ausreißer, den Belegritter liegen lässt, dann eine neue Regel.
-const BEGRUESSUNG = 'Neun Belege sind gebucht. Bei einem brauche ich dich: Turmfunk Telekom, 1.249,00\u00a0€. Sonst sind es um die 40\u00a0€. Soll ich ihn trotzdem buchen?';
+const BEGRUESSUNG = 'Neun Belege sind gebucht. Bei einem brauche ich dich: Mustertel Telekom, 1.249,00\u00a0€. Sonst sind es um die 40\u00a0€. Soll ich ihn trotzdem buchen?';
 const GESPRAECH = [
   {
     du: 'Nein, da stimmt etwas nicht',
@@ -9,8 +9,8 @@ const GESPRAECH = [
     vorschlaege: ['Zeig mir den Beleg', 'Neue Regel'],
   },
   {
-    du: 'Rechnungen vom Steuerbüro Federkiel sind immer Buchführungskosten',
-    ritter: 'Verstanden: Belege von „Steuerbüro Federkiel“ bekommen die Kategorie „Buchführungskosten“. Soll ich mir das merken?',
+    du: 'Rechnungen vom Steuerbüro Zahlemann sind immer Buchführungskosten',
+    ritter: 'Verstanden: Belege von „Steuerbüro Zahlemann“ bekommen die Kategorie „Buchführungskosten“. Soll ich mir das merken?',
     vorschlaege: ['Ja, merken', 'Ändern'],
   },
 ];

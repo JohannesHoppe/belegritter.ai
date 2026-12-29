@@ -87,7 +87,7 @@ export class Books {
   readonly log = new Loaded<LogRow[]>(this.api.log);
 
   readonly stage = computed(() => this.overview.value()?.stage);
-  /** Alles Unerledigte zusammen; danach richtet sich der Zetteldrache. */
+  /** Alles Unerledigte zusammen; danach richtet sich das Bürokratiemonster. */
   readonly openCount = computed(() => {
     const open = this.overview.value()?.open;
     return open ? open.receipts + open.questions + open.transactions : 0;

@@ -131,7 +131,7 @@ export async function settle(fixture: ComponentFixture<unknown>): Promise<void> 
 export function overviewOf(stage: Overview['stage'], questions = 0): Overview {
   return {
     stage,
-    companyName: 'Elektro Ritterberg',
+    companyName: 'Elektro Markus',
     signedIn: true,
     transactionsRead: true,
     toPay: { count: 0, cents: 0, names: [], rests: [], untraced: [] },
