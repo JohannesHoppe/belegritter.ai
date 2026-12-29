@@ -9,9 +9,12 @@ export const sources: Readonly<Record<string, Source>> = {
   'ao_1977/__89': { read: '2026-12-28' },
   'estg/__10': { read: '2026-12-28' },
   'estg/__19': { read: '2026-12-28' },
+  'ksvg/__12': { read: '2026-12-29' },
   'ksvg/__24': { read: '2026-12-28' },
   'ksvg/__25': { read: '2026-12-28' },
   'ksvg/__27': { read: '2026-12-28' },
+  'ksvg/__36a': { read: '2026-12-29' },
+  'sgb_1/__32': { read: '2026-12-29' },
   'aufag/__1': { read: '2026-12-28' },
   'aufag/__2': { read: '2026-12-28' },
   'aufag/__9': { read: '2026-12-28' },
@@ -161,6 +164,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://www.steuerzahler.de/fileadmin/user_upload/Kommunaldatenbank/2026/Bettensteuer/Anhang_-_Bettensteuer.pdf': { read: '2026-12-28', title: 'Bund der Steuerzahler: Bettensteuer 2026' },
   'https://datenbank.nwb.de/Dokument/378652_15___2/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 15.2: Vorsteuerabzug' },
   'ustg_1980/anlage_2': { read: '2026-12-29' },
+  'https://datenbank.nwb.de/Dokument/378652_12___7/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 12.7: Urheberrechte' },
   'https://datenbank.nwb.de/Dokument/378652_12___16/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 12.16: Kurzfristige Vermietung' },
   'https://datenbank.nwb.de/Dokument/378652_4___12___1/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 4.12.1: Vermietung und Verpachtung von Grundstücken' },
   'https://datenbank.nwb.de/Dokument/378652_4___12___5/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 4.12.5: Gemischte Verträge' },
@@ -193,7 +197,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', sgb_1: 'SGB I', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];

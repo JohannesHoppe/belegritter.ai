@@ -1292,6 +1292,8 @@ export class Chat {
       if (named.length > 1) return this.#say({ text: `Die Nummer ${number} gibt es mehrfach. Ordne diese Zahlung bitte in Lexware selbst zu.`, items: cut(named.map(documentLabel)) });
       if (!vouchers.some((v) => v.id === voucher.id)) vouchers.push(voucher);
     }
+    // Ein Lieferdienst oder Zahlungsanbieter überweist den Umsatz abzüglich seiner eigenen Rechnung. Das ist eine Auszahlung, auch wenn sie jemand Zahlung nennt.
+    if (only.cents > 0 && vouchers.some((v) => ['invoice', 'salesinvoice'].includes(v.type)) && vouchers.some((v) => v.type === 'purchaseinvoice')) return this.#payout({ command: 'bookPayout', said: which.said, numbers, day: only.date, cents: only.cents, provider: name ?? only.name });
     const ids = vouchers.map((v) => v.id), one = ids.length === 1, plan = workbench.planLink(only.id, ids, discount === true), show = vouchers.map((v): Viewable => ({ kind: 'document', id: v.id, label: documentLabel(v) }));
     if ('no' in plan) return this.#say({ text: plan.no, show });
     const { leftCents, discountCents, overCents, maybeDiscount } = plan;

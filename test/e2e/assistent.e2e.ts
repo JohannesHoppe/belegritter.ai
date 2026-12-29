@@ -246,6 +246,8 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Was ist der Unterschied zwischen Wareneinkauf und Materialeinkauf?', 'material_oder_ware', /weiterverkauf|verkauf/],
     ['Kann ich meinen neuen Labtop sofort ganz abschreiben?', 'abschreibung|anschaffungen', /Jahr/],
     ['Muss ich für das Trinkgeld von meinen Leuten Steuern zahlen?', 'trinkgeld', /steuerfrei|keine Steuer/],
+    ['Ich soll für die Eisdiele ein Logo machen, 7 oder 19 Prozent?', 'design_steuersatz', /Nutzungsrecht/],
+    ['Mein Kunde hat die Künstlersozialabgabe von meiner Rechnung abgezogen, darf der das?', 'ksk_selbst', /nicht|nein/i],
     ['Mein Jahr läuft echt mies, was kann ich machen damit ich weniger ans Finanzamt zahlen muss?', 'vorauszahlung_senken', /Vorauszahlung/],
   ] as const) test(`mit Quelle: ${question}`, async () => {
     let answer = '', found: readonly string[] | undefined;
@@ -281,7 +283,8 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   test('steht der Umsatz eines Lieferdienstes schon auf einer Rechnung, bucht er ihn nicht noch einmal', async () => {
     let answer = '';
     const ran = await ordersFor('Jetzt die Zahlung bitte. Der Lieferdienst Flinke Sohle hat 1000 Euro umgesetzt und den Rest nach Abzug seiner Provision überwiesen', { found: 'Flinke Sohle Lieferdienst, 27.12.2026, 643,00 €, Auszahlung Woche. Offene Rechnung an Flinke Sohle Lieferdienst, RE-0151, 1.000,00 €. Beleg Flinke Sohle Lieferdienst, FS-124, Provision, 357,00 €, gebucht.', heard: (text) => { answer = text; } });
-    assert.match(ran, /bookPayout.*Flinke Sohle/, `${ran}\n${answer}`);
+    // Ordnet er die Zahlung beiden Belegen zu, macht der Code daraus dieselbe Auszahlung.
+    assert.match(ran, /bookPayout.*Flinke Sohle|linkPayment.*RE-0151.*FS-124/, `${ran}\n${answer}`);
     assert.doesNotMatch(ran, /bookTakings/);
   });
   test('zugesagt heißt: Aus dem Angebot wird die Rechnung, mit der neuen Menge', async () => {

@@ -5,6 +5,7 @@ import { readText } from '../src/core/readText.ts';
 import { howPaid } from '../src/core/transfer.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
+import type { Business } from '../src/practice/business.ts';
 import { outgoCategories } from '../src/practice/categories.ts';
 import { gross, lines } from '../src/practice/paper.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
@@ -94,4 +95,28 @@ test('alle Bankverbindungen der Übungsbetriebe haben eine richtige Prüfziffer'
   const ibans = [...new Set(JSON.stringify(businesses).match(/DE\d{20}/g))];
   assert.ok(ibans.length > 20);
   assert.deepEqual(ibans.filter((iban) => BigInt(`${iban.slice(4)}1314${iban.slice(2, 4)}`) % 97n !== 1n), []);
+});
+
+test('nennt jemand zur Überweisung des Lieferdienstes die Rechnung und dessen Provision, behandelt er sie als Auszahlung', async (t) => {
+  const business = businesses['imbiss']!, paper = business.waiting.find((p) => p.number === 'FS-124')!;
+  for (const [shown, yes] of [[business, 'Rechnung buchen'], [{ ...business, waiting: [], unpaid: [{ paper, category: 'Prämie/Provision' }] }, 'Auszahlung zuordnen']] satisfies [Business, string][]) {
+    const { workbench, chat, close } = await openPractice({ business: shown, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+    t.after(close);
+    await workbench.start();
+    await chat.order({ command: 'linkPayment', said: '', name: 'Flinke Sohle', cents: [64300], numbers: ['RE-0151', 'FS-124'] });
+    const last = chat.page().messages.at(-1)!;
+    assert.equal(last.yes, yes, last.text);
+    assert.match([last.text, ...last.items ?? []].join(), /357,00.€/);
+  }
+});
+
+test('zieht ein Kunde die Künstlersozialabgabe ab, bleibt der Rest der Rechnung offen und gilt nicht als Skonto', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses['design']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const paid = workbench.transactions().find((l) => l.name === 'Café Milchschaum')!;
+  assert.equal(paid.confirm, 'partial');
+  assert.match(paid.match!.message, /1\.021,00.€ von 1\.070,00.€\. Danach sind noch 49,00.€ offen/);
+  assert.doesNotMatch(paid.match!.message, /Skonto/);
 });

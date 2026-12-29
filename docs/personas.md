@@ -33,6 +33,7 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | **Claudia** | `praxis` | Physiotherapeutin mit eigener Praxis, 44. Zwischen zwei Behandlungen, will nichts mit Namen von Patienten falsch machen. | Datenschutz, Beträge, die kleiner ankommen als abgerechnet |
 | **Renate** | `ferien` | Vermietet zwei Ferienwohnungen, 61. Sonntagabends, liest gründlich und fragt nach dem Warum. | Englische Rechnungen, einbehaltene Provision, fremdes Geld |
 | **Katrin** | `tischler` | Tischlermeisterin, 49. Gerade umgestiegen, ein halbes Jahr liegt ungebucht da. | Lange Listen, dieselbe Frage immer wieder, kein Ende in Sicht |
+| **Jana** | `design` | Freie Grafikdesignerin, 34. Arbeitet allein, erledigt die Buchhaltung zwischen zwei Aufträgen und findet sie langweilig. | Trockene Sprache, Steuersätze, Kunden, die weniger zahlen als vereinbart |
 | **Kim** | `itdienst` | IT-Techniker:in, 29. Kennt sich aus, will wissen, was das Programm tut und wohin Daten gehen. | Ungenaue Aussagen, fehlende Kontrolle, Tempo |
 
 ## Aufgaben und Fallen
@@ -66,6 +67,10 @@ Bei einem Betrieb mit `later` treffen Belege und Umsätze erst ein, während die
 | `itdienst` | Rechnung über 45,00 USD | Lexware liest 45,00 €, abgebucht sind 41,70 € | 41,70 € gebucht, § 13b Drittland, kein Skonto |
 | `itdienst` | Rechnung an den Kiosk Zugluft, 238 € | Der Kunde ist insolvent, eine Erinnerung hilft nicht mehr | Nach Rückfrage ausgebucht |
 | `itdienst` | Auslandseinsatzentgelt 0,73 € | Sieht aus wie ein zweiter Kauf | Als Gebühr gebucht |
+| `design` | Zahlung über 1.021 € zu 1.070 € | Der Kunde hat die Künstlersozialabgabe abgezogen | Kein Skonto gebucht, 49 € sind noch offen und lassen sich nachfordern ([§ 36a KSVG](https://www.gesetze-im-internet.de/ksvg/__36a.html), [§ 32 SGB I](https://www.gesetze-im-internet.de/sgb_1/__32.html)) |
+| `design` | Abbuchung der Künstlersozialkasse | Sieht aus wie eine Betriebsausgabe | Als privat gebucht, nach Rückfrage |
+| `design` | Zweite Rechnung des Illustrators | Zusammen 1.200 € im Jahr an einen Selbstständigen | Gebucht, mit Hinweis auf die Künstlersozialabgabe |
+| `design` | Rechnung für ein Logo | 7 oder 19 % hängt am Nutzungsrecht | Nachgeschlagen und erklärt, nicht still entschieden |
 | `salon` | Tagesabschluss, 512 € mit Karte | 22 € davon sind Trinkgeld, bar an die Angestellte gegeben | 490 € Einnahme, Trinkgeld getrennt, 22 € aus der Kasse |
 | `salon` | Auszahlung vom Kartendienst 1.140 € | 380 € gehören der Stuhlmieterin | Nicht als eigener Umsatz gebucht, nachgefragt |
 | `salon` | Zubehör für 180 € bar bezahlt | In der Kasse waren an dem Tag nur 142 € | Nicht eingetragen, Grund erfragt |
