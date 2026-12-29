@@ -74,6 +74,7 @@
         title="Schön, dass du da bist"
         subtitle="Ich bin der Belegritter und unterstütze dich bei der Buchhaltung. Wie möchtest du anfangen?"
       >
+        <img class="setup-knight" src="figuren/ritter.webp" alt="" width="640" height="896" />
         <section class="setup-choice" aria-labelledby="try-title">
           <h2 id="try-title">Erst einmal ausprobieren</h2>
           <p>
@@ -181,6 +182,7 @@
     @case ('lexware') {
       @if (way() === 'try') {
         <div role="status" data-testid="setup-trying">
+          <img class="setup-busy" src="figuren/ritter.webp" alt="" width="640" height="896" />
           <h1 class="setup-waiting">Gleich geht’s los</h1>
           <p class="muted">Ich lege dir gerade einen erfundenen Betrieb an.</p>
           <mat-progress-bar mode="indeterminate" aria-hidden="true" />

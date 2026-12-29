@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 
 /** Ab so vielen unerledigten Sachen ist das Monster ausgewachsen. */
 const FULL_GROWN = 100;
-const SMALLEST = 0.45;
+const SMALLEST = 0.65;
 /** Ab diesen Zahlen wächst ihm je ein weiterer Kopf. */
 const NEXT_HEAD = [1, 5, 20, 50, FULL_GROWN];
 const IN_WORDS = ['keinen', 'einen', 'zwei', 'drei', 'vier'];

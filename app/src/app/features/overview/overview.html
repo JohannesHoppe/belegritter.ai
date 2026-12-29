@@ -68,7 +68,11 @@
       @for (tile of waiting(); track tile.link) {
         <a class="tile" [routerLink]="tile.link">
           <mat-icon [svgIcon]="tile.icon" aria-hidden="true" />
-          <span class="tile-count">{{ tile.count ?? '?' }}</span>
+          <span class="tile-count">
+            <span [class]="tile.turn ? 'marker marker-wort ton-orange' : ''">{{
+              tile.count ?? '?'
+            }}</span>
+          </span>
           <span class="tile-label">{{ tile.label }}</span>
           <span class="muted small">{{ tile.note }}</span>
         </a>

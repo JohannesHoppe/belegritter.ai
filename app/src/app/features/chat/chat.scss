@@ -3,6 +3,14 @@
   margin-bottom: 16px;
 }
 
+/* Solange nur die Begrüßung dasteht, sagt sie der Ritter selbst. */
+.hello {
+  display: block;
+  width: 132px;
+  height: auto;
+  margin-bottom: 12px;
+}
+
 .messages {
   display: grid;
   gap: 16px;

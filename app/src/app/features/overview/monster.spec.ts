@@ -11,7 +11,7 @@ async function render(count: number): Promise<HTMLElement> {
 
 describe('Bürokratiemonster', () => {
   it('ist bei 0 klein, wächst mit jedem Zettel und ist ab 100 ausgewachsen', () => {
-    expect(monsterScale(0)).toBe(0.45);
+    expect(monsterScale(0)).toBe(0.65);
     for (let n = 0; n < 100; n++) expect(monsterScale(n + 1)).toBeGreaterThan(monsterScale(n));
     expect(monsterScale(100)).toBe(1);
     expect(monsterScale(5000)).toBe(1);

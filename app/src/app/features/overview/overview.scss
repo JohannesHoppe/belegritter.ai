@@ -9,7 +9,7 @@
   align-items: center;
   gap: 16px 24px;
   margin: 0 0 24px;
-  padding: 16px 24px;
+  padding: 12px 24px;
   background: var(--mat-sys-surface-container-low);
   border-radius: var(--mat-sys-corner-large);
 }
@@ -21,8 +21,8 @@
 
 .knight {
   flex: none;
-  width: 96px;
-  height: 160px;
+  width: 120px;
+  height: 168px;
   object-fit: contain;
 }
 
@@ -133,18 +133,38 @@
 }
 
 /* Entscheidend ist der Platz der Seite, nicht das Fenster: Navigation und Live-Spalte nehmen davon. */
-@container (max-width: 560px) {
-  .arena {
-    padding: 16px;
-    gap: 12px;
-  }
-
+@container (max-width: 640px) {
   .arena-title {
     font: var(--mat-sys-title-large);
   }
 
   .knight {
-    width: 56px;
+    width: 84px;
+    height: 118px;
+  }
+
+  app-monster {
+    width: 132px;
+    height: 132px;
+  }
+
+  .tiles {
+    gap: 12px;
+  }
+
+  .tile {
+    padding: 14px 16px;
+  }
+}
+
+@container (max-width: 480px) {
+  .arena {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .knight {
+    width: 64px;
     height: 100px;
   }
 
@@ -157,7 +177,9 @@
     grid-template-columns: 1fr;
     gap: 8px;
   }
+}
 
+@container (max-width: 560px) {
   .job {
     grid-template-columns: 1fr;
   }

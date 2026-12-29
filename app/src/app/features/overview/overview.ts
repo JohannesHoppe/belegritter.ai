@@ -101,6 +101,8 @@ export class OverviewPage {
         link: '/rueckfragen',
         icon: 'question',
         count: o.open.questions,
+        /** Orange heißt: Hier bist du dran. */
+        turn: o.open.questions > 0,
         label: o.open.questions === 1 ? 'Rückfrage' : 'Rückfragen',
         note: o.open.fraud
           ? `Vorsicht, möglicher Betrug bei ${o.open.fraud === 1 ? 'einem Beleg' : `${o.open.fraud} Belegen`}.`
@@ -112,6 +114,7 @@ export class OverviewPage {
         link: '/belege',
         icon: 'receipt',
         count: o.open.receipts,
+        turn: false,
         label: o.open.receipts === 1 ? 'neuer Beleg' : 'neue Belege',
         note: `${o.done.receipts} gebucht${o.open.questions ? `, ${o.open.questions} mit Rückfrage` : ''}${o.open.left ? `, ${o.open.left} bei dir` : ''}`,
       },
@@ -119,6 +122,7 @@ export class OverviewPage {
         link: '/umsaetze',
         icon: 'card',
         count: o.transactionsRead ? o.open.transactions : undefined,
+        turn: false,
         label: o.open.transactions === 1 ? 'offener Umsatz' : 'offene Umsätze',
         note: o.transactionsRead ? `${o.done.transactions} erledigt` : 'Noch nicht geholt.',
       },

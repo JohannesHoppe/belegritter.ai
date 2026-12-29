@@ -21,10 +21,10 @@
   border-right: 0;
 }
 
-/* Breit genug, dass sich im Bild des Lexware-Fensters etwas erkennen lässt; als Schublade höchstens
-   so breit wie das Fenster. */
+/* Breit genug, dass sich im Bild des Lexware-Fensters etwas erkennen lässt, und schmal genug, dass die
+   Seite daneben ihre Spalten behält; als Schublade höchstens so breit wie das Fenster. */
 .shell-live {
-  width: min(100vw, clamp(440px, 34vw, 760px));
+  width: min(100vw, clamp(360px, 28vw, 720px));
   box-sizing: border-box;
   background: var(--mat-sys-surface-container-low);
   border-left: 0;
@@ -78,17 +78,23 @@
 .shell-list .mat-mdc-list-item.mdc-list-item--activated {
   position: relative;
   isolation: isolate;
+  overflow: visible;
   background: transparent;
   font-weight: 700;
+
+  /* Der Marker sagt schon alles; Materials graue Fläche beim Überfahren läge halb daneben. */
+  &::before {
+    opacity: 0;
+  }
 }
 
 .shell-list .mat-mdc-list-item.mdc-list-item--activated::after {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 3px -8px 3px -2px;
-  background: var(--farbe-orange);
-  mask: url('../../../../landing/ds/marker/wort.svg') center / 100% 100% no-repeat;
+  inset: 1px -8px 1px -4px;
+  border-image: url('../../../../landing/assets/marker/lang-orange.webp') 0 12% fill / 0 20px
+    stretch;
 }
 
 /* Der Selektor schlägt Schrift und Farbe, die Material dem Ende einer Zeile gibt. */
