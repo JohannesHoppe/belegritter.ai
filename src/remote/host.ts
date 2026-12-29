@@ -1,0 +1,221 @@
+import { createHash } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Channel, newPair, randomText, toBytes, toText, type Pair } from './channel.ts';
+import { eventReader, partBytes, type Hello, type HelloBack, type Name, type ToComputer, type ToPhone } from './wire.ts';
+
+export interface PairedPhone { /** Der öffentliche Schlüssel des Handys. */ shared: string; name: string; since: string }
+/** Was der Rechner für den Zugang vom Handy aufbewahrt, verschlüsselt mit den Mitteln des Betriebssystems. */
+export interface PhoneAccess { /** Weist den Rechner beim Vermittler aus. */ token: string; /** Sein dauerhafter Schlüssel, geheimer und öffentlicher Teil. */ secret: string; shared: string; phones: PairedPhone[] }
+
+export async function newPhoneAccess(): Promise<PhoneAccess> {
+  const pair = await newPair(true);
+  return { token: randomText(), secret: toText(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))), shared: pair.shared, phones: [] };
+}
+export const roomOf = (token: string): string => createHash('sha256').update(token).digest('base64url');
+
+/** Der QR-Code gilt für ein Handy und nur kurz. */
+const pairingMs = 5 * 60_000, maxTries = 5;
+const maxUpload = 6_000_000, maxRequests = 32;
+
+/** Was vom Handy aus geht. Alles andere bleibt am Rechner, vor allem Schlüssel, die Wahl der KI und das Umschalten auf Arbeiten. */
+const allowed: readonly (readonly [string, RegExp])[] = [
+  ['GET', /^\/api\/(setup|overview|receipts|documents|inbox|mail|assistant|business|reports|questions|transactions|rules|suggestions|log|speech|chat|notes|followUps|events)(\/[^/]+)?$/],
+  ['POST', /^\/api\/(chat|questions|suggestions|reading|reminders|log|transactions|rules)\/[^/]+$/],
+  ['POST', /^\/api\/(chat|inbox|speech|jobs|pause|resume|stop)$/],
+  // Regeln ändert der Nutzer auch im Gespräch, deshalb gehen sie hier ebenso.
+  ['DELETE', /^\/api\/(notes|followUps|rules)\/[^/]+$/],
+];
+export function mayPhone(method: string, path: string): boolean {
+  const { pathname, origin } = new URL(path, 'http://127.0.0.1');
+  return origin === 'http://127.0.0.1' && allowed.some(([m, p]) => m === method && p.test(pathname));
+}
+
+/** Eine Anfrage des Handys an den eigenen Server auf diesem Rechner. */
+export type Local = (request: { method: string; path: string; type?: string; body?: Uint8Array<ArrayBuffer>; signal: AbortSignal }) => Promise<Response>;
+
+interface Session { channel?: Channel; phone?: PairedPhone; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
+
+export interface HostTools { relay: string; access: PhoneAccess; /** Ein Handy ist dazugekommen. */ keep: (access: PhoneAccess) => Promise<void>; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number }
+
+/** Hält am Rechner die Verbindung zum Vermittler und beantwortet, was gekoppelte Handys fragen. */
+export class PhoneHost {
+  readonly #tools: HostTools; readonly #room: string; readonly #end = new AbortController();
+  #access: PhoneAccess; #own: Promise<Pair>;
+  #pairing: { secret: string; until: number; tries: number } | undefined;
+  #sessions = new Map<string, Session>();
+  #online = false;
+
+  constructor(tools: HostTools) {
+    this.#tools = tools; this.#access = tools.access; this.#room = roomOf(tools.access.token);
+    const { secret, shared } = tools.access;
+    this.#own = crypto.subtle.importKey('pkcs8', toBytes(secret), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']).then((privateKey) => ({ privateKey, shared }));
+  }
+
+  get online(): boolean { return this.#online; }
+  get phones(): (PairedPhone & { connected: boolean })[] { return this.#access.phones.map((p) => ({ ...p, connected: [...this.#sessions.values()].some((s) => s.phone?.shared === p.shared) })); }
+
+  /** Der hintere Teil der Adresse für den QR-Code. Ein neuer macht den vorigen ungültig. */
+  pair(): string {
+    const secret = randomText();
+    this.#pairing = { secret, until: Date.now() + pairingMs, tries: 0 };
+    return `${this.#room}.${this.#access.shared}.${secret}`;
+  }
+
+  /** Streicht ein Handy. Eine offene Verbindung endet sofort. */
+  async remove(shared: string): Promise<void> {
+    this.#access = { ...this.#access, phones: this.#access.phones.filter((p) => p.shared !== shared) };
+    for (const [id, session] of this.#sessions) if (session.phone?.shared === shared) this.#drop(id);
+    await this.#tools.keep(this.#access);
+    this.#tools.changed?.();
+  }
+
+  /** Bleibt verbunden, bis `close` kommt. */
+  async run(): Promise<void> {
+    const { signal } = this.#end;
+    for (let wait = this.#tools.retryMs ?? 1000; !signal.aborted;) {
+      const since = Date.now();
+      await this.#listen(signal).catch(() => undefined);
+      this.#show(false);
+      for (const id of this.#sessions.keys()) this.#drop(id);
+      if (Date.now() - since > 60_000) wait = this.#tools.retryMs ?? 1000;
+      await sleep(wait, undefined, { signal }).catch(() => undefined);
+      wait = Math.min(wait * 2, 60_000);
+    }
+  }
+
+  close(): void {
+    this.#end.abort();
+    for (const id of this.#sessions.keys()) this.#drop(id);
+  }
+
+  #show(online: boolean): void { if (this.#online !== online) { this.#online = online; this.#tools.changed?.(); } }
+
+  async #listen(signal: AbortSignal): Promise<void> {
+    // Kommt länger kein Lebenszeichen, ist die Verbindung tot, auch wenn sie noch offen aussieht.
+    const silent = new AbortController();
+    let timer = setTimeout(() => { silent.abort(); }, 60_000);
+    try {
+      const answer = await this.#fetch('', { signal: AbortSignal.any([signal, silent.signal]) });
+      if (!answer.ok || !answer.body) throw new Error(`Der Vermittler antwortet mit ${answer.status}.`);
+      this.#show(true);
+      const events = eventReader(), text = new TextDecoder();
+      for await (const chunk of answer.body) {
+        clearTimeout(timer);
+        timer = setTimeout(() => { silent.abort(); }, 60_000);
+        for (const event of events(text.decode(chunk, { stream: true }))) {
+          const { session, packet, gone } = JSON.parse(event) as { session: string; packet?: string; gone?: true };
+          if (gone) this.#drop(session, false); else if (packet) this.#receive(session, packet);
+        }
+      }
+    } finally { clearTimeout(timer); }
+  }
+
+  #fetch(path: string, init: RequestInit = {}): Promise<Response> {
+    return (this.#tools.fetch ?? fetch)(new URL(`r/${this.#room}${path}`, this.#tools.relay), { ...init, headers: { Authorization: `Bearer ${this.#access.token}` } });
+  }
+
+  /** `tell`: Das Handy soll nicht vergeblich auf eine Antwort warten. */
+  #drop(id: string, tell = true): void {
+    const session = this.#sessions.get(id);
+    if (!this.#sessions.delete(id)) return;
+    if (tell && this.#online) void this.#fetch(`/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+    for (const { abort } of session?.requests.values() ?? []) abort.abort();
+    if (session?.phone) this.#tools.changed?.();
+  }
+
+  #receive(id: string, packet: string): void {
+    let session = this.#sessions.get(id);
+    if (!session) this.#sessions.set(id, session = { requests: new Map(), sending: Promise.resolve(), turn: Promise.resolve() });
+    const mine = session;
+    // Der Reihe nach, denn das zweite Paket braucht den Kanal, den das erste öffnet. Was nicht stimmt, beendet nur diese Verbindung.
+    mine.turn = mine.turn.then(async () => {
+      if (this.#sessions.get(id) !== mine) return;
+      if (!mine.channel) return this.#greet(id, mine, JSON.parse(Buffer.from(packet, 'base64url').toString()) as Hello);
+      const text = await mine.channel.unseal(toBytes(packet));
+      if (!mine.phone) return this.#admit(id, mine, JSON.parse(text) as Name);
+      this.#take(id, mine, JSON.parse(text) as ToComputer);
+    }).catch(() => { this.#drop(id); });
+  }
+
+  async #greet(id: string, session: Session, hello: Hello): Promise<void> {
+    const pairing = hello.pairing ? this.#open() : undefined;
+    if (hello.pairing ? !pairing : !this.#access.phones.some((p) => p.shared === hello.own)) throw new Error('Dieses Handy kenne ich nicht.');
+    if (pairing) pairing.tries++;
+    const fresh = await newPair();
+    session.channel = await Channel.open({ side: 'computer', own: await this.#own, fresh, peer: hello, ...(pairing ? { secret: pairing.secret } : {}) });
+    session.claims = hello;
+    await this.#post(id, session, () => Promise.resolve(Buffer.from(JSON.stringify({ fresh: fresh.shared } satisfies HelloBack)).toString('base64url')));
+  }
+
+  /** Das Geheimnis aus dem QR-Code, solange es gilt. */
+  #open() {
+    if (this.#pairing && (Date.now() > this.#pairing.until || this.#pairing.tries >= maxTries)) this.#pairing = undefined;
+    return this.#pairing;
+  }
+
+  async #admit(id: string, session: Session, { name }: Name): Promise<void> {
+    const { own: shared, pairing } = session.claims!;
+    if (pairing) {
+      // Zwei Handys mit demselben Code: Nur das erste zählt.
+      if (!this.#open()) throw new Error('Der QR-Code gilt nicht mehr.');
+      this.#pairing = undefined;
+      const phone = { shared, name: String(name).replace(/\s+/g, ' ').trim().slice(0, 40) || 'Handy', since: this.#tools.today() };
+      this.#access = { ...this.#access, phones: [...this.#access.phones.filter((p) => p.shared !== shared), phone] };
+      await this.#tools.keep(this.#access);
+    }
+    const phone = this.#access.phones.find((p) => p.shared === shared);
+    if (!phone) throw new Error('Dieses Handy ist gestrichen.');
+    session.phone = phone;
+    this.#say(id, session, { ready: true });
+    this.#tools.changed?.();
+  }
+
+  #take(id: string, session: Session, message: ToComputer): void {
+    if ('cancel' in message) { session.requests.get(message.id)?.abort.abort(); return; }
+    let request = session.requests.get(message.id);
+    if ('method' in message) {
+      if (request || session.requests.size >= maxRequests) throw new Error('Zu viele Anfragen.');
+      session.requests.set(message.id, request = { abort: new AbortController(), head: message, parts: [], size: 0 });
+    }
+    if (!request?.head) return;
+    if (message.body !== undefined) {
+      const part = toBytes(message.body);
+      if ((request.size += part.length) > maxUpload) throw new Error('Das ist zu groß.');
+      request.parts.push(part);
+    }
+    if (message.more) return;
+    const { head, parts, abort } = request;
+    delete request.head;
+    void this.#answer(id, session, message.id, head, new Uint8Array(Buffer.concat(parts)), abort.signal).finally(() => session.requests.delete(message.id));
+  }
+
+  async #answer(id: string, session: Session, nr: number, { method, path, type }: Extract<ToComputer, { method: string }>, body: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<void> {
+    const say = (message: ToPhone) => this.#say(id, session, message);
+    if (!mayPhone(method, path)) {
+      await say({ id: nr, status: 403, type: 'application/json' });
+      await say({ id: nr, body: toText(new TextEncoder().encode(JSON.stringify({ code: 'phone', message: 'Das geht nur am Rechner.' }))) });
+      return say({ id: nr, end: true });
+    }
+    try {
+      const answer = await this.#tools.local({ method, path, signal, ...(type ? { type } : {}), ...(method === 'POST' ? { body } : {}) });
+      const kind = answer.headers.get('content-type');
+      await say({ id: nr, status: answer.status, ...(kind ? { type: kind } : {}) });
+      for await (const chunk of answer.body ?? []) for (let at = 0; at < chunk.length; at += partBytes) await say({ id: nr, body: toText(chunk.subarray(at, at + partBytes)) });
+    } catch (error) { if (!signal.aborted) await say({ id: nr, status: 502 }); else if (!(error instanceof Error)) throw error; }
+    await say({ id: nr, end: true });
+  }
+
+  #say(id: string, session: Session, message: ToPhone): Promise<void> {
+    return this.#post(id, session, async () => toText(await session.channel!.seal(JSON.stringify(message))));
+  }
+
+  #post(id: string, session: Session, packet: () => Promise<string>): Promise<void> {
+    const sent = session.sending.then(async () => {
+      if (this.#sessions.get(id) !== session) return;
+      const answer = await this.#fetch(`/${id}`, { method: 'POST', body: await packet(), signal: AbortSignal.any([this.#end.signal, AbortSignal.timeout(60_000)]) });
+      if (!answer.ok) throw new Error(`Der Vermittler antwortet mit ${answer.status}.`);
+    }).catch(() => { this.#drop(id); });
+    session.sending = sent;
+    return sent;
+  }
+}

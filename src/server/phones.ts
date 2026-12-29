@@ -1,0 +1,61 @@
+import { dayOf } from '../core/day.ts';
+import { qrCode } from '../core/qr.ts';
+import { explain } from '../core/words.ts';
+import { newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../remote/host.ts';
+import { keep, type AccessStore } from './connection.ts';
+import type { PhoneSetup } from './protocol.ts';
+
+/** Die Adresse des Vermittlers (`vermittler/server.ts`). Von dort lädt das Handy auch die Oberfläche. Ohne Adresse gibt es den Zugang vom Handy nicht. */
+export const relayFrom = ({ BELEGRITTER_VERMITTLER: relay }: NodeJS.ProcessEnv): string | undefined => relay || undefined;
+
+/** Der Zugang vom Handy. Aus, bis der Nutzer ein Handy koppelt; bis dahin spricht Belegritter nicht mit dem Vermittler. */
+export class Phones {
+  readonly #tools: { relay: string | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number };
+  #local: Local | undefined; #host: PhoneHost | undefined; #message: string | undefined;
+
+  constructor(tools: { relay: string | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number }) { this.#tools = tools; }
+
+  get setup(): PhoneSetup { return this.#tools.relay ? this.#now : { state: 'unavailable' }; }
+
+  get #now(): Extract<PhoneSetup, { online: boolean }> {
+    return { state: this.#host ? 'on' : 'off', online: this.#host?.online ?? false, phones: this.#host?.phones.map(({ shared, ...rest }) => ({ id: shared, ...rest })) ?? [], ...(this.#message ? { message: this.#message } : {}) };
+  }
+
+  /** Beim Start: verbinden, falls schon ein Handy gekoppelt ist. */
+  async open(local: Local): Promise<void> {
+    this.#local = local;
+    if (!this.#tools.relay) return;
+    // Lässt sich der Speicher nicht lesen, sagt das schon die Verbindung zu Lexware.
+    const access = await this.#tools.access.read().then((a) => a?.phones, () => undefined);
+    if (access?.phones.length && !this.#host) this.#start(this.#tools.relay, access);
+  }
+
+  /** Zeigt einen neuen QR-Code. */
+  async pair(): Promise<PhoneSetup> {
+    if (!this.#tools.relay) return this.setup;
+    const host = this.#host ?? this.#start(this.#tools.relay, await newPhoneAccess());
+    const url = `${new URL('/', this.#tools.relay).href}#${host.pair()}`;
+    return { ...this.#now, code: { url, rows: qrCode(url).map((row) => row.map(Number).join('')) } };
+  }
+
+  async remove(id: string): Promise<PhoneSetup> {
+    await this.#host?.remove(id);
+    if (this.#host?.phones.length === 0) { this.close(); await keep(this.#tools.access, 'phones', undefined); }
+    this.#tools.changed();
+    return this.setup;
+  }
+
+  close(): void { this.#host?.close(); this.#host = undefined; }
+
+  #start(relay: string, access: PhoneAccess): PhoneHost {
+    const host = this.#host = new PhoneHost({
+      relay, access, today: this.#tools.today ?? (() => dayOf()), ...(this.#tools.retryMs === undefined ? {} : { retryMs: this.#tools.retryMs }),
+      local: (request) => this.#local!(request),
+      // Lässt sich nichts sicher ablegen, gilt die Kopplung, bis der Belegritter endet.
+      keep: (next) => keep(this.#tools.access, 'phones', next).then(() => { this.#message = undefined; }, (error: unknown) => { this.#message = explain(error); }),
+      changed: this.#tools.changed,
+    });
+    void host.run();
+    return host;
+  }
+}

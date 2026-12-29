@@ -123,6 +123,10 @@
       </ul>
     </section>
 
-    <app-assistant-card />
+    <!-- Schlüssel, KI und Handys verwaltet der Nutzer nur am Rechner. -->
+    @if (!onPhone) {
+      <app-assistant-card />
+      <app-phone-card />
+    }
   }
 </ui-page>

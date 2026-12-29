@@ -14,7 +14,8 @@ import type {
   Work,
 } from '@protocol';
 import { UiToast } from '../ui/toast/ui-toast';
-import { Api, EVENTS_URL, EVENT_SOURCE, errorMessage } from './api';
+import { Api, EVENTS_URL, EVENT_SOURCE, type EventStream, errorMessage } from './api';
+import { ON_PHONE } from '../phone/on-phone';
 import { Books } from './books';
 import { JOBS } from './jobs';
 
@@ -43,8 +44,9 @@ export class Live {
   private readonly toast = inject(UiToast);
   private readonly open = inject(EVENT_SOURCE);
   private readonly router = inject(Router);
+  private readonly onPhone = inject(ON_PHONE);
 
-  private source: EventSource | null = null;
+  private source: EventStream | null = null;
   private retry: ReturnType<typeof setTimeout> | undefined;
 
   readonly connection = signal<'connecting' | 'open' | 'lost'>('connecting');
@@ -157,7 +159,10 @@ export class Live {
     const stage = this.books.stage();
     if (!stage) return 'Einen Moment noch, deine Daten werden geladen.';
     if (writes && stage === 'read') {
-      return 'Gesperrt, solange der Belegritter nur ansieht. Umschalten kannst du oben im Band.';
+      return (
+        'Gesperrt, solange der Belegritter nur ansieht. ' +
+        (this.onPhone ? 'Umschalten kannst du am Rechner.' : 'Umschalten kannst du oben im Band.')
+      );
     }
     if (this.connection() === 'lost') return 'Der Belegritter antwortet gerade nicht.';
     if (this.paused()) return 'Du hast angehalten. Drück auf Weiter, dann geht es wieder.';

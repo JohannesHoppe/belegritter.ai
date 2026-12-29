@@ -79,6 +79,8 @@
     "test:steuern": "node --test test/e2e/steuern.e2e.ts",
     "test:umbuchung": "node --test test/e2e/umbuchung.e2e.ts",
     "test:stornieren": "node --test test/e2e/stornieren.e2e.ts",
+    "test:handy": "node --test test/e2e/handy.e2e.ts",
+    "vermittler": "node vermittler/server.ts",
     "test:assistent": "node --test test/e2e/assistent.e2e.ts"
   },
   "dependencies": {

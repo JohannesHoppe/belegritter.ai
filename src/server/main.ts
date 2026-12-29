@@ -45,6 +45,7 @@ import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, practiceBusiness, type Practice } from './practice.ts';
+import { Phones, relayFrom } from './phones.ts';
 import { Postbox } from './postbox.ts';
 import type { Job } from './protocol.ts';
 import { Rhythm } from './rhythm.ts';
@@ -99,6 +100,7 @@ try {
   const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models, live.signal) }, 'local');
   const searches = new MailStore(path), shares = new ShareStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, signal: () => live.signal, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
+  const phones = new Phones({ relay: relayFrom(env), access, changed: () => live.send({ type: 'changed', what: ['phones'] }) });
   const workbench = watch(new Workbench({
     ...stores, company, tariff, subscription, shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());
@@ -155,11 +157,12 @@ try {
   void postbox.open();
   void thinker.open();
   // Der Browser merkt sich Einstellungen der Oberfläche je Port. Deshalb nimmt er möglichst immer denselben.
-  const { url, port, close } = await serve({ port: Number(ports.own ?? 0), speech, connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, about: () => practice?.about ?? about, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
+  const { url, port, ask, close } = await serve({ phones, port: Number(ports.own ?? 0), speech, connection, postbox, thinker, workbench: () => practice?.workbench ?? workbench, chat: () => practice?.chat ?? chat, about: () => practice?.about ?? about, live, assets: join(import.meta.dirname, '..', '..', 'app', 'dist', 'browser'), ...(recording ? {
     remark: (remark) => { recording.note('remark', { ...remark }); },
     // Ein Bild der eigenen Oberfläche kann nur die Desktop-Hülle machen.
     seen: (seen) => { const nr = recording.ui({ ...seen }); if (seen.did === 'text') shell?.postMessage({ picture: nr }); },
   } : {}) });
+  void phones.open(ask);
   ports.own = String(port);
   if (recording) shell?.on('message', ({ data }) => { if (data !== 'end' && 'jpeg' in data) recording.picture(data.picture, data.jpeg); });
   if (recording) console.log(`Mitschnitt für die Entwicklung läuft, mit allen Daten im Klartext: ${recording.folder}`);
@@ -167,6 +170,7 @@ try {
   else console.log(`Der Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
     rhythm.stop();
+    phones.close();
     speech.close();
     // Ein angefangener Schritt läuft zu Ende, sonst bliebe offen, ob Lexware ihn ausgeführt hat.
     live.finish();

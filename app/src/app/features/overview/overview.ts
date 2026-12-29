@@ -8,11 +8,13 @@ import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { JOBS } from '../../data/jobs';
 import { Live } from '../../data/live';
+import { ON_PHONE } from '../../phone/on-phone';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiPage } from '../../ui/page/ui-page';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { AssistantCard } from '../assistant/assistant-card';
+import { PhoneCard } from '../phone/phone-card';
 import { ChatInput } from '../shared/chat-input';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
@@ -23,6 +25,7 @@ import { Monster, monsterMood } from './monster';
   selector: 'app-overview',
   imports: [
     AssistantCard,
+    PhoneCard,
     ChatInput,
     RouterLink,
     MatButtonModule,
@@ -39,6 +42,7 @@ export class OverviewPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
   readonly jobs = JOBS;
+  readonly onPhone = inject(ON_PHONE);
   readonly day = day;
   private readonly api = inject(Api);
   private readonly toast = inject(UiToast);

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { tools } from '../src/agent/tools.ts';
 
 // Aufbau: docs/zielarchitektur.md. Ein Teil darf nur Teile benutzen, die hier weiter unten stehen, also weiter innen liegen.
-const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['speech'], ['storage', 'documents', 'rates', 'mail', 'browser'], ['signIn'], ['knowledge'], ['core', 'settings']];
+const layers = [['start'], ['server'], ['debug'], ['flow'], ['agent'], ['practice'], ['lexware', 'portals'], ['speech'], ['storage', 'documents', 'rates', 'mail', 'remote', 'browser'], ['signIn'], ['knowledge'], ['core', 'settings']];
 
 const root = join(import.meta.dirname, '..');
 const files = (pattern: string) => globSync(pattern, { cwd: root, exclude: (name) => /(^|[\\/])(node_modules|dist|\.angular)$/.test(String(name)) }).map((path) => path.split(sep).join('/'));
@@ -46,24 +46,26 @@ test('der Kern kennt weder Pakete noch Dateien, Netz oder Prozesse', () => {
   }
 });
 
-test('Oberfläche und Landingpage kennen vom Rest nur die Typen der Schnittstelle', () => {
+test('Oberfläche und Landingpage kennen vom Rest nur die Schnittstelle und den Kanal zum Rechner', () => {
   for (const path of files('{app,landing}/**/*.{ts,js,mjs}')) {
     const own = path.split('/')[0]!;
     for (const specifier of imports(path).filter((s) => s.startsWith('.'))) {
       const to = target(path, specifier);
-      if (own === 'app' && /^src\/server\/protocol(\.ts)?$/.test(to)) continue;
+      // Dazu kommt der Kanal zum Rechner, den die Oberfläche auf dem Handy selbst spricht. Er benutzt nur, was der Browser mitbringt.
+      if (own === 'app' && /^src\/(server\/protocol|remote\/phone)(\.ts)?$/.test(to)) continue;
       assert.ok(to.startsWith(`${own}/`), `${path} benutzt ${to}`);
     }
   }
   assert.ok(existsSync(join(root, 'src/server/protocol.ts')));
   assert.deepEqual(imports('src/server/protocol.ts'), [], 'die Schnittstelle besteht nur aus Typen');
+  assert.deepEqual(['channel', 'wire', 'phone'].map((name) => imports(`src/remote/${name}.ts`)), [[], [], ['./channel.ts', './wire.ts']], 'der Kanal läuft auch im Browser');
 });
 
 // Wer hier etwas ergänzt, gibt Belegritter ein neues Ziel im Netz. Dann gehört es auch in docs/datenschutz.md.
 test('nur bekannte Stellen sprechen mit dem Netz', () => {
   const allowed = {
     'src/agent/chatGptPlan.ts': 'das ChatGPT-Abo des Nutzers', 'src/agent/chatGptSignIn.ts': 'die Anmeldung bei ChatGPT', 'src/agent/localModel.ts': 'das Modell auf diesem Rechner', 'src/agent/openRouterSignIn.ts': 'die Anmeldung bei OpenRouter', 'src/agent/providers.ts': 'der KI-Anbieter, den der Nutzer gewählt hat, mit seinem Schlüssel', 'src/browser.ts': 'das eigene Browserfenster', 'src/documents/ocr/loadModels.ts': 'die Texterkennung und die Spracherkennung laden',
-    'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/portals/website.ts': 'das Impressum einer Webseite, die der Nutzer in seinem Satz nennt', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/server/http.ts': 'die eigene Oberfläche', 'src/server/subscription.ts': 'ob das Abo bezahlt ist, nur mit der zufälligen Nummer der Installation', 'src/signIn/askInBrowser.ts': 'nimmt auf diesem Rechner die Antwort nach einer Anmeldung im Browser entgegen',
+    'src/lexware/publicApi.ts': 'Lexware', 'src/mail/gmail.ts': 'das Postfach des Nutzers bei Google', 'src/mail/googleSignIn.ts': 'die Anmeldung bei Google', 'src/portals/amazon.ts': 'die Rechnungen des Nutzers bei Amazon, in seinem Browserfenster', 'src/portals/website.ts': 'das Impressum einer Webseite, die der Nutzer in seinem Satz nennt', 'src/rates/ecb.ts': 'der Wechselkurs der Europäischen Zentralbank', 'src/remote/host.ts': 'der Vermittler zum gekoppelten Handy, nur mit verschlüsselten Paketen', 'src/remote/phone.ts': 'dieselbe Verbindung von der Seite des Handys', 'src/server/http.ts': 'die eigene Oberfläche', 'src/server/subscription.ts': 'ob das Abo bezahlt ist, nur mit der zufälligen Nummer der Installation', 'src/signIn/askInBrowser.ts': 'nimmt auf diesem Rechner die Antwort nach einer Anmeldung im Browser entgegen',
   };
   const network = /(?<![.\w])fetch\b(?!'| failed)|\bnew (?:WebSocket|EventSource|XMLHttpRequest)\(|['"]node:(?:net|http|https|http2|tls|dgram)['"]/;
   // Die Übungsseiten rufen nur den eigenen Server auf, der sie ausliefert.
@@ -99,7 +101,7 @@ test('in der Oberfläche lädt sich nichts im Kreis', () => {
   const sources = files('app/src/app/**/*.ts').filter((path) => !path.endsWith('.spec.ts')), done = new Set<string>();
   assert.ok(sources.length > 50);
   // Reine Typen und was erst auf Abruf lädt, zählt nicht.
-  const needs = (path: string) => [...readFileSync(join(root, path), 'utf8').matchAll(/^import (?!type\b)[^;]*?from '(\.[^']+)'/gm)].map((m) => `${target(path, m[1]!)}.ts`);
+  const needs = (path: string) => [...readFileSync(join(root, path), 'utf8').matchAll(/^import (?!type\b)[^;]*?from '(\.[^']+)'/gm)].map((m) => `${target(path, m[1]!).replace(/\.ts$/, '')}.ts`);
   const visit = (path: string, way: string[]): void => {
     assert.ok(!way.includes(path), [...way.slice(way.indexOf(path)), path].join(' → '));
     if (done.has(path)) return;

@@ -5,6 +5,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 import type { MailSetup } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
+import { ON_PHONE } from '../../phone/on-phone';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
@@ -20,11 +21,14 @@ export class MailCard {
   readonly books = inject(Books);
   private readonly api = inject(Api);
   private readonly toast = inject(UiToast);
+  readonly onPhone = inject(ON_PHONE);
 
   /** Im Übungsbetrieb gibt es kein Postfach, und ohne Zugang bei Google auch nicht. */
   readonly mail = computed(() => {
     const mail = this.books.stage() === 'practice' ? null : this.books.mail.value();
-    return mail?.state === 'unavailable' ? null : mail;
+    // Verbinden lässt es sich nur am Rechner, denn dort geht die Seite von Google auf.
+    const usable = mail?.state !== 'unavailable' && (!this.onPhone || mail?.state === 'on');
+    return usable ? mail : null;
   });
   readonly pending = signal(false);
 

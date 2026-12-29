@@ -4,6 +4,7 @@ import type {
   AssistantSetup,
   Inbox,
   MailSetup,
+  PhoneSetup,
   LiveEvent,
   LogRow,
   FollowUpRow,
@@ -15,6 +16,7 @@ import type {
   SuggestionRow,
   TransactionRow,
 } from '@protocol';
+import { ON_PHONE } from '../phone/on-phone';
 import { Api } from './api';
 import { Talk } from './talk';
 
@@ -70,11 +72,14 @@ type Topic = Extract<LiveEvent, { type: 'changed' }>['what'][number];
 @Injectable({ providedIn: 'root' })
 export class Books {
   private readonly api = inject(Api);
+  /** Die gekoppelten Handys verwaltet nur der Rechner. */
+  private readonly onPhone = inject(ON_PHONE);
 
   readonly overview = new Loaded(this.api.overview);
   readonly receipts = new Loaded<ReceiptRow[]>(this.api.receipts);
   readonly inbox = new Loaded<Inbox>(this.api.inbox);
   readonly mail = new Loaded<MailSetup>(this.api.mail);
+  readonly phones = new Loaded<PhoneSetup>(this.api.phones);
   readonly assistant = new Loaded<AssistantSetup>(this.api.assistant);
   readonly questions = new Loaded<QuestionRow[]>(this.api.questions);
   readonly transactions = new Loaded<TransactionRow[]>(this.api.transactions);
@@ -98,6 +103,7 @@ export class Books {
       'overview',
       'inbox',
       'mail',
+      ...(this.onPhone ? [] : ['phones' as const]),
       'assistant',
       'receipts',
       'questions',

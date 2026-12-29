@@ -11,6 +11,8 @@ import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
 import type { Speech } from '../speech/speech.ts';
 import { Busy, type Live } from './live.ts';
+import type { Phones } from './phones.ts';
+import type { Local } from '../remote/host.ts';
 import type { Postbox } from './postbox.ts';
 import { cloudIds } from '../agent/providers.ts';
 import { tradeNames } from '../knowledge/trades.ts';
@@ -79,13 +81,13 @@ class HttpError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url: string; port: number; close(): Promise<void> }
+export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url: string; port: number; /** Fragt den eigenen Server im Namen des Nutzers, für ein gekoppeltes Handy. */ ask: Local; close(): Promise<void> }
 
 /**
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, postbox, thinker, workbench: current, chat, about, live, assets, speech, remark, seen, port = 0 }: { speech: Pick<Speech, 'state' | 'load' | 'warm' | 'listen'>; about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'setupFor' | 'signedIn' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+export async function serve({ connection, postbox, phones, thinker, workbench: current, chat, about, live, assets, speech, remark, seen, port = 0 }: { speech: Pick<Speech, 'state' | 'load' | 'warm' | 'listen'>; about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; /** Der Zugang vom Handy. */ phones?: Pick<Phones, 'setup' | 'pair' | 'remove'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'setupFor' | 'signedIn' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -142,6 +144,9 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
         if (workbench.stage === 'practice') throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Postfach.');
         return json(await postbox.connect());
       case 'DELETE mail': return json(await postbox.disconnect());
+      case 'GET phones': return json(phones?.setup ?? { state: 'unavailable' });
+      case 'POST phones': return json(await phones?.pair() ?? { state: 'unavailable' });
+      case 'DELETE phones/:id': return json(await phones?.remove(id!) ?? { state: 'unavailable' });
       case 'GET assistant': return json(thinker.setupFor(about().sensitive));
       case 'GET providers': return json(await thinker.choices(about().sensitive));
       case 'POST assistant': { const { waiting } = await thinker.connect(newMind.parse(await body(req))); return json({ ...thinker.setupFor(about().sensitive), ...(waiting ? { waiting } : {}) }); }
@@ -237,6 +242,7 @@ export async function serve({ connection, postbox, thinker, workbench: current, 
   cookie = `belegritter-${actual}`;
   return {
     url: `${origin}/start?key=${secret}`, port: actual,
+    ask: ({ method, path, type, body, signal }) => fetch(new URL(path, origin), { method, signal, redirect: 'error', headers: { Cookie: `${cookie}=${secret}`, Origin: origin, ...(type ? { 'Content-Type': type } : {}) }, ...(body ? { body } : {}) }),
     close: () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }),
   };
 }

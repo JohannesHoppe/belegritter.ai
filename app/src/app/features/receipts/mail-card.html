@@ -13,15 +13,17 @@
         </p>
         <div class="cluster">
           <app-job-button job="searchMail" />
-          <button
-            type="button"
-            matButton
-            [disabled]="pending()"
-            data-testid="mail-disconnect"
-            (click)="disconnect()"
-          >
-            Postfach trennen
-          </button>
+          @if (!onPhone) {
+            <button
+              type="button"
+              matButton
+              [disabled]="pending()"
+              data-testid="mail-disconnect"
+              (click)="disconnect()"
+            >
+              Postfach trennen
+            </button>
+          }
         </div>
       }
       @case ('waiting') {

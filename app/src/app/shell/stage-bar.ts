@@ -7,6 +7,7 @@ import { Api, errorMessage } from '../data/api';
 import { Books } from '../data/books';
 import { Connection } from '../data/connection';
 import { Live } from '../data/live';
+import { ON_PHONE } from '../phone/on-phone';
 import { UiConfirm } from '../ui/confirm/ui-confirm';
 import { UiToast } from '../ui/toast/ui-toast';
 
@@ -37,7 +38,9 @@ const STAGES: Record<Stage, { name: string; text: string; icon: string }> = {
       <mat-icon class="icon-18" [svgIcon]="i.icon" aria-hidden="true" />
       <strong data-testid="stage-name">{{ i.name }}</strong>
       <span class="stage-text">{{ i.text }}</span>
-      @if (stage() === 'practice') {
+      @if (onPhone) {
+        <!-- Umschalten geht nur am Rechner. -->
+      } @else if (stage() === 'practice') {
         <button
           type="button"
           matButton
@@ -72,6 +75,7 @@ export class StageBar {
   private readonly api = inject(Api);
   private readonly ask = inject(UiConfirm);
   private readonly toast = inject(UiToast);
+  readonly onPhone = inject(ON_PHONE);
   readonly stage = this.books.stage;
   readonly pending = signal(false);
   readonly info = computed(() => {

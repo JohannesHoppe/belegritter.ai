@@ -1,14 +1,19 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject, untracked } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { Connection } from './data/connection';
+import { ON_PHONE } from './phone/on-phone';
+import { PhoneGate } from './phone/phone-gate';
+import { PhoneLink } from './phone/phone-link';
 import { SetupPage } from './features/setup/setup';
 import { Shell } from './shell/shell';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, SetupPage, Shell],
+  imports: [PhoneGate, RouterOutlet, SetupPage, Shell],
   template: `
-    @if (connection.ready()) {
+    @if (onPhone && !(link.state() === 'open' && connection.ready())) {
+      <app-phone-gate />
+    } @else if (connection.ready()) {
       <app-shell><router-outlet /></app-shell>
     } @else {
       <main>
@@ -21,8 +26,16 @@ import { Shell } from './shell/shell';
 })
 export class App {
   readonly connection = inject(Connection);
+  readonly onPhone = inject(ON_PHONE);
+  readonly link = inject(PhoneLink);
 
   constructor() {
-    void this.connection.load();
+    if (!this.onPhone) void this.connection.load();
+    else {
+      void this.link.begin();
+      effect(() => {
+        if (this.link.state() === 'open') untracked(() => void this.connection.load());
+      });
+    }
   }
 }

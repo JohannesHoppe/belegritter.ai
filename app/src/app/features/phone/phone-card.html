@@ -1,0 +1,64 @@
+@if (setup(); as s) {
+  <section class="card" aria-labelledby="phone-title" data-testid="phones">
+    <h2 id="phone-title" class="box-title">Dein Handy</h2>
+    @if (s.message) {
+      <p role="status" class="banner-warn">{{ s.message }}</p>
+    }
+    <p class="muted">
+      Beantworte Rückfragen unterwegs und fotografiere Belege. Dein Rechner bleibt dafür an.
+      Unterwegs kann niemand mitlesen.
+    </p>
+    @if (code(); as c) {
+      <div class="pairing" data-testid="phone-code">
+        <svg
+          class="code"
+          [attr.viewBox]="c.box"
+          role="img"
+          aria-label="QR-Code zum Koppeln"
+          shape-rendering="crispEdges"
+        >
+          <path [attr.d]="c.path" />
+        </svg>
+        <div>
+          <p class="step">Öffne die Kamera deines Handys und halte sie auf den QR-Code.</p>
+          <p class="muted">Er gilt fünf Minuten und nur für ein Handy.</p>
+        </div>
+      </div>
+    }
+    @if (s.phones.length) {
+      <ul class="plain-list phones">
+        @for (phone of s.phones; track phone.id) {
+          <li class="phone" data-testid="phone">
+            <span class="grow">
+              <strong>{{ phone.name }}</strong
+              ><br />
+              <span class="muted small">Gekoppelt am {{ day(phone.since) }}</span>
+            </span>
+            @if (phone.connected) {
+              <span class="chip chip-done">Verbunden</span>
+            }
+            <button
+              type="button"
+              matButton
+              data-testid="phone-remove"
+              [disabled]="pending()"
+              [attr.aria-label]="phone.name + ' streichen'"
+              (click)="remove(phone)"
+            >
+              Streichen
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    <button
+      type="button"
+      matButton="outlined"
+      data-testid="phone-pair"
+      [disabled]="pending()"
+      (click)="pair()"
+    >
+      {{ code() ? 'Neuen QR-Code zeigen' : 'Handy koppeln' }}
+    </button>
+  </section>
+}

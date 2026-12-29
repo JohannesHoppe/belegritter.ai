@@ -20,6 +20,7 @@ import type {
   Heard,
   NoteRow,
   Overview,
+  PhoneSetup,
   Prompt,
   PaypalImport,
   PaypalPreview,
@@ -46,8 +47,17 @@ import type {
 } from '@protocol';
 
 export const EVENTS_URL = '/api/events';
+/** Was die Oberfläche von einem `EventSource` braucht. Auf dem Handy kommen die Ereignisse durch die Leitung zum Rechner. */
+export interface EventStream {
+  onopen: ((event: Event) => void) | null;
+  onmessage: ((message: MessageEvent<string>) => void) | null;
+  onerror: ((event: Event) => void) | null;
+  readyState: number;
+  close(): void;
+}
+
 /** Öffnet den Strom der Ereignisse; Tests setzen hier eine Attrappe ein. */
-export const EVENT_SOURCE = new InjectionToken<(url: string) => EventSource>('EVENT_SOURCE', {
+export const EVENT_SOURCE = new InjectionToken<(url: string) => EventStream>('EVENT_SOURCE', {
   providedIn: 'root',
   factory: () => (url) => new EventSource(url),
 });
@@ -72,6 +82,10 @@ export class Api {
   readonly mail = () => this.http.get<MailSetup>('/api/mail');
   readonly connectMail = () => this.http.post<MailSetup>('/api/mail', {});
   readonly disconnectMail = () => this.http.delete<MailSetup>('/api/mail');
+  readonly phones = () => this.http.get<PhoneSetup>('/api/phones');
+  readonly pairPhone = () => this.http.post<PhoneSetup>('/api/phones', {});
+  readonly removePhone = (id: string) =>
+    this.http.delete<PhoneSetup>(`/api/phones/${encodeURIComponent(id)}`);
   readonly assistant = () => this.http.get<AssistantSetup>('/api/assistant');
   readonly aiChoices = () => this.http.get<AiChoices>('/api/providers');
   readonly connectAssistant = (mind: NewMind) =>

@@ -1,0 +1,43 @@
+.card {
+  margin-top: 24px;
+}
+
+.pairing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  margin-block: 16px;
+
+  > div {
+    flex: 1 1 220px;
+  }
+}
+
+/* Dunkel auf hell mit vollem Kontrast, damit ihn jede Kamera liest. */
+.code {
+  width: 240px;
+  height: 240px;
+  background: var(--farbe-papier);
+  border: 2px solid var(--mat-sys-on-surface);
+  border-radius: var(--mat-sys-corner-medium);
+
+  path {
+    fill: var(--farbe-tinte);
+  }
+}
+
+.step {
+  margin: 0 0 4px;
+  font: var(--mat-sys-body-large);
+}
+
+.phones {
+  margin-block: 16px;
+}
+
+.phone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

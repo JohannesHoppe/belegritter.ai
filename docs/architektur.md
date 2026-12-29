@@ -139,10 +139,19 @@ Damit sind beide Seiten austauschbar: Der Harness lässt sich wechseln, ohne die
 
 Der Weg vom Handy zum Rechner darf über keinen Dienst laufen, der Inhalte mitlesen kann. Vermittlungsserver, die nur verschlüsselte Daten weiterreichen, sind zulässig und werden dem Nutzer genannt.
 
+**So verbinden sich Handy und Rechner:**
+
+- **Koppeln.** Der Rechner zeigt einen QR-Code mit seiner Adresse beim Vermittler, seinem öffentlichen Schlüssel und einem Geheimnis, das nur einmal und nur wenige Minuten gilt. Er steht hinter dem `#` der Adresse, den kein Browser an einen Server schickt. Das Handy erzeugt sein eigenes Schlüsselpaar, dessen geheimer Teil den Browser nicht verlassen kann.
+- **Verschlüsseln.** Alles zwischen beiden läuft durch einen Kanal, den nur sie öffnen können (`src/remote/channel.ts`): ECDH über P-256, HKDF und AES-256-GCM aus WebCrypto, ohne fremdes Paket. Jede Verbindung hat frische Schlüssel. Ein verändertes, doppeltes oder fehlendes Paket beendet sie.
+- **Vermitteln.** Rechner und Handy verbinden sich beide nach außen zu einem Vermittler, denn der Rechner nimmt weiter nur Verbindungen von sich selbst an. So braucht niemand etwas am Router einzustellen. Der Vermittler sieht, wann welche Adresse wie viele Daten schickt, aber keinen Inhalt, und er speichert nichts.
+- **Ausliefern.** Vom Vermittler lädt das Handy auch die Oberfläche, dieselbe wie am Rechner (`npm run vermittler`, vorher `npm --prefix app run build`). Wo er läuft, sagt dem Rechner `BELEGRITTER_VERMITTLER`. Ohne diese Adresse gibt es den Zugang nicht, und die Übersicht zeigt nichts davon.
+- **Entziehen.** Der Rechner kennt jedes gekoppelte Handy einzeln. Wird eines gestrichen, öffnet sein Schlüssel nichts mehr.
+- **Begrenzen.** Vom Handy geht, was man unterwegs braucht: Gespräch, Rückfragen, Belege, Übersicht, Regeln. Schlüssel, Anbieterwahl und das Umschalten auf *Arbeiten* bleiben am Rechner.
+
 ## Offene Fragen zur Architektur
 
 
 1. Wie läuft die Anmeldung für den Browser-Zugang (Zwei-Faktor, Sitzungsdauer), und wie bleibt die Sitzung lokal beim Nutzer, ohne dass Zugangsdaten im Harness landen?
 2. Wie erscheinen Belege aus der Scan-App in der API (Status, Dateien, welche Felder vorbelegt)?
-3. Welche Verbindung nutzt das Handy unterwegs, und wie wird es gekoppelt?
+3. Bei welchem Anbieter läuft der Vermittler zwischen Handy und Rechner?
 4. Wie erkennt der Harness zuverlässig, dass sich die Oberfläche geändert hat, bevor er etwas Falsches liest oder schreibt?

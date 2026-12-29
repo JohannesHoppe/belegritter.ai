@@ -5,10 +5,11 @@ import type { KeyStep, Terms } from '../lexware/createKey.ts';
 import type { MailAccess } from './postbox.ts';
 import type { AiAccess } from './thinker.ts';
 import type { Setup } from './protocol.ts';
+import type { PhoneAccess } from '../remote/host.ts';
 import { Refused } from './workbench.ts';
 
 /** Alle Zugänge, wie die Hülle sie verschlüsselt aufbewahrt. */
-export interface Access { /** Fehlt mit `organizationId`, solange nur der Assistent eingerichtet ist. */ key?: string; organizationId?: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess; /** Fehlt, solange der Assistent nicht eingerichtet ist. */ ai?: AiAccess; /** Woran OpenAI diese Installation wiedererkennt. Ein Zugang ist es nicht, deshalb bleibt es nach dem Trennen. */ openai?: KnownToOpenAi }
+export interface Access { /** Fehlt mit `organizationId`, solange nur der Assistent eingerichtet ist. */ key?: string; organizationId?: string; /** Fehlt, solange kein Postfach verbunden ist. */ mail?: MailAccess; /** Fehlt, solange der Assistent nicht eingerichtet ist. */ ai?: AiAccess; /** Fehlt, solange kein Handy gekoppelt ist. */ phones?: PhoneAccess; /** Woran OpenAI diese Installation wiedererkennt. Ein Zugang ist es nicht, deshalb bleibt es nach dem Trennen. */ openai?: KnownToOpenAi }
 
 export interface AccessStore {
   /** Wirft mit einem Satz für den Nutzer, wenn sich Gespeichertes nicht lesen lässt. */
@@ -18,7 +19,7 @@ export interface AccessStore {
 }
 
 /** Merkt sich einen Zugang neben den anderen oder vergisst ihn. */
-export async function keep<K extends 'mail' | 'ai' | 'openai'>(store: AccessStore, what: K, value: Access[K] | undefined): Promise<void> {
+export async function keep<K extends 'mail' | 'ai' | 'openai' | 'phones'>(store: AccessStore, what: K, value: Access[K] | undefined): Promise<void> {
   const { [what]: before, ...rest } = await store.read() ?? {};
   if (value || before) await store.write({ ...rest, ...(value ? { [what]: value } : {}) });
 }

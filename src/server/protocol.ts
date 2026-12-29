@@ -13,6 +13,9 @@
  * GET  /api/mail                     → MailSetup
  * POST /api/mail                     → MailSetup. Mit `url` geht es weiter, sobald der Nutzer sich dort angemeldet hat.
  * DELETE /api/mail                   → MailSetup. Vergisst das Postfach auf diesem Rechner.
+ * GET  /api/phones                   → PhoneSetup
+ * POST /api/phones                   → PhoneSetup mit neuem QR-Code. Der vorige gilt dann nicht mehr.
+ * DELETE /api/phones/:id             → PhoneSetup. Streicht dieses Handy.
  * GET  /api/assistant                → AssistantSetup
  * GET  /api/providers                → AiChoices
  * POST /api/assistant     NewMind → AssistantSetup. Schlüssel und Modell werden beim Anbieter geprüft, bevor sie gelten.
@@ -115,6 +118,9 @@ export interface DocumentView { id: string; title: string; type: string; state: 
 export interface Inbox { folder: string; waiting: string[]; /** Ob der Nutzer einen anderen Ordner aussuchen kann. Das geht nur in der Desktop-Anwendung. */ movable?: true }
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. `unavailable`: Diese Fassung kann sich bei Google nicht ausweisen. `waiting`: Der Nutzer muss sich noch unter `url` anmelden. `message` ist ein Satz für den Nutzer. */
 export interface MailSetup { state: 'unavailable' | 'off' | 'waiting' | 'on'; url?: string; message?: string }
+/** Der Zugang vom Handy. `unavailable`: Diese Fassung hat keinen Vermittler. `online`: Der Rechner ist mit ihm verbunden. `code` kommt nur direkt nach dem Koppeln-Wunsch und gilt fünf Minuten; `rows` sind die Zeilen des QR-Codes, `1` ist dunkel. */
+export type PhoneSetup = { state: 'unavailable' } | { state: 'off' | 'on'; online: boolean; phones: PhoneRow[]; code?: { url: string; rows: string[] }; message?: string };
+export interface PhoneRow { id: string; name: string; since: string; connected: boolean }
 /** Womit der Assistent denkt. `spent` sind die Kosten von heute in millionstel Dollar. `fixed`: Der Schlüssel kommt aus der Umgebung und lässt sich hier nicht ändern. */
 export type AssistantSetup = { message?: string; /** Hier meldet sich der Nutzer gerade beim Anbieter an. Wie es ausgeht, sagt `GET signin`. */ waiting?: string; /** Eine Empfehlung zur gewählten KI, wenn sie nicht zu besonders heiklen Daten passt. */ advice?: string } & ({ state: 'off' } | { state: 'on'; provider: AiProvider; modelId: string; model: string; /** Bei wem, etwa „OpenAI“. */ company: string; /** Wie bei `AiCompany`. */ contract?: string; /** Auf diesem Rechner: Nichts geht hinaus, und es kostet nichts. */ local?: true; /** Es läuft über ein Abo des Nutzers. Wie viel davon verbraucht ist, zeigt diese Seite. */ usage?: string; spent: number; fixed?: true });
 export type AiProvider = 'openai' | 'chatgpt' | 'anthropic' | 'google' | 'mistral' | 'hetzner' | 'stackit' | 'scaleway' | 'openrouter' | 'local';
@@ -330,4 +336,4 @@ export type LiveEvent =
   /** Der Nutzer wollte genau das sehen: bitte gleich öffnen. */
   | { type: 'show'; what: Viewable }
   /** Diese Daten bitte neu laden. */
-  | { type: 'changed'; what: ('overview' | 'inbox' | 'mail' | 'assistant' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes' | 'followUps')[] };
+  | { type: 'changed'; what: ('overview' | 'inbox' | 'mail' | 'phones' | 'assistant' | 'receipts' | 'questions' | 'transactions' | 'rules' | 'suggestions' | 'reports' | 'log' | 'chat' | 'notes' | 'followUps')[] };

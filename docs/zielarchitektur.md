@@ -69,10 +69,12 @@ Rechner des Nutzers
 | **Dokumente** | `src/documents/` | Text aus PDFs holen, in einem eigenen Prozess ohne Rechte | Inhalte deuten |
 | **Ablauf** | `src/flow/` | verbindet die Teile: holen, lesen, entscheiden, buchen oder fragen | eigene Buchungsregeln enthalten |
 | **Kurse** | `src/rates/` | Referenzkurse der EZB zum Vergleich fremder Währungen | über Buchungen entscheiden |
+| **Handy** | `src/remote/` | der verschlüsselte Kanal zwischen Handy und Rechner, beide Seiten | Inhalte deuten, mehr erlauben als seine Liste |
 | **Agent** | `src/agent/` | Modelle, Schleife, Übersetzung nach AG-UI | an Kern und Logbuch vorbei schreiben |
 | **Speicher** | `src/storage/` | SQLite, Migrationen, Sicherung | |
 | **Server** | `src/server/` | HTTP, AG-UI, Kopplung des Handys, liefert die Oberfläche aus | Fachlogik enthalten |
 | **Oberfläche** | `app/` | Angular-Web-App | Fachlogik enthalten, Lexware oder KI direkt ansprechen |
+| **Vermittler** | `vermittler/` | eigenes Programm im Netz: liefert dem Handy die Oberfläche und reicht verschlüsselte Pakete weiter | Inhalte kennen, etwas speichern oder protokollieren |
 | **Hülle** | `desktop/` | Fenster, Autostart, Schlüsselbund, Updates | Fachlogik enthalten |
 
 Abhängigkeiten zeigen nur nach innen, der Kern kennt keinen der anderen Teile. Ein Test prüft das anhand der Importe.
@@ -208,7 +210,7 @@ Den Schlüssel prüft die Anwendung bei Lexware, bevor sie ihn annimmt. Er gehö
 
 1. Browser auf Rechnern ohne Chrome und Edge.
 2. Signaturen: Wer steht als Herausgeber darin? Microsofts Signaturdienst steht in der EU nur Organisationen offen ([Voraussetzungen][ms-sign]).
-3. Verbindung vom Handy und ihre Kopplung ([architektur.md](architektur.md#offene-fragen-zur-architektur)).
+3. Anbieter des Vermittlers zwischen Handy und Rechner ([architektur.md](architektur.md#offene-fragen-zur-architektur)).
 4. Funktioniert die Anmeldung mit ChatGPT über das Vercel AI SDK? OpenAI verlangt dort unter anderem `store: false`, Streaming und gruppierte Werkzeuge ([Grenzen][siwc-lim]).
 5. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
 6. Startet das AppImage unter Ubuntu ohne Zutun? Die CI hebt dafür eine Sperre des Systems auf (`kernel.apparmor_restrict_unprivileged_userns`). Ob ein Nutzer daran scheitert, ist nicht ausprobiert.
