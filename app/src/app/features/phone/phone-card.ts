@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, type OnDestroy, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
@@ -16,7 +16,7 @@ import { UiToast } from '../../ui/toast/ui-toast';
   templateUrl: './phone-card.html',
   styleUrl: './phone-card.scss',
 })
-export class PhoneCard {
+export class PhoneCard implements OnDestroy {
   private readonly books = inject(Books);
   private readonly api = inject(Api);
   private readonly toast = inject(UiToast);
@@ -29,10 +29,16 @@ export class PhoneCard {
     return setup && setup.state !== 'unavailable' ? setup : undefined;
   });
   private readonly shown = signal<{ rows: string[]; phones: number } | undefined>(undefined);
-  /** Der QR-Code verschwindet, sobald ein Handy dazugekommen ist. Er gilt nur einmal. */
+  /** Das Handy, das auf ein Ja wartet, und die Zahl, die es ebenfalls zeigt. */
+  readonly asking = computed(() => {
+    const asking = this.setup()?.asking;
+    return asking && { ...asking, shown: asking.number.replace(/^(...)/, '$1 ') };
+  });
+  /** Der QR-Code verschwindet, sobald ihn ein Handy benutzt hat. Er gilt nur einmal. */
   readonly code = computed(() => {
     const shown = this.shown();
-    if (!shown || (this.setup()?.phones.length ?? 0) > shown.phones) return undefined;
+    if (!shown || this.asking() || (this.setup()?.phones.length ?? 0) > shown.phones)
+      return undefined;
     const size = shown.rows.length + 8;
     const path = shown.rows
       .flatMap((row, y) =>
@@ -48,6 +54,22 @@ export class PhoneCard {
     const setup = await this.send(() => firstValueFrom(this.api.pairPhone()));
     if (setup && 'code' in setup && setup.code)
       this.shown.set({ rows: setup.code.rows, phones: setup.phones.length });
+  }
+
+  /** Wer die Seite verlässt, vergleicht nicht mehr. */
+  ngOnDestroy(): void {
+    if (this.code() || this.asking()) this.api.cancelPhone().subscribe({ error: () => undefined });
+  }
+
+  /** `number` ist die Zahl, die der Nutzer gerade sieht. */
+  async accept(number: string): Promise<void> {
+    this.shown.set(undefined);
+    await this.send(() => firstValueFrom(this.api.confirmPhone(number)));
+  }
+
+  async cancel(): Promise<void> {
+    this.shown.set(undefined);
+    await this.send(() => firstValueFrom(this.api.cancelPhone()));
   }
 
   async remove(phone: PhoneRow): Promise<void> {

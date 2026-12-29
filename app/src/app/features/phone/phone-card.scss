@@ -32,6 +32,23 @@
   font: var(--mat-sys-body-large);
 }
 
+.compare {
+  margin-block: 16px;
+}
+
+.number {
+  margin: 8px 0;
+  font: var(--mat-sys-display-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
 .phones {
   margin-block: 16px;
 }

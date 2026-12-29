@@ -14,7 +14,7 @@ export const roomOf = (token: string): string => createHash('sha256').update(tok
 /** Grenzen, damit ein Einzelner den Vermittler nicht für alle verstopft. */
 const usual = {
   /** Ein Paket, in Byte. */ packet: 400_000,
-  /** Alle Pakete zusammen, die gerade ankommen oder auf ihren Empfänger warten, in Byte. Im Speicher belegen sie ein Mehrfaches davon. */ held: 64_000_000,
+  /** Alle Pakete zusammen, die gerade ankommen oder auf ihren Empfänger warten, in Byte. Im Speicher belegen sie ein Mehrfaches davon. */ held: 32_000_000,
   phones: 8, rooms: 5_000,
   /** Alle offenen Ströme zusammen. */ streams: 2_000,
   /** Je Anschluss. Im Mobilfunk teilen sich viele Handys eine Adresse, deshalb großzügig. */ roomsEach: 10, streamsEach: 40, heldEach: 8_000_000,
@@ -216,4 +216,13 @@ async function read(req: IncomingMessage, most: number): Promise<string | undefi
   });
 }
 
-if (import.meta.main) relay({ ...(process.env.HERKUNFT ? { origin: process.env.HERKUNFT } : {}), ...(process.env.ADRESSZEILE ? { addressHeader: process.env.ADRESSZEILE } : {}) }).listen(Number(process.env.PORT ?? 8080), process.env.HOST ?? '127.0.0.1');
+/** Im Betrieb öffnet systemd den Port und reicht ihn als Datei 3 herein. So kommt der Dienst ohne eigenes Netz aus und kann selbst keine Verbindung aufbauen. */
+function handedOver({ LISTEN_FDS: count, LISTEN_PID: pid }: NodeJS.ProcessEnv): { fd: number } {
+  if (count !== '1' || (pid && Number(pid) !== process.pid)) throw new Error('Es wurde kein Port hereingereicht. Zum Ausprobieren: npm run vermittler -- <Port>');
+  return { fd: 3 };
+}
+
+if (import.meta.main) {
+  const { HERKUNFT: origin, ADRESSZEILE: addressHeader } = process.env, port = process.argv[2];
+  relay({ ...(origin ? { origin } : {}), ...(addressHeader ? { addressHeader } : {}) }).listen(port ? { port: Number(port), host: '127.0.0.1' } : handedOver(process.env));
+}

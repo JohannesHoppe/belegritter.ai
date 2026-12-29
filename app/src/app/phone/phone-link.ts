@@ -8,6 +8,8 @@ export const OPEN_LINE = new InjectionToken<typeof PhoneLine.open>('OPEN_LINE', 
   factory: () => (tools) => PhoneLine.open(tools),
 });
 
+type Code = NonNullable<ReturnType<typeof readCode>>;
+
 const nameOf = (agent: string) =>
   /iPad/.test(agent)
     ? 'iPad'
@@ -27,23 +29,56 @@ export class PhoneLink {
   private current: Promise<PhoneLine> | undefined;
 
   /** `new`: Dieses Handy ist noch mit keinem Rechner gekoppelt. */
-  readonly state = signal<'connecting' | 'new' | 'open' | 'away'>('connecting');
+  readonly state = signal<'connecting' | 'new' | 'confirm' | 'compare' | 'open' | 'away'>(
+    'connecting',
+  );
   readonly message = signal('');
+  /** Die Zahl, die auch der Rechner zeigt, solange er auf die Bestätigung wartet. */
+  readonly number = signal('');
+  /** Der gelesene QR-Code, bis der Nutzer zustimmt. `replaces`: Dieses Handy gehört schon zu einem anderen Rechner. */
+  readonly offer = signal<{ code: Code; replaces: boolean } | undefined>(undefined);
 
-  /** Beim Öffnen der Seite. Steht ein QR-Code in der Adresse, wird gekoppelt. */
+  /** Beim Öffnen der Seite. Steht ein QR-Code in der Adresse, fragt er erst: Den Link könnte auch ein Fremder geschickt haben, dann läge alles, was hier jemand eingibt, auf dessen Rechner. */
   async begin(): Promise<void> {
     const { location, defaultView } = this.document;
     const code = readCode(location.hash);
     // Das Geheimnis soll weder im Verlauf noch in einem Lesezeichen stehen bleiben.
     if (code) defaultView?.history.replaceState(null, '', location.pathname);
     try {
-      if (code) await this.pair(code);
-      else if (await this.store.read()) await this.line();
+      const paired = await this.store.read();
+      if (code) {
+        this.offer.set({ code, replaces: !!paired && paired.computer.shared !== code.shared });
+        this.state.set('confirm');
+      } else if (paired) await this.line();
       else this.state.set('new');
     } catch (error) {
-      this.message.set(error instanceof Error ? error.message : '');
-      this.state.set((await this.store.read().catch(() => undefined)) ? 'away' : 'new');
+      await this.failed(error);
     }
+  }
+
+  /** Der Nutzer hat zugestimmt. */
+  async accept(): Promise<void> {
+    const offer = this.offer();
+    this.offer.set(undefined);
+    try {
+      if (offer) await this.pair(offer.code);
+    } catch (error) {
+      // Der neue Rechner hat nicht bestätigt. Eine frühere Kopplung gilt dann weiter.
+      if (offer?.replaces) await this.begin();
+      else await this.failed(error);
+    }
+  }
+
+  /** Es bleibt, wie es war. */
+  async decline(): Promise<void> {
+    this.offer.set(undefined);
+    this.state.set('connecting');
+    await this.begin();
+  }
+
+  private async failed(error: unknown): Promise<void> {
+    this.message.set(error instanceof Error ? error.message : '');
+    this.state.set((await this.store.read().catch(() => undefined)) ? 'away' : 'new');
   }
 
   /** Die offene Leitung oder eine neue. */
@@ -61,10 +96,7 @@ export class PhoneLink {
     return this.current;
   }
 
-  private async pair({
-    secret,
-    ...computer
-  }: NonNullable<ReturnType<typeof readCode>>): Promise<void> {
+  private async pair({ secret, ...computer }: Code): Promise<void> {
     this.state.set('connecting');
     const own = await newPair();
     const line = await this.open({ computer, own }, secret);
@@ -90,6 +122,10 @@ export class PhoneLink {
       ...paired,
       ...(secret ? { secret } : {}),
       name: nameOf(defaultView?.navigator.userAgent ?? ''),
+      compare: (number) => {
+        this.number.set(number.replace(/^(...)/, '$1 '));
+        this.state.set('compare');
+      },
       ended: () => {
         this.current = undefined;
       },

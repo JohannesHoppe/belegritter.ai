@@ -8,6 +8,36 @@
       Beantworte Rückfragen unterwegs und sieh nach, was offen ist. Dein Rechner bleibt dafür an.
       Die Verbindung läuft verschlüsselt über unseren Server.
     </p>
+    @if (asking(); as a) {
+      <div class="compare" role="status" data-testid="phone-compare">
+        <p class="step">Zeigt dein Handy dieselbe Zahl?</p>
+        <p class="number" data-testid="phone-number">{{ a.shown }}</p>
+        <p>
+          „{{ a.name }}“ möchte an deine Buchhaltung. Bestätige nur, wenn die Zahl auf deinem Handy
+          genau so aussieht.
+        </p>
+        <div class="choice">
+          <button
+            type="button"
+            matButton="outlined"
+            data-testid="phone-decline"
+            [disabled]="pending()"
+            (click)="cancel()"
+          >
+            Ablehnen
+          </button>
+          <button
+            type="button"
+            matButton="filled"
+            data-testid="phone-accept"
+            [disabled]="pending()"
+            (click)="accept(a.number)"
+          >
+            Ja, dieselbe Zahl
+          </button>
+        </div>
+      </div>
+    }
     @if (code(); as c) {
       <div class="pairing" data-testid="phone-code">
         <svg
@@ -51,14 +81,16 @@
         }
       </ul>
     }
-    <button
-      type="button"
-      matButton="outlined"
-      data-testid="phone-pair"
-      [disabled]="pending()"
-      (click)="pair()"
-    >
-      {{ code() ? 'Neuen QR-Code zeigen' : 'Handy koppeln' }}
-    </button>
+    @if (!asking()) {
+      <button
+        type="button"
+        matButton="outlined"
+        data-testid="phone-pair"
+        [disabled]="pending()"
+        (click)="pair()"
+      >
+        {{ code() ? 'Neuen QR-Code zeigen' : 'Handy koppeln' }}
+      </button>
+    }
   </section>
 }

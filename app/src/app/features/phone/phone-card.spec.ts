@@ -44,8 +44,36 @@ describe('Dein Handy', () => {
     expect(get('phone-code').querySelector('path')?.getAttribute('d')).toBe(
       'M4 4h1v1h-1zM6 4h1v1h-1zM5 5h1v1h-1zM4 6h3v1h-3z',
     );
-    await now(ON);
+    const asking = { name: 'Pixel 10', number: '012345' };
+    await now({ ...OFF, state: 'on', asking });
     expect(find('phone-code')).toBeNull();
+    expect(get('phone-compare').textContent).toContain('012 345');
+    expect(document.activeElement).not.toBe(get('phone-accept'));
+
+    get('phone-accept').click();
+    const sent = http.expectOne({ method: 'POST', url: '/api/phones/confirm' });
+    expect(sent.request.body).toEqual({ number: '012345' });
+    sent.flush(ON);
+    await settle(fixture);
+    http.expectOne('/api/phones').flush(ON);
+    await settle(fixture);
+    expect(find('phone-compare')).toBeNull();
     expect(get('phone').textContent).toContain('Pixel 10');
+  });
+
+  it('verwirft alles, wenn der Nutzer ablehnt oder die Seite verlässt', async () => {
+    const waits: PhoneSetup = {
+      ...OFF,
+      state: 'on',
+      asking: { name: 'Fremd', number: '987654' },
+    };
+    const { http, fixture } = await show(waits);
+    get('phone-decline').click();
+    http.expectOne({ method: 'DELETE', url: '/api/phones' }).flush(OFF);
+    await settle(fixture);
+    http.expectOne('/api/phones').flush(waits);
+    await settle(fixture);
+    fixture.destroy();
+    http.expectOne({ method: 'DELETE', url: '/api/phones' }).flush(OFF);
   });
 });

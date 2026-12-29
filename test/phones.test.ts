@@ -28,8 +28,21 @@ test('koppeln, merken, nach dem Neustart wieder da sein, streichen und vergessen
   assert.ok(setup.code.url.startsWith('https://app.example/#'));
   assert.deepEqual(setup.code.rows, qrCode(setup.code.url).map((row) => row.map(Number).join('')));
   await online(first);
-  const { secret, ...computer } = readCode(new URL(setup.code.url).hash)!, own = await newPair();
-  const line = await PhoneLine.open({ relay: address, computer, own, secret, name: 'Pixel' });
+  const own = await newPair();
+  // Erst abgelehnt, dann mit einem neuen Code bestätigt.
+  let seen = '';
+  const shows = async (code: string) => { const { secret, ...computer } = readCode(new URL(code).hash)!; seen = ''; const line = PhoneLine.open({ relay: address, computer, own, secret, name: 'Pixel', compare: (n) => { seen = n; } }); line.catch(() => undefined); for (let i = 0; i < 200 && !('asking' in first.setup); i++) await sleep(10); assert.deepEqual('asking' in first.setup && first.setup.asking, { name: 'Pixel', number: seen }); return { line, computer }; };
+  const no = await shows(setup.code.url);
+  await assert.rejects(first.confirm('nein'), /neuen QR-Code/);
+  assert.deepEqual(await first.cancel(), { state: 'off', online: false, phones: [] });
+  await assert.rejects(no.line);
+  assert.equal(stored?.phones, undefined);
+  const next = await first.pair();
+  await online(first);
+  assert.ok('code' in next && next.code);
+  const yes = await shows(next.code.url);
+  await first.confirm(seen);
+  const line = await yes.line, { computer } = yes;
   assert.equal(await (await line.request('/api/chat')).text(), '/api/chat');
   assert.deepEqual(first.setup, { state: 'on', online: true, phones: [{ id: own.shared, name: 'Pixel', since: '2026-12-29', connected: true }] });
   assert.equal(stored?.key, 'k');

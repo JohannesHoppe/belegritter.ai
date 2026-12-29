@@ -22,6 +22,40 @@ import { PhoneLink } from './phone-link';
           dort auf „Handy koppeln“ und halte die Kamera auf den QR-Code.
         </p>
       }
+      @case ('confirm') {
+        <h1>Dieses Handy koppeln?</h1>
+        <p>
+          Stimm nur zu, wenn du den QR-Code gerade selbst an deinem Rechner gescannt hast. Hat dir
+          jemand einen Link geschickt, brich bitte ab.
+        </p>
+        @if (link.offer()?.replaces) {
+          <p class="banner-warn" role="status" data-testid="pair-replaces">
+            Dieses Handy ist schon mit einem anderen Rechner gekoppelt. Diese Verbindung wird
+            ersetzt.
+          </p>
+        }
+        <div class="choice">
+          <button
+            type="button"
+            matButton="filled"
+            data-testid="pair-accept"
+            (click)="link.accept()"
+          >
+            Handy koppeln
+          </button>
+          <button type="button" matButton data-testid="pair-decline" (click)="link.decline()">
+            Abbrechen
+          </button>
+        </div>
+      }
+      @case ('compare') {
+        <h1>Vergleiche die Zahl</h1>
+        <p class="number" role="status" data-testid="pair-number">{{ link.number() }}</p>
+        <p>
+          Steht an deinem Rechner dieselbe Zahl? Dann bestätige sie dort. Steht dort eine andere,
+          lehne bitte ab.
+        </p>
+      }
       @case ('away') {
         <h1>Dein Rechner antwortet nicht</h1>
         <p role="status">{{ link.message() }}</p>
@@ -61,6 +95,19 @@ import { PhoneLink } from './phone-link';
       align-items: center;
       gap: 12px;
       font: var(--mat-sys-title-large);
+    }
+
+    .number {
+      margin: 0 0 16px;
+      font: var(--mat-sys-display-medium);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .choice {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 24px;
     }
 
     h1 {

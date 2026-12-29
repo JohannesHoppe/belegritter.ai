@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Channel, newPair, randomText, toBytes, toText, type Pair } from './channel.ts';
-import { eventReader, partBytes, type Hello, type HelloBack, type Name, type ToComputer, type ToPhone } from './wire.ts';
+import { confirmMs, eventReader, partBytes, type Hello, type HelloBack, type Name, type ToComputer, type ToPhone } from './wire.ts';
 
 export interface PairedPhone { /** Der öffentliche Schlüssel des Handys. */ shared: string; name: string; since: string }
 /** Was der Rechner für den Zugang vom Handy aufbewahrt, verschlüsselt mit den Mitteln des Betriebssystems. */
@@ -15,7 +15,9 @@ export const roomOf = (token: string): string => createHash('sha256').update(tok
 
 /** Der QR-Code gilt für ein Handy und nur kurz. */
 const pairingMs = 5 * 60_000, maxTries = 5;
-const maxUpload = 6_000_000, maxRequests = 32;
+/** Ein Handy schickt seinen Namen sofort nach der Begrüßung. Wer länger braucht, wartet auf etwas anderes. */
+const nameMs = 10_000;
+const maxUpload = 6_000_000, maxRequests = 32, maxSessions = 16;
 
 /** Was vom Handy aus geht. Alles andere bleibt am Rechner, vor allem Schlüssel, die Wahl der KI und das Umschalten auf Arbeiten. */
 const allowed: readonly (readonly [string, RegExp])[] = [
@@ -37,15 +39,18 @@ export function phonePath(method: string, path: string): string | undefined {
 /** Eine Anfrage des Handys an den eigenen Server auf diesem Rechner. */
 export type Local = (request: { method: string; path: string; type?: string; body?: Uint8Array<ArrayBuffer>; signal: AbortSignal }) => Promise<Response>;
 
-interface Session { channel?: Channel; phone?: PairedPhone; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
+interface Pairing { secret: string; until: number; tries: number }
+interface Session { channel?: Channel; phone?: PairedPhone; /** Der QR-Code, mit dem es sich koppeln will. */ pairing?: Pairing; /** Läuft ab, wenn es sich nicht rechtzeitig ausweist. */ late: NodeJS.Timeout; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
 
-export interface HostTools { relay: string; access: PhoneAccess; /** Ein Handy ist dazugekommen. */ keep: (access: PhoneAccess) => Promise<void>; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number }
+export interface HostTools { relay: string; access: PhoneAccess; /** Ein Handy ist dazugekommen. */ keep: (access: PhoneAccess) => Promise<void>; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; nameMs?: number; confirmMs?: number }
 
 /** Hält am Rechner die Verbindung zum Vermittler und beantwortet, was gekoppelte Handys fragen. */
 export class PhoneHost {
   readonly #tools: HostTools; readonly #room: string; readonly #end = new AbortController();
   #access: PhoneAccess; #own: Promise<Pair>;
-  #pairing: { secret: string; until: number; tries: number } | undefined;
+  #pairing: Pairing | undefined;
+  /** Das eine Handy, das auf die Bestätigung des Nutzers wartet. */
+  #asking: { id: string; session: Session; name: string } | undefined;
   #sessions = new Map<string, Session>();
   #online = false;
 
@@ -58,12 +63,33 @@ export class PhoneHost {
   get online(): boolean { return this.#online; }
   get phones(): (PairedPhone & { connected: boolean })[] { return this.#access.phones.map((p) => ({ ...p, connected: [...this.#sessions.values()].some((s) => s.phone?.shared === p.shared) })); }
 
+  /** Wer gerade auf die Bestätigung wartet, mit der Zahl, die auch das Handy zeigt. */
+  get asking(): { name: string; number: string } | undefined { return this.#asking && { name: this.#asking.name, number: this.#asking.session.channel!.number }; }
+
   /** Der hintere Teil der Adresse für den QR-Code. Ein neuer macht den vorigen ungültig. */
   pair(): string {
     const secret = randomText();
+    this.cancel();
     this.#pairing = { secret, until: Date.now() + pairingMs, tries: 0 };
     return `${this.#room}.${this.#access.shared}.${secret}`;
   }
+
+  /** Der Nutzer hat die Zahlen verglichen. `number` ist die, die er dabei gesehen hat. */
+  async confirm(number: string): Promise<void> {
+    const asking = this.#asking;
+    if (!asking || asking.session.channel!.number !== number) throw new Error('Dieses Handy wartet nicht mehr.');
+    this.#asking = undefined;
+    const { id, session, name } = asking, shared = session.claims!.own;
+    const phone = { shared, name, since: this.#tools.today() };
+    this.#access = { ...this.#access, phones: [...this.#access.phones.filter((p) => p.shared !== shared), phone] };
+    await this.#tools.keep(this.#access);
+    this.#welcome(id, session, phone);
+  }
+
+  /** Verwirft den QR-Code und jedes Handy, das noch nicht bestätigt ist. */
+  cancel(): void { this.#pairing = undefined; this.#dropPairing(); }
+
+  #dropPairing(): void { for (const [id, session] of this.#sessions) if (session.pairing && !session.phone) this.#drop(id); }
 
   /** Streicht ein Handy. Eine offene Verbindung endet sofort. */
   async remove(shared: string): Promise<void> {
@@ -121,21 +147,28 @@ export class PhoneHost {
   /** `tell`: Das Handy soll nicht vergeblich auf eine Antwort warten. */
   #drop(id: string, tell = true): void {
     const session = this.#sessions.get(id);
-    if (!this.#sessions.delete(id)) return;
+    if (!session || !this.#sessions.delete(id)) return;
+    clearTimeout(session.late);
     if (tell && this.#online) void this.#fetch(`/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
-    for (const { abort } of session?.requests.values() ?? []) abort.abort();
-    if (session?.phone) this.#tools.changed?.();
+    for (const { abort } of session.requests.values()) abort.abort();
+    const waited = this.#asking?.session === session;
+    if (waited) this.#asking = undefined;
+    if (session.phone || waited) this.#tools.changed?.();
   }
 
   #receive(id: string, packet: string): void {
     let session = this.#sessions.get(id);
-    if (!session) this.#sessions.set(id, session = { requests: new Map(), sending: Promise.resolve(), turn: Promise.resolve() });
+    if (!session) {
+      if (this.#sessions.size >= maxSessions) return;
+      this.#sessions.set(id, session = { requests: new Map(), sending: Promise.resolve(), turn: Promise.resolve(), late: setTimeout(() => { this.#drop(id); }, this.#tools.nameMs ?? nameMs) });
+    }
     const mine = session;
     // Der Reihe nach, denn das zweite Paket braucht den Kanal, den das erste öffnet. Was nicht stimmt, beendet nur diese Verbindung.
     mine.turn = mine.turn.then(async () => {
       if (this.#sessions.get(id) !== mine) return;
       if (!mine.channel) return this.#greet(id, mine, JSON.parse(Buffer.from(packet, 'base64url').toString()) as Hello);
       const text = await mine.channel.unseal(toBytes(packet));
+      if (this.#asking?.session === mine) throw new Error('Erst muss der Nutzer am Rechner bestätigen.');
       if (!mine.phone) return this.#admit(id, mine, JSON.parse(text) as Name);
       this.#take(id, mine, JSON.parse(text) as ToComputer);
     }).catch(() => { this.#drop(id); });
@@ -144,7 +177,7 @@ export class PhoneHost {
   async #greet(id: string, session: Session, hello: Hello): Promise<void> {
     const pairing = hello.pairing ? this.#open() : undefined;
     if (hello.pairing ? !pairing : !this.#access.phones.some((p) => p.shared === hello.own)) throw new Error('Dieses Handy kenne ich nicht.');
-    if (pairing) pairing.tries++;
+    if (pairing) { pairing.tries++; session.pairing = pairing; }
     const fresh = await newPair();
     session.channel = await Channel.open({ side: 'computer', own: await this.#own, fresh, peer: hello, ...(pairing ? { secret: pairing.secret } : {}) });
     session.claims = hello;
@@ -157,20 +190,29 @@ export class PhoneHost {
     return this.#pairing;
   }
 
+  /** Ein gekoppeltes Handy ist sofort dabei. Ein neues wartet, bis der Nutzer am Rechner bestätigt; bis dahin beantwortet der Rechner nichts. */
   async #admit(id: string, session: Session, { name }: Name): Promise<void> {
-    const { own: shared, pairing } = session.claims!;
-    if (pairing) {
-      // Zwei Handys mit demselben Code: Nur das erste zählt.
-      if (!this.#open()) throw new Error('Der QR-Code gilt nicht mehr.');
-      this.#pairing = undefined;
-      const phone = { shared, name: String(name).replace(/\s+/g, ' ').trim().slice(0, 40) || 'Handy', since: this.#tools.today() };
-      this.#access = { ...this.#access, phones: [...this.#access.phones.filter((p) => p.shared !== shared), phone] };
-      await this.#tools.keep(this.#access);
+    const { pairing } = session;
+    if (!pairing) {
+      const phone = this.#access.phones.find((p) => p.shared === session.claims!.own);
+      if (!phone) throw new Error('Dieses Handy ist gestrichen.');
+      this.#welcome(id, session, phone);
+      return;
     }
-    const phone = this.#access.phones.find((p) => p.shared === shared);
-    if (!phone) throw new Error('Dieses Handy ist gestrichen.');
+    // Es muss noch derselbe Code sein, mit dem es angefangen hat, und er gilt nur für das erste Handy.
+    if (this.#open() !== pairing) throw new Error('Der QR-Code gilt nicht mehr.');
+    this.#pairing = undefined;
+    for (const [other, one] of this.#sessions) if (one !== session && one.pairing && !one.phone) this.#drop(other);
+    this.#asking = { id, session, name: String(name).replace(/\s+/g, ' ').trim().slice(0, 40) || 'Handy' };
+    clearTimeout(session.late);
+    session.late = setTimeout(() => { this.#drop(id); }, this.#tools.confirmMs ?? confirmMs);
+    this.#tools.changed?.();
+  }
+
+  #welcome(id: string, session: Session, phone: PairedPhone): void {
     session.phone = phone;
-    this.#say(id, session, { ready: true });
+    clearTimeout(session.late);
+    void this.#say(id, session, { ready: true });
     this.#tools.changed?.();
   }
 

@@ -7,19 +7,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { newPair } from '../src/remote/channel.ts';
-import { phonePath, newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../src/remote/host.ts';
+import { Channel, newPair, randomText, toBytes, toText, type Pair } from '../src/remote/channel.ts';
+import { phonePath, newPhoneAccess, PhoneHost, type HostTools, type Local, type PhoneAccess } from '../src/remote/host.ts';
 import { PhoneLine, readCode } from '../src/remote/phone.ts';
+import { eventReader } from '../src/remote/wire.ts';
 import { relay } from '../vermittler/server.ts';
 
 async function until(done: () => boolean) { for (let i = 0; i < 300 && !done(); i++) await sleep(10); assert.ok(done(), 'nicht rechtzeitig'); }
 
-async function setUp(t: TestContext, local: Local = () => Promise.resolve(Response.json({ ok: true }))) {
+async function setUp(t: TestContext, local: Local = () => Promise.resolve(Response.json({ ok: true })), tools: Partial<HostTools> = {}) {
   const server = relay({ beat: 50 }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, passed: string[] = [];
   let access = await newPhoneAccess();
-  const listening = (get: PhoneAccess) => new PhoneHost({ relay: address, access: get, keep: (a) => { access = a; return Promise.resolve(); }, local, today: () => '2026-12-29', retryMs: 20 });
+  const listening = (get: PhoneAccess) => new PhoneHost({ relay: address, access: get, keep: (a) => { access = a; return Promise.resolve(); }, local, today: () => '2026-12-29', retryMs: 20, ...tools });
   const host = listening(access);
   void host.run();
   t.after(() => { host.close(); server.close(); server.closeAllConnections(); });
@@ -29,7 +30,9 @@ async function setUp(t: TestContext, local: Local = () => Promise.resolve(Respon
   const own = await newPair();
   const connect = (code?: string, pair = own) => {
     const { secret, ...computer } = readCode(code ?? host.pair())!;
-    return PhoneLine.open({ relay: address, computer, own: pair, name: 'Mein Handy', fetch: spy, ...(secret ? { secret } : {}) });
+    // Der Nutzer bestätigt am Rechner die Zahl, die das Handy zeigt. Stimmt sie dort nicht, kommt niemand herein.
+    const compare = (number: string) => { void until(() => !!host.asking).then(() => host.confirm(number)).catch(() => undefined); };
+    return PhoneLine.open({ relay: address, computer, own: pair, name: 'Mein Handy', fetch: spy, compare, ...(secret ? { secret } : {}) });
   };
   const again = (pair = own) => { const [room, shared] = host.pair().split('.'); return PhoneLine.open({ relay: address, computer: { room: room!, shared: shared! }, own: pair, name: 'Mein Handy' }); };
   return { host, address, passed, connect, again, server, access: () => access };
@@ -95,6 +98,123 @@ test('ein QR-Code gilt einmal, ein fremdes Handy kommt nicht hinein, ein gestric
   assert.deepEqual(host.phones, []);
 });
 
+/** Ein Handy, das nach der Begrüßung wartet, ehe es seinen Namen schickt. */
+async function slowly(address: string, code: string) {
+  const { secret, ...computer } = readCode(code)!;
+  let sent = 0, go!: () => void, greeted!: () => void;
+  const waits = new Promise<void>((resolve) => { go = resolve; }), ready = new Promise<void>((resolve) => { greeted = resolve; });
+  const done = PhoneLine.open({ relay: address, computer, own: await newPair(), secret, name: 'Fremd', fetch: async (url, init) => { if (init?.method === 'POST' && ++sent === 2) { greeted(); await waits; } return fetch(url, init); } }).then(() => 'gekoppelt', () => 'abgewiesen');
+  await ready;
+  return { finish: () => { go(); return done; }, done };
+}
+
+test('wer mit einem früheren QR-Code angefangen hat, kommt nach einem neuen nicht mehr herein, und der neue gilt weiter', async (t) => {
+  const { host, address, connect } = await setUp(t), foreign = await slowly(address, host.pair()), code = host.pair();
+  assert.equal(await foreign.finish(), 'abgewiesen');
+  assert.equal(host.phones.length, 0);
+  await connect(code);
+  assert.equal(host.phones[0]?.name, 'Mein Handy');
+});
+
+test('auch wer schon angefangen hat, koppelt nicht mehr, wenn die Zeit des QR-Codes um ist', async (t) => {
+  const { host, address } = await setUp(t), late = await slowly(address, host.pair()), now = Date.now();
+  t.mock.method(Date, 'now', () => now + 6 * 60_000);
+  assert.equal(await late.finish(), 'abgewiesen');
+  assert.deepEqual(host.phones, []);
+});
+
+test('zwei Handys mit demselben QR-Code: Das zweite wird sofort getrennt, auch wenn es zuerst da war und danach ein neuer Code gilt', async (t) => {
+  const { host, address, connect } = await setUp(t), code = host.pair(), second = await slowly(address, code);
+  await connect(code);
+  host.pair();
+  assert.equal(await second.finish(), 'abgewiesen');
+  assert.equal(host.phones.length, 1);
+});
+
+/** Ein Handy, das auf die Bestätigung wartet. */
+async function asks(address: string, code: string, name = 'Mein Handy') {
+  const { secret, ...computer } = readCode(code)!, own = await newPair();
+  let line!: Promise<PhoneLine>;
+  const number = await new Promise<string>((resolve, reject) => { line = PhoneLine.open({ relay: address, computer, own, secret, name, compare: resolve }); line.catch(reject); });
+  return { number, own, computer, line, result: line.then(() => 'gekoppelt', () => 'abgewiesen') };
+}
+
+test('beide Geräte zeigen dieselbe Zahl, und erst die Bestätigung am Rechner lässt das Handy herein', async (t) => {
+  const asked: string[] = [], { host, address, access, passed } = await setUp(t, ({ path }) => { asked.push(path); return Promise.resolve(new Response()); });
+  const phone = await asks(address, host.pair());
+  await until(() => !!host.asking);
+  assert.match(phone.number, /^\d{6}$/);
+  assert.deepEqual(host.asking, { name: 'Mein Handy', number: phone.number });
+  assert.deepEqual([host.phones.length, access().phones.length], [0, 0]);
+  await assert.rejects(host.confirm(phone.number === '123456' ? '654321' : '123456'), /wartet nicht mehr/);
+  assert.equal(host.phones.length, 0);
+  await host.confirm(phone.number);
+  assert.equal((await (await phone.line).request('/api/chat')).status, 200);
+  assert.deepEqual([asked, host.asking, access().phones.length], [['/api/chat'], undefined, 1]);
+  assert.ok(!passed.some((p) => p.includes(phone.number)));
+});
+
+test('abgelehnt, abgebrochen oder zu spät: Das Handy bleibt draußen, und der QR-Code ist verbraucht', async (t) => {
+  const { host, address, connect } = await setUp(t, undefined, { confirmMs: 200 });
+  for (const end of [() => { host.cancel(); }, () => { host.pair(); }, () => undefined]) {
+    const code = host.pair(), phone = await asks(address, code);
+    await until(() => !!host.asking);
+    end();
+    assert.equal(await phone.result, 'abgewiesen');
+    assert.equal(host.asking, undefined);
+    await assert.rejects(host.confirm(phone.number), /wartet nicht mehr/);
+    await assert.rejects(connect(code, await newPair()), /neuen QR-Code/);
+    assert.equal(host.phones.length, 0);
+  }
+});
+
+test('wartet schon ein Handy, kommt kein zweites mit demselben QR-Code dazwischen', async (t) => {
+  const { host, address, connect } = await setUp(t), code = host.pair(), first = await asks(address, code);
+  await until(() => !!host.asking);
+  await assert.rejects(connect(code, await newPair()), /neuen QR-Code/);
+  assert.equal(host.asking?.number, first.number);
+});
+
+test('vor der Bestätigung beantwortet der Rechner keine Anfrage, sondern trennt', async (t) => {
+  const asked: string[] = [], { host, address } = await setUp(t, ({ path }) => { asked.push(path); return Promise.resolve(new Response()); });
+  // Ein Handy, das nicht wartet: Es öffnet den Kanal selbst und fragt gleich.
+  const [room, shared, secret] = host.pair().split('.') as [string, string, string], own = await newPair(), fresh = await newPair(), url = `${address}r/${room}/${randomText(16)}`;
+  const reader = (await fetch(url)).body!.getReader(), events = eventReader(), send = (text: string) => fetch(url, { method: 'POST', body: text });
+  await send(toText(new TextEncoder().encode(JSON.stringify({ own: own.shared, fresh: fresh.shared, pairing: true }))));
+  const got: string[] = [];
+  while (got.length === 0) got.push(...events(new TextDecoder().decode((await reader.read()).value)));
+  const back = JSON.parse(new TextDecoder().decode(toBytes(got[0]!))) as { fresh: string };
+  const channel = await Channel.open({ side: 'phone', own, fresh, peer: { own: shared, fresh: back.fresh }, secret });
+  await send(toText(await channel.seal('{"name":"Eilig"}')));
+  await until(() => !!host.asking);
+  await send(toText(await channel.seal('{"id":1,"method":"GET","path":"/api/receipts"}')));
+  await until(() => !host.asking);
+  assert.deepEqual([asked, host.phones.length], [[], 0]);
+});
+
+test('vertauscht unterwegs jemand einen Schlüssel, stimmt die Zahl nicht mehr überein', async () => {
+  const [phone, phoneFresh, computer, computerFresh, foreign] = await Promise.all([1, 2, 3, 4, 5].map(() => newPair())) as [Pair, Pair, Pair, Pair, Pair], secret = randomText();
+  const at = async (side: 'phone' | 'computer', change: { own?: string; fresh?: string; secret?: string } = {}) => {
+    const mine = side === 'phone', peer = mine ? { own: computer.shared, fresh: computerFresh.shared } : { own: phone.shared, fresh: phoneFresh.shared };
+    return (await Channel.open({ side, own: mine ? phone : computer, fresh: mine ? phoneFresh : computerFresh, peer: { own: change.own ?? peer.own, fresh: change.fresh ?? peer.fresh }, secret: change.secret ?? secret })).number;
+  };
+  const right = await at('phone');
+  assert.equal(await at('computer'), right);
+  for (const change of [{ own: foreign.shared }, { fresh: foreign.shared }, { secret: randomText() }]) assert.notEqual(await at('computer', change), right);
+});
+
+test('wer sich nach der Begrüßung nicht ausweist, wird getrennt', async (t) => {
+  const { host, address } = await setUp(t, undefined, { nameMs: 50 }), silent = await slowly(address, host.pair());
+  await sleep(150);
+  assert.equal(await silent.finish(), 'abgewiesen');
+  assert.deepEqual(host.phones, []);
+});
+
+test('ein Vermittler, der ohne Ende schickt, füllt den Speicher nicht', () => {
+  const read = eventReader();
+  assert.throws(() => { for (let i = 0; i < 100; i++) read('a'.repeat(100_000)); }, /zu viel/);
+});
+
 test('nach fünf falschen Versuchen gilt auch der richtige Code nicht mehr', async (t) => {
   const { host, connect } = await setUp(t), code = host.pair(), wrong = `${code.slice(0, -43)}${'A'.repeat(43)}`;
   for (let i = 0; i < 5; i++) await assert.rejects(connect(wrong, await newPair()));
@@ -103,7 +223,7 @@ test('nach fünf falschen Versuchen gilt auch der richtige Code nicht mehr', asy
 
 test('vom Handy geht nur, was man unterwegs braucht', async (t) => {
   for (const [method, path] of [['GET', '/api/questions'], ['POST', '/api/questions/12'], ['POST', '/api/chat'], ['GET', '/api/documents/ab-1?file=0'], ['POST', '/api/inbox?name=Beleg.jpg'], ['GET', '/api/events'], ['POST', '/api/stop?work=3']] as const) assert.ok(phonePath(method, path), path);
-  for (const [method, path] of [['POST', '/api/setup'], ['POST', '/api/mode'], ['POST', '/api/assistant'], ['DELETE', '/api/assistant'], ['GET', '/api/prompt'], ['GET', '/api/requests'], ['GET', '/start?key=x'], ['GET', '/api/chat/../prompt'], ['GET', '/api/chat/%2e%2e/prompt'], ['GET', '//fremd.example/api/chat'], ['GET', 'http://fremd.example/api/chat'], ['DELETE', '/api/mail'], ['POST', '/api/mail'], ['POST', '/api/phones'], ['GET', '/api/documents/..%2Fprompt'], ['GET', '/api/documents/..%5cprompt'], ['GET', 'http://[']] as const) assert.ok(!phonePath(method, path), path);
+  for (const [method, path] of [['POST', '/api/setup'], ['POST', '/api/mode'], ['POST', '/api/assistant'], ['DELETE', '/api/assistant'], ['GET', '/api/prompt'], ['GET', '/api/requests'], ['GET', '/start?key=x'], ['GET', '/api/chat/../prompt'], ['GET', '/api/chat/%2e%2e/prompt'], ['GET', '//fremd.example/api/chat'], ['GET', 'http://fremd.example/api/chat'], ['DELETE', '/api/mail'], ['POST', '/api/mail'], ['GET', '/api/phones'], ['POST', '/api/phones'], ['POST', '/api/phones/confirm'], ['DELETE', '/api/phones'], ['DELETE', '/api/phones/ab-1'], ['GET', '/api/documents/..%2Fprompt'], ['GET', '/api/documents/..%5cprompt'], ['GET', 'http://[']] as const) assert.ok(!phonePath(method, path), path);
   const asked: string[] = [], { connect } = await setUp(t, ({ path }) => { asked.push(path); return Promise.resolve(new Response()); });
   const answer = await (await connect()).request('/api/mode', { method: 'POST', body: new Uint8Array(1) });
   assert.deepEqual([answer.status, (await answer.json() as { message: string }).message, asked], [403, 'Das geht nur am Rechner.', []]);

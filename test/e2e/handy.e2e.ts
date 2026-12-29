@@ -69,6 +69,15 @@ test('koppeln, Belege ansehen, wiederkommen und gestrichen werden', async () => 
 
   await phone.goto('about:blank');
   await phone.goto(setup.code.url);
+  await phone.getByTestId('pair-accept').waitFor();
+  assert.equal(await computer.getByTestId('phone').count(), 0, 'Ohne Tippen wird nichts gekoppelt.');
+  await phone.getByTestId('pair-accept').click();
+  const number = await phone.getByTestId('pair-number').textContent();
+  assert.equal(await computer.getByTestId('phone-number').textContent(), number, 'Beide zeigen dieselbe Zahl.');
+  // Die Eingabetaste allein bestätigt nichts.
+  await computer.keyboard.press('Enter');
+  assert.equal(await computer.getByTestId('phone').count(), 0);
+  await computer.getByTestId('phone-accept').click();
   await phone.getByTestId('chat-text').waitFor();
   assert.equal(new URL(phone.url()).hash, '', 'Das Geheimnis bleibt nicht in der Adresse stehen.');
   await computer.getByTestId('phone').waitFor();

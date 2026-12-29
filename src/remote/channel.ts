@@ -36,11 +36,13 @@ export interface Meeting { side: Side; /** Das dauerhafte Schlüsselpaar dieser 
 /** Verschlüsselt der Reihe nach. Fehlt ein Paket, kommt eines doppelt oder ist eines verändert, geht der Kanal nicht weiter. */
 export class Channel {
   readonly #send: CryptoKey; readonly #receive: CryptoKey;
+  /** Sechs Ziffern, die beide Seiten aus denselben Schlüsseln errechnen und nie übertragen. Beim Koppeln vergleicht der Nutzer sie auf beiden Geräten. */
+  readonly number: string;
   #sent = 0; #received = 0; #broken = false;
   /** Pakete öffnen sich nacheinander, auch wenn sie gleichzeitig eintreffen. */
   #turn: Promise<unknown> = Promise.resolve();
 
-  private constructor(send: CryptoKey, receive: CryptoKey) { this.#send = send; this.#receive = receive; }
+  private constructor(send: CryptoKey, receive: CryptoKey, number: string) { this.#send = send; this.#receive = receive; this.number = number; }
 
   static async open({ side, own, fresh, peer, secret = '' }: Meeting): Promise<Channel> {
     const phone = side === 'phone';
@@ -49,9 +51,11 @@ export class Channel {
     parts.forEach((part, i) => { together.set(part, i * 32); });
     // Alle vier öffentlichen Schlüssel gehen ein: Vertauscht unterwegs jemand einen, kommen zwei verschiedene Sitzungsschlüssel heraus.
     const all = phone ? [own.shared, fresh.shared, peer.own, peer.fresh] : [peer.own, peer.fresh, own.shared, fresh.shared];
-    const base = await crypto.subtle.importKey('raw', together, 'HKDF', false, ['deriveKey']);
-    const key = (from: Side, use: 'encrypt' | 'decrypt') => crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: toBytes(secret), info: textOf.encode([label, from, ...all].join('|')) }, base, { name: 'AES-GCM', length: 256 }, false, [use]);
-    return new Channel(await key(side, 'encrypt'), await key(phone ? 'computer' : 'phone', 'decrypt'));
+    const base = await crypto.subtle.importKey('raw', together, 'HKDF', false, ['deriveKey', 'deriveBits']);
+    const use = (what: string) => ({ name: 'HKDF', hash: 'SHA-256', salt: toBytes(secret), info: textOf.encode([label, what, ...all].join('|')) });
+    const key = (from: Side, usage: 'encrypt' | 'decrypt') => crypto.subtle.deriveKey(use(from), base, { name: 'AES-GCM', length: 256 }, false, [usage]);
+    const digits = new DataView(await crypto.subtle.deriveBits(use('zahl'), base, 64)).getBigUint64(0) % 1_000_000n;
+    return new Channel(await key(side, 'encrypt'), await key(phone ? 'computer' : 'phone', 'decrypt'), String(digits).padStart(6, '0'));
   }
 
   async seal(text: string): Promise<Uint8Array<ArrayBuffer>> {

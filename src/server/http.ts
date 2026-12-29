@@ -69,6 +69,7 @@ const ruleTrust = z.strictObject({ autonomous: z.boolean() });
 const paypalImport = z.strictObject({ draft: z.string(), account: z.string().min(1).max(200) });
 const settled = z.strictObject({ happened: z.boolean() });
 const chatAnswer = z.strictObject({ yes: z.boolean(), also: z.boolean().default(false) });
+const newPhone = z.object({ number: z.string().regex(/^\d{6}$/) });
 const sentFilter = z.object({ before: z.coerce.number().int().positive().optional() });
 const chatFilter = z.object({ before: z.coerce.number().int().positive().optional(), search: z.string().trim().max(100).optional() });
 const newSentence = z.strictObject({ text: z.string().trim().min(1).max(20_000) });
@@ -87,7 +88,7 @@ export interface Served { /** Öffnet die Oberfläche und meldet sie an. */ url:
  * Liefert Oberfläche und Daten, nur für diesen Rechner. Jede Anfrage braucht das Geheimnis aus der Startadresse.
  * Herkunft und Zieladresse werden geprüft, damit keine fremde Webseite im Browser des Nutzers Belegritter bedient.
  */
-export async function serve({ connection, postbox, phones, thinker, workbench: current, chat, about, live, assets, speech, remark, seen, port = 0 }: { speech: Pick<Speech, 'state' | 'load' | 'warm' | 'listen'>; about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; /** Der Zugang vom Handy. */ phones?: Pick<Phones, 'setup' | 'pair' | 'remove'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'setupFor' | 'signedIn' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
+export async function serve({ connection, postbox, phones, thinker, workbench: current, chat, about, live, assets, speech, remark, seen, port = 0 }: { speech: Pick<Speech, 'state' | 'load' | 'warm' | 'listen'>; about: () => AboutStore; connection: Pick<Connection, 'ready' | 'setup' | 'open' | 'practise' | 'signIn' | 'agree' | 'cancel'>; postbox: Pick<Postbox, 'setup' | 'connect' | 'disconnect'>; /** Der Zugang vom Handy. */ phones?: Pick<Phones, 'setup' | 'pair' | 'confirm' | 'cancel' | 'remove'>; thinker: Pick<Thinker, 'choices' | 'setup' | 'setupFor' | 'signedIn' | 'connect' | 'disconnect' | 'requests' | 'sent' | 'prompt' | 'instruct'>; /** Der Arbeitsplatz, der gerade gilt: der echte oder der Übungsbetrieb. */ workbench: () => Workbench; /** Das Gespräch dazu. */ chat: () => Chat; live: Live; assets: string; /** Nimmt Anmerkungen zum Mitschnitt an, falls einer läuft. */ remark?: (remark: Remark) => void; /** Ebenso, was in der Oberfläche zu sehen ist. */ seen?: (seen: UiSeen) => void; port?: number }): Promise<Served> {
   const secret = randomBytes(32).toString('base64url');
   let origin = '', cookie = '';
   const matches = (given: string | undefined) => given !== undefined && Buffer.byteLength(given) === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
@@ -146,6 +147,10 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
       case 'DELETE mail': return json(await postbox.disconnect());
       case 'GET phones': return json(phones?.setup ?? { state: 'unavailable' });
       case 'POST phones': return json(await phones?.pair() ?? { state: 'unavailable' });
+      case 'POST phones/:id':
+        if (id !== 'confirm') throw new HttpError(404, 'Das gibt es nicht.');
+        return json(await phones?.confirm(newPhone.parse(await body(req)).number) ?? { state: 'unavailable' });
+      case 'DELETE phones': return json(await phones?.cancel() ?? { state: 'unavailable' });
       case 'DELETE phones/:id': return json(await phones?.remove(id!) ?? { state: 'unavailable' });
       case 'GET assistant': return json(thinker.setupFor(about().sensitive));
       case 'GET providers': return json(await thinker.choices(about().sensitive));

@@ -84,6 +84,9 @@ export class Api {
   readonly disconnectMail = () => this.http.delete<MailSetup>('/api/mail');
   readonly phones = () => this.http.get<PhoneSetup>('/api/phones');
   readonly pairPhone = () => this.http.post<PhoneSetup>('/api/phones', {});
+  readonly confirmPhone = (number: string) =>
+    this.http.post<PhoneSetup>('/api/phones/confirm', { number });
+  readonly cancelPhone = () => this.http.delete<PhoneSetup>('/api/phones');
   readonly removePhone = (id: string) =>
     this.http.delete<PhoneSetup>(`/api/phones/${encodeURIComponent(id)}`);
   readonly assistant = () => this.http.get<AssistantSetup>('/api/assistant');

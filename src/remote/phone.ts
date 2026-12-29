@@ -1,6 +1,6 @@
 /** Die Seite des Handys: koppeln, verbinden, fragen. Läuft im Browser und benutzt nur, was dort vorhanden ist. */
 import { Channel, newPair, randomText, toBytes, toText, type Pair } from './channel.ts';
-import { eventReader, partBytes, type Hello, type HelloBack, type ToComputer, type ToPhone } from './wire.ts';
+import { confirmMs, eventReader, partBytes, type Hello, type HelloBack, type ToComputer, type ToPhone } from './wire.ts';
 
 export { newPair, type Pair };
 
@@ -13,7 +13,7 @@ export function readCode(code: string): (Computer & { secret: string }) | undefi
   return room && shared && secret ? { room, shared, secret } : undefined;
 }
 
-export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln. */ secret?: string; /** Wie der Rechner dieses Handy nennt. */ name: string; fetch?: typeof fetch; /** Die Verbindung ist zu Ende. */ ended?: () => void }
+export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln. */ secret?: string; /** Wie der Rechner dieses Handy nennt. */ name: string; fetch?: typeof fetch; /** Nur beim Koppeln: die Zahl, die auch der Rechner zeigt. Danach wartet das Handy, bis der Nutzer dort bestätigt. */ compare?: (number: string) => void; /** Die Verbindung ist zu Ende. */ ended?: () => void }
 
 interface Waiting { head: (head: { status: number; type?: string }) => void; body: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>; fail: (error: Error) => void }
 const away = 'Dein Rechner ist gerade nicht erreichbar. Er muss an sein, und der Belegritter muss laufen.';
@@ -29,7 +29,7 @@ export class PhoneLine {
   /** Verbindet und weist sich aus. Erst wenn der Rechner das bestätigt, kommt die Leitung zurück. */
   static async open(tools: PhoneTools): Promise<PhoneLine> {
     const get = tools.fetch ?? fetch, session = randomText(16), end = new AbortController(), address = new URL(`r/${tools.computer.room}/${session}`, tools.relay);
-    const slow = setTimeout(() => { end.abort(); }, 20_000);
+    let slow = setTimeout(() => { end.abort(); }, 20_000);
     try {
       const answer = await get(address, { signal: end.signal });
       if (!answer.ok || !answer.body) throw new Error(away);
@@ -49,6 +49,12 @@ export class PhoneLine {
       const back = JSON.parse(new TextDecoder().decode(toBytes(await packet()))) as HelloBack;
       const channel = await Channel.open({ side: 'phone', own: tools.own, fresh, peer: { own: tools.computer.shared, fresh: back.fresh }, ...(tools.secret ? { secret: tools.secret } : {}) });
       await send(toText(await channel.seal(JSON.stringify({ name: tools.name }))));
+      if (tools.secret) {
+        // Der Rechner gibt vorher auf. So erfährt das Handy von ihm, wie es ausgeht.
+        clearTimeout(slow);
+        slow = setTimeout(() => { end.abort(); }, confirmMs + 20_000);
+        tools.compare?.(channel.number);
+      }
       if (!('ready' in (JSON.parse(await channel.unseal(toBytes(await packet()))) as ToPhone))) throw new Error(away);
       const line = new PhoneLine(tools, session, end, channel);
       void line.#listen(packet);

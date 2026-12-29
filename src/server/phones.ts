@@ -4,6 +4,7 @@ import { explain } from '../core/words.ts';
 import { newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../remote/host.ts';
 import { keep, type AccessStore } from './connection.ts';
 import type { PhoneSetup } from './protocol.ts';
+import { Refused } from './workbench.ts';
 
 /** Zwei getrennte Adressen: Der Vermittler (`vermittler/server.ts`) reicht nur weiter, die Oberfläche für das Handy (`scripts/phoneApp.ts`) kommt von woanders. */
 export interface PhoneAddresses { relay: string; app: string }
@@ -20,7 +21,7 @@ export class Phones {
   get setup(): PhoneSetup { return this.#tools.addresses ? this.#now : { state: 'unavailable' }; }
 
   get #now(): Extract<PhoneSetup, { online: boolean }> {
-    return { state: this.#host ? 'on' : 'off', online: this.#host?.online ?? false, phones: this.#host?.phones.map(({ shared, ...rest }) => ({ id: shared, ...rest })) ?? [], ...(this.#message ? { message: this.#message } : {}) };
+    return { state: this.#host ? 'on' : 'off', online: this.#host?.online ?? false, phones: this.#host?.phones.map(({ shared, ...rest }) => ({ id: shared, ...rest })) ?? [], ...(this.#host?.asking ? { asking: this.#host.asking } : {}), ...(this.#message ? { message: this.#message } : {}) };
   }
 
   /** Beim Start: verbinden, falls schon ein Handy gekoppelt ist. */
@@ -38,6 +39,20 @@ export class Phones {
     const host = this.#host ?? this.#start(this.#tools.addresses.relay, await newPhoneAccess());
     const url = `${new URL('/', this.#tools.addresses.app).href}#${host.pair()}`;
     return { ...this.#now, code: { url, rows: qrCode(url).map((row) => row.map(Number).join('')) } };
+  }
+
+  /** Beide Geräte zeigen dieselbe Zahl, das Handy darf herein. */
+  async confirm(number: string): Promise<PhoneSetup> {
+    if (this.#host?.asking?.number !== number) throw new Refused('phone', 'Das Handy wartet nicht mehr. Lass dir bitte einen neuen QR-Code zeigen.');
+    await this.#host.confirm(number);
+    return this.setup;
+  }
+
+  /** Abgelehnt oder abgebrochen. Danach braucht es einen neuen QR-Code. */
+  async cancel(): Promise<PhoneSetup> {
+    this.#host?.cancel();
+    if (this.#host?.phones.length === 0) this.close();
+    return this.setup;
   }
 
   async remove(id: string): Promise<PhoneSetup> {
