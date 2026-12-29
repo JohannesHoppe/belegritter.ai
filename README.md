@@ -21,6 +21,8 @@ npm run app
 
 Öffne die angezeigte Adresse, wähle *Ausprobieren*, sag, was du machst, und such dir eine KI aus. Zum Verknüpfen von Zahlungen braucht es Google Chrome oder Microsoft Edge.
 
+Für deine eigene Buchhaltung brauchst du Lexware Office in der Version XL.
+
 Der Belegritter ist ein unabhängiges Projekt und steht in keiner Verbindung zu Lexware bzw. der Haufe Group.
 
 ## Herkunft prüfen

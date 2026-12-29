@@ -32,7 +32,7 @@ Public API und Lexware-MCP decken nur einen Teil der Funktionen ab: kein Zugriff
 | Zugang | Wofür | Eigenschaften |
 |---|---|---|
 | **Weboberfläche** (Browser-Automation in der eigenen, eingeloggten Sitzung des Nutzers) | Belege und Kontoumsätze lesen, zuordnen, korrigieren | kann alles, was der Nutzer kann; braucht keinen API-Schlüssel; fragil, weil sich die Oberfläche jederzeit ändern kann |
-| **Public API** (wahlweise) | Ergänzung, wo sie schneller oder stabiler ist, etwa Bestandslisten | dokumentiert, Rate Limit 2/s, setzt die Version XL und einen eigenen Schlüssel voraus |
+| **Public API** | Profil des Betriebs, Belegliste, Belege lesen und hochladen, überall, wo sie schneller oder stabiler ist. Ohne ihren Schlüssel lässt sich kein Konto verbinden | dokumentiert, Rate Limit 2/s, setzt die Version XL und einen eigenen Schlüssel voraus |
 
 Regeln für den Browser-Zugang:
 
