@@ -1093,6 +1093,25 @@ test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner'
   assert.match(chat.page().messages.at(-1)!.text, /^Soll ich diese \d+ Belege buchen\?/);
 });
 
+test('Laden: Wer nur „Rechnung 0830“ schreibt, hat auch bezahlt und bekommt keine Erinnerung', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses.laden!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const bill = workbench.reports().invoices.find((i) => i.number === 'RE-0830')!;
+  assert.equal(bill.receivedCents, bill.openCents);
+  await assert.rejects(workbench.planReminder(bill.id, { kind: 'reminder', feeCents: 0 }), /schon 214,20.€ zur Rechnung RE-0830/);
+});
+
+test('Imbiss: Fehlt an der Auszahlung genau die ungebuchte Provision, sagt er, welche Rechnung zuerst dran ist', async (t) => {
+  const { workbench, close } = await openPractice({ business: businesses.imbiss!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await workbench.begin({ job: 'readTransactions' });
+  const found = workbench.planPayout({ numbers: ['RE-0151'], provider: 'Flinke Sohle', fits: () => true });
+  assert.match('no' in found ? found.no : JSON.stringify(found), /Genau die fehlenden 357,00.€ stehen auf der Rechnung (?:FS-124 )?von Flinke Sohle.*Buch sie zuerst/);
+});
+
 test('wer schon überwiesen hat, gilt nicht als überfällig, auch wenn die Umsätze noch nicht gelesen waren', async (t) => {
   for (const command of ['status', 'openInvoices', 'remind'] as const) {
     const live = new Live(), { workbench, chat, close } = await openPractice({ business: businesses.praxis!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });

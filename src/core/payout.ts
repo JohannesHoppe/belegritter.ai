@@ -89,6 +89,8 @@ export function planPayout<T extends Line>({ all, entries, numbers, statement = 
     // Über seine Gebühr schreibt mancher Anbieter eine eigene Rechnung. Passt sie auf den Cent, gehört sie dazu, und der Nutzer sieht sie vor dem Ja.
     const bills = waiting.filter((e) => e.type === 'purchaseinvoice' && !named.includes(e) && e.openCents === sum - payout.cents && containsName(e.name, provider ?? payout.name)), [bill] = bills;
     if (bill && bills.length === 1) return { plan: { payout, entries: [...named, bill], feeCents: 0 } };
+    const gap = sum - payout.cents, unbooked = entries.filter((e) => e.type === 'purchaseinvoice' && e.status === 'unchecked' && e.grossCents === gap && containsName(e.name, provider ?? payout.name)), [fee] = unbooked;
+    if (fee && unbooked.length === 1) return { no: `${list} Genau die fehlenden ${euro(gap)} stehen auf der Rechnung ${fee.number ? `${fee.number} ` : ''}von ${fee.name}, und die ist noch nicht gebucht. Buch sie zuerst, dann ordne ich beides der Auszahlung zu.` };
     return { no: `${list} So viel behält kein Anbieter als Gebühr ein. Fehlt eine Erstattung, erfass sie in Lexware zuerst als Gutschrift und nenn mir ihre Nummer.` };
   }
   return { plan: { payout, entries: named, feeCents: sum - payout.cents } };

@@ -1696,7 +1696,10 @@ export class Workbench {
 
   #received(invoice: Entry): { receivedCents?: number } {
     const receivedCents = receivedFor(invoice, this.#transactions.map((r) => r.transaction)).reduce((sum, r) => sum + r.cents, 0);
-    return receivedCents > 0 ? { receivedCents } : {};
+    if (receivedCents > 0) return { receivedCents };
+    // Kunden kürzen die Nummer oft ab. Was beim Zuordnen als eindeutig gilt, ist auch hier bezahlt.
+    const sure = this.#transactions.filter(({ transaction: t, match }) => t.cents > 0 && t.state !== 'assigned' && match?.kind === 'vouchers' && match.sure && match.ids.length === 1 && match.ids[0] === invoice.id).reduce((sum, { transaction }) => sum + restCents(transaction), 0);
+    return sure > 0 ? { receivedCents: sure } : {};
   }
 
   /** Liegt schon Geld zu der Rechnung auf dem Konto, stünde im Schreiben ein zu hoher Betrag. */
