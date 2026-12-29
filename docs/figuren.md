@@ -8,6 +8,17 @@ Wie sie aussehen, steht im Design-Handbuch unter [Figuren](https://belegritter.a
 
 Ritter und Bürokratiemonster sind die Marke und sehen überall gleich aus. Vorlagen sind `ritter.webp` und `monster-5.webp`. Szenen mit beiden werden aus genau diesen Zeichnungen zusammengesetzt, so wie `kampf.webp`. Auch das Zeichen ist ein Ausschnitt der Vorlage: der Ritter mit Schwert, der unten an der Spitze des Harnischs endet, vor seinen eigenen Markerstrichen: links Orange, rechts Grau. Nur der Kopf wirkt abgeschlagen, und der ganze Ritter ist klein nicht mehr zu erkennen. Eine neue Pose liegt vor dem Einbau groß neben der Vorlage: Gesicht, Größenverhältnisse, Helm, Rüstung, Köpfe und die Farbe jedes einzelnen Teils müssen stimmen. Weicht etwas ab, wird neu gezeichnet.
 
+## Wer der Ritter ist
+
+Das gilt überall, wo er auftritt: in Clips, auf der Webseite und in der Anwendung.
+
+- **Er kommt, wenn es brennt.** Ein Experte, der aus der Notlage hilft. Er hält keine Vorträge, er packt an.
+- **Er ist souverän.** Er weiß die Antwort, sagt sie in einem kurzen Satz und bucht. *Benzin: Betrieb. Kaffee: privat. Gebucht.*
+- **Er ist bescheiden, nie arrogant.** Er prahlt nicht, belehrt niemanden und macht sich über keinen lustig, der seine Belege liegen lässt.
+- **Er ist der Held und dabei sehr sympathisch.** Man ist erleichtert, dass er da ist.
+
+In der Anwendung geht es um echtes Geld. Was nur der Nutzer wissen kann, fragt er deshalb auch dort wie ein Experte: mit seinem Vorschlag und dem Grund dafür.
+
 ## Rechte
 
 Die Figuren sind **nicht Teil der freien Lizenz** ([README](../README.md#lizenz-und-beiträge)): Alle Rechte bleiben bei Johannes Hoppe. Das gilt für alles in `landing/assets/figuren/` und `app/public/figuren/`, für die Markerzüge in `landing/assets/marker/`, für die Stilbilder in `landing/design-system/` und für das Zeichen (`landing/assets/logo.webp`, `landing/assets/logo-klein.png`, dieselben Dateien in `app/public/` und `desktop/resources/icon.png`). Ebenso ausgenommen ist das Foto `landing/assets/johannes.jpg`.
