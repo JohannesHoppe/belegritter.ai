@@ -65,11 +65,10 @@ test('jeder gemeinsame Baustein steht im Handbuch', () => {
   assert.deepEqual([...names].filter((name) => !used.has(name)), []);
 });
 
-test('jeder Abschnitt sagt, ob er abgesprochen oder ein Vorschlag ist', () => {
+test('über einem Abschnitt steht höchstens „Vorschlag“, nie ein Stand mit Datum', () => {
   for (const path of pages) {
-    for (const [, head = ''] of read(path).matchAll(/<div class="head stack flow">([\s\S]*?)<\/div>/g)) {
-      assert.match(head, /etikett-erledigt">Abgesprochen(?: am \d\d\.\d\d\.\d{4})?<|etikett-ansehen">Vorschlag</, `${path}: ${/<h2>(.*?)<\/h2>/.exec(head)?.[1] ?? ''}`);
-    }
+    assert.doesNotMatch(read(path), /abgesprochen|etikett[^>]*>[^<]*\d\d\.\d\d\.\d{4}/i, path);
+    for (const [, label = ''] of read(path).matchAll(/<div class="head stack flow">\s*<p class="etikett[^>]*>([^<]*)</g)) assert.equal(label, 'Vorschlag', path);
   }
 });
 

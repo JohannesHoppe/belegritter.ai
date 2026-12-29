@@ -114,7 +114,7 @@ Icons: `<mat-icon svgIcon="name" />` aus `src/app/ui/icons.ts`. Fehlt eines, kom
 
 ### Farbe und Schrift
 
-- **Aussehen steht im [Design-Handbuch](../landing/design-system/index.html):** Farben, Schrift, Marker, Etiketten und was davon abgesprochen ist. Dieses Dokument regelt Aufbau und Bedienung.
+- **Aussehen steht im [Design-Handbuch](../landing/design-system/index.html):** Farben, Schrift, Marker und Etiketten. Dieses Dokument regelt Aufbau und Bedienung.
 - **Farben nur über `var(--mat-sys-*)`,** Schriftgrade ebenso. Hat eine Farbe eine Aufgabe, für die Material keine Rolle kennt, dann `var(--farbe-*)`. Die Werte stehen in `landing/ds/marke.css`.
 - **Neutrale Fläche, Farbe mit Bedeutung.** Orange heißt _hier bist du dran_, Limette _erledigt_, Petrol _läuft_ oder _Hinweis_, Violett _KI_, Rot _Fehler_ oder _unumkehrbar_. Knöpfe sind schwarz.
 - **Marker sparsam:** am aktiven Menüpunkt, an der wichtigsten Aktion der Übersicht und an dem, was gerade läuft.
