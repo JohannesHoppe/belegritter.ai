@@ -27,7 +27,7 @@ describe('Bürokratiemonster', () => {
       [80, 4],
       [5000, 5],
     ] as const) {
-      expect(await image(n)).toContain(`monster-${heads}-platzhalter`);
+      expect(await image(n)).toContain(`monster-${heads}.webp`);
     }
     expect(monsterMood(0)).toContain('Papierknäuel');
     expect(monsterMood(1)).toContain('einen Kopf');

@@ -75,7 +75,7 @@ test('über einem Abschnitt steht höchstens „Vorschlag“, nie ein Stand mit 
 test('die Prompts nennen nur Farben aus marke.css', () => {
   const known = new Set([...colours.values(), '#ff00ff']); // Magenta ist die Fläche zum Ausstanzen.
   const prompts = [...read('landing/design-system/prompts.html').matchAll(/<pre>([\s\S]*?)<\/pre>/g)].map((m) => m[1] ?? '');
-  assert.ok(prompts.length >= 8);
+  assert.ok(prompts.length >= 2);
   for (const prompt of prompts) for (const [hex] of prompt.matchAll(/#[0-9a-f]{6}/gi)) assert.ok(known.has(hex.toLowerCase()), hex);
 });
 

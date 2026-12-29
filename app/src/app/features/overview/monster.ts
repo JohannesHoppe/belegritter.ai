@@ -41,6 +41,5 @@ export class Monster {
   readonly count = input.required<number>();
 
   readonly scale = computed(() => monsterScale(this.count()));
-  /** Platzhalter, bis die Zeichnungen fertig sind. Wie sie entstehen: `landing/design-system/prompts.html`. */
-  readonly image = computed(() => `figuren/monster-${monsterHeads(this.count())}-platzhalter.svg`);
+  readonly image = computed(() => `figuren/monster-${monsterHeads(this.count())}.webp`);
 }
