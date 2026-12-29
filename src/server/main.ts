@@ -179,6 +179,8 @@ try {
     live.finish();
     for (const deadline = Date.now() + 90_000; live.busy && Date.now() < deadline;) await sleep(100);
     await close();
+    // Bis hierher konnte der Nutzer noch ein Handy entfernen.
+    await phones.end();
     await practice?.close();
     await lexware.close();
     chat.close();

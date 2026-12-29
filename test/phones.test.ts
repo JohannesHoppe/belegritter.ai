@@ -62,8 +62,8 @@ async function setUp(t: TestContext, { limitMs }: { limitMs?: number } = {}) {
   const server = relay().listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, open: Phones[] = [];
-  /** `full`: Schreiben scheitert, wie bei voller Platte oder gesperrtem Schlüsselbund. `readOnly`: Auch Löschen scheitert. `slow`: Schreiben wartet darauf. */
-  const disk: { stored: PhoneAccess | undefined; full: boolean; readOnly: boolean; slow: Promise<void> | undefined; writes: number } = { stored: undefined, full: false, readOnly: false, slow: undefined, writes: 0 };
+  /** `full`: Schreiben scheitert, wie bei voller Platte oder gesperrtem Schlüsselbund. `stuck`: Löschen scheitert. `readOnly`: beides. `slow`: Schreiben wartet darauf. */
+  const disk: { stored: PhoneAccess | undefined; full: boolean; stuck: boolean; readOnly: boolean; slow: Promise<void> | undefined; writes: number } = { stored: undefined, full: false, stuck: false, readOnly: false, slow: undefined, writes: 0 };
   let latest = 0;
   const store: PhoneStore = {
     read: () => Promise.resolve(disk.stored),
@@ -74,10 +74,10 @@ async function setUp(t: TestContext, { limitMs }: { limitMs?: number } = {}) {
       if (disk.full || disk.readOnly || mine !== latest) throw new Error('Die Platte ist voll.');
       disk.stored = now;
     },
-    clear: () => { if (disk.readOnly) return Promise.reject(new Error('Nur lesbar.')); latest++; disk.stored = undefined; return Promise.resolve(); },
+    clear: () => { if (disk.stuck || disk.readOnly) return Promise.reject(new Error('Nur lesbar.')); latest++; disk.stored = undefined; return Promise.resolve(); },
   };
   t.mock.method(console, 'error', () => undefined);
-  t.after(async () => { disk.full = disk.readOnly = false; for (const phones of open) await phones.end(); server.close(); server.closeAllConnections(); });
+  t.after(async () => { disk.full = disk.stuck = disk.readOnly = false; for (const phones of open) await phones.end(); server.close(); server.closeAllConnections(); });
   const until = async (done: () => boolean) => { for (let i = 0; i < 300; i++) { if (done()) return; await sleep(10); } assert.fail('Es ist nichts geschehen.'); };
   const now = (phones: Phones) => { const { setup } = phones; assert.ok('phones' in setup); return setup; };
   const names = (phones: Phones) => now(phones).phones.map((p) => p.name), kept = () => disk.stored?.phones.map((p) => p.name) ?? [];
@@ -197,17 +197,46 @@ test('entfernt, während ein anderes gerade gekoppelt wird: Eins geht, eins komm
 
 test('nach dem letzten gleich ein neues gekoppelt: Das Löschen nimmt das neue nicht mit', async (t) => {
   const { disk, start, joins, again, kept } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren');
-  disk.readOnly = true;
+  // Das Löschen klappt erst, wenn das neue schon gespeichert ist. Bis dahin versucht er es immer wieder.
+  disk.stuck = true;
   await first.remove(lost.own.shared);
-  await sleep(50);
-  disk.readOnly = false;
   const next = await joins(first, 'Neu');
+  assert.deepEqual(kept(), ['Neu']);
+  disk.stuck = false;
   await sleep(100);
   await first.end();
   assert.deepEqual(kept(), ['Neu']);
   await start();
   assert.equal(await again(next), 200);
   await assert.rejects(again(lost));
+});
+
+test('entfernt, während er schon endet: Auch das gilt nach dem Neustart, und koppeln lässt sich nichts mehr', async (t) => {
+  for (const full of [false, true]) {
+    const { disk, start, joins, again, now, names, kept, until } = await setUp(t), first = await start(), lost = await joins(first, 'Verloren'), other = await joins(first, 'Bleibt');
+    await first.end();
+    await until(() => !now(first).online);
+    assert.deepEqual(names(first), ['Verloren', 'Bleibt']);
+    disk.full = full;
+    await first.remove(lost.own.shared);
+    assert.deepEqual(names(first), ['Bleibt']);
+    assert.ok(!('code' in await first.pair()));
+    await first.end();
+    disk.full = false;
+    assert.deepEqual(kept(), full ? [] : ['Bleibt']);
+    const second = await start();
+    await assert.rejects(again(lost));
+    if (!full) assert.equal(await again(other), 200);
+    // Auch das letzte.
+    await second.end();
+    if (!full) await second.remove(other.own.shared);
+    await second.end();
+    assert.equal(disk.stored, undefined);
+    const third = await start();
+    assert.ok('code' in await third.pair());
+    await third.end();
+    assert.ok(!('code' in await third.pair()));
+  }
 });
 
 test('hängt das Speichern, geht nach dem Entfernen und Beenden trotzdem nichts mehr auf', async (t) => {

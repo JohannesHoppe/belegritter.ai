@@ -16,6 +16,8 @@ interface PhoneTools { addresses: PhoneAddresses | undefined; store: PhoneStore;
 export class Phones {
   readonly #tools: PhoneTools; readonly #keeper: PhoneKeeper;
   #local: Local | undefined; #host: PhoneHost | undefined;
+  /** Er wird gerade beendet. Koppeln geht dann nicht mehr, entfernen schon. */
+  #ending = false;
 
   constructor(tools: PhoneTools) { this.#tools = tools; this.#keeper = new PhoneKeeper(tools.store, tools); }
 
@@ -31,13 +33,15 @@ export class Phones {
     if (!this.#tools.addresses) return;
     // Lässt sich die Datei nicht lesen, kommt kein Handy herein, und der Nutzer koppelt neu.
     const access = await this.#keeper.read().catch(() => undefined);
-    if (access?.phones.length && !this.#host) this.#start(this.#tools.addresses.relay, access);
+    if (access?.phones.length && !this.#host && !this.#ending) this.#start(this.#tools.addresses.relay, access);
   }
 
   /** Zeigt einen neuen QR-Code. */
   async pair(): Promise<PhoneSetup> {
     if (!this.#tools.addresses) return this.setup;
-    const host = this.#host ?? this.#start(this.#tools.addresses.relay, await newPhoneAccess());
+    const fresh = this.#host ? undefined : await newPhoneAccess();
+    if (this.#ending) return this.setup;
+    const host = this.#host ?? this.#start(this.#tools.addresses.relay, fresh ?? await newPhoneAccess());
     const url = `${new URL(this.#tools.addresses.app).href}#${host.pair()}`;
     return { ...this.#now, code: { url, rows: qrCode(url).map((row) => row.map(Number).join('')) } };
   }
@@ -70,8 +74,8 @@ export class Phones {
 
   close(): void { this.#host?.close(); this.#host = undefined; }
 
-  /** Vor dem Beenden: trennen und Entferntes sicher vergessen. */
-  async end(): Promise<void> { this.close(); await this.#keeper.end(); }
+  /** Vor dem Beenden: trennen und Entferntes sicher vergessen. Die Liste bleibt, denn solange die Oberfläche noch antwortet, kann der Nutzer ein Handy entfernen. Danach braucht es einen zweiten Aufruf. */
+  async end(): Promise<void> { this.#ending = true; this.#host?.close(); await this.#keeper.end(); }
 
   #start(relay: string, access: PhoneAccess): PhoneHost {
     const host = this.#host = new PhoneHost({
