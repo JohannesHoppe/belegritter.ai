@@ -24,7 +24,7 @@ import { nextSteps, topics } from '../core/nextSteps.ts';
 import { documentLabel } from '../flow/viewDocument.ts';
 import { fuelStations } from '../core/catalog.ts';
 import { german, dayOf } from '../core/day.ts';
-import { euro, minComparisons, onlyCompanyCar, owedCents, storedAmount } from '../core/decide.ts';
+import { euro, minComparisons, onlyCompanyCar, owedCents, remindOfUsual, storedAmount } from '../core/decide.ts';
 import { monthLabel, openPeriod, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { accountFor, feeAccount, isFee, isTaxOffice, isWage, loanParts, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule } from '../core/rules.ts';
@@ -948,7 +948,7 @@ export class Chat {
     this.#outdate(id);
     this.#ask({
       text: twin ? `Der Beleg von ${row.supplier} ist vielleicht doppelt. Soll ich ihn trotzdem buchen?` : `Soll ich diesen Beleg von ${row.supplier} so buchen?`, show: questionsToShow([row]), yes: twin ? 'Trotzdem buchen' : 'Beleg buchen',
-      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? mealLines(meal) : []), ...[...doubts, ...shares.filter(tooSmallForAsset).map((s) => `Bis 250 € netto ist das sofort eine Ausgabe. ${s.category} zählt in Lexware zum Anlagevermögen und passt dafür nicht.${s.category === 'Software' ? '' : ' Besser ist Werkzeuge und Kleingeräte.'}`)].map((d) => `Bedenke: ${d}`), ...(asset ? [toDepreciate] : [])],
+      items: [`${label}${row.date ? `, ${german(row.date)}` : ''}`, ...parts, ...as, ...(needsMeal && meal ? mealLines(meal) : []), ...[...doubts, ...shares.filter(tooSmallForAsset).map((s) => `Bis 250 € netto ist das sofort eine Ausgabe. ${s.category} zählt in Lexware zum Anlagevermögen und passt dafür nicht.${s.category === 'Software' ? '' : ' Besser ist Werkzeuge und Kleingeräte.'}`)].map((d) => remindOfUsual(d, shares.map((s) => s.category))), ...(asset ? [toDepreciate] : [])],
     }, { kind: 'question', id, label, ...(asset ? { asset } : {}), as: [...new Set(shares.map((s) => s.category))].join(' und '), ...named, ...(model ? { model } : {}), ...(needsMeal && meal ? { meal } : {}) });
   }
 

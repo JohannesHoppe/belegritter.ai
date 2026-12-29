@@ -51,6 +51,7 @@ const everyday: [string, RegExp][] = [
   ['Von der Kreditrate der Burgbank am 14.12. sind 45,20 Euro Zinsen', /splitLoan.*2026-12-14.*4520|splitLoan.*4520.*2026-12-14/],
   ['Bei der Tankstelle am 14.12. waren 15 Euro privat', /splitPrivate.*2026-12-14.*1500|splitPrivate.*1500.*2026-12-14/],
   ['Die Burg Zinne hat immer noch nicht bezahlt. Schick ihr ne Mahnung mit 5 Euro Gebühr', /remind.*dunning.*500/],
+  ['Schreib der Burg Zinne, dass noch was von der Rechnung fehlt und dass wir kein Skonto vereinbart haben', /"remind".*"note":"[^"]*Skonto/],
   ['Wer schuldet mir noch Geld?', /openInvoices/],
   ['Schick das Angebot AG-7 an die Burg Zinne raus', /sendDocument.*quotation/],
   ['Mach aus dem Angebot der Burg Zinne eine Rechnung', /invoiceFromQuote.*invoice/],

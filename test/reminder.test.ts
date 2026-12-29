@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LexwareError, type PublicApi } from '../src/lexware/publicApi.ts';
-import type { ReminderWish } from '../src/core/reminder.ts';
+import { writeReminder, type ReminderWish } from '../src/core/reminder.ts';
 import { createReminder, planReminder, readLetters, resolveReminders, type ReminderPlan } from '../src/lexware/reminder.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 
@@ -132,4 +132,13 @@ test('ist schon ein Teil bezahlt, nennt das Schreiben beide Beträge und fordert
   const { introduction, totalCents } = await planReminder(api, 'r7', { kind: 'reminder', feeCents: 0 }, '2026-12-20');
   assert.match(introduction, /Offen sind noch 71,40.€ von 171,40.€\./);
   assert.equal(totalCents, 7140);
+});
+
+test('wer einen Teil bezahlt hat, liest nichts von Vergessen, und was der Nutzer sagen will, steht zwischen Betrag und Bitte', () => {
+  const facts = { number: 'RE-7', date: '2026-12-13', due: '2026-12-27', openCents: 4900, earlier: [] }, partly = { ...facts, grossCents: 107000 }, note = 'Die Abgabe tragen Sie selbst.';
+  const text = (wish: ReminderWish, about: Parameters<typeof writeReminder>[1] = partly) => writeReminder(wish, about).introduction.replaceAll('\u00a0', ' ').split(' fällig. ')[1];
+  assert.equal(text({ kind: 'reminder', feeCents: 0 }), 'Offen sind noch 49,00 € von 1.070,00 €. Bitte überweisen Sie den Rest in den nächsten Tagen.');
+  assert.equal(text({ kind: 'reminder', feeCents: 0, note }), 'Offen sind noch 49,00 € von 1.070,00 €. Die Abgabe tragen Sie selbst. Bitte überweisen Sie den Rest in den nächsten Tagen.');
+  assert.match(text({ kind: 'reminder', feeCents: 0 }, facts)!, /Sicher ist es nur untergegangen/);
+  assert.equal(text({ kind: 'dunning', feeCents: 500, payUntil: '2027-01-12', note }), 'Bisher sind noch 49,00 € von 1.070,00 € offen. Die Abgabe tragen Sie selbst. Dazu kommt eine Mahngebühr von 5,00 €. Bitte überweisen Sie 54,00 € bis zum 12.01.2027.');
 });

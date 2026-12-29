@@ -211,7 +211,7 @@ test('was Kunden trifft, geht auf Wunsch des Nutzers oder als begründeter Vorsc
 });
 
 test('abgestellte Vorschläge lässt der Code nicht durch, einen Auftrag schon', async () => {
-  const step = (auftrag: string) => ({ tool: 'zahlungserinnerung', input: { auftrag, begruendung: 'Die Rechnung ist seit Wochen überfällig.', art: 'erinnerung', kunde: 'Burg Zinne', rechnungsnummer: '', gebuehr: 0, zahlbarBis: null } });
+  const step = (auftrag: string) => ({ tool: 'zahlungserinnerung', input: { auftrag, begruendung: 'Die Rechnung ist seit Wochen überfällig.', art: 'erinnerung', kunde: 'Burg Zinne', rechnungsnummer: '', gebuehr: 0, zahlbarBis: null, hinweis: null } });
   let muted: Proposal[] = [];
   const mutes = { list: () => muted, set: (what: Proposal, off: boolean) => { muted = off ? [...muted, what] : muted.filter((m) => m !== what); } };
   const ranFor = async (first: unknown, text: string, unasked = false) => {
@@ -398,7 +398,8 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
     ['kasse_eintragen', { art: 'privat_eingelegt', name: '', nummer: '', betrag: 50, am: null }, { command: 'cashEntry', move: 'in', cents: [5000] }],
     ['serie_aendern', { kunde: 'Burg Zinne', betrag: null, weiterAb: null }, { command: 'changeSeries', name: 'Burg Zinne' }],
     ['serienrechnung', { kunde: 'Burg Zinne', nummer: '', neueste: true, rhythmus: 'monatlich', ab: '2027-02-01', bis: '2027-12-31' }, { command: 'seriesInvoice', name: 'Burg Zinne', newest: true, wish: { interval: 'monatlich', first: '2027-02-01', last: '2027-12-31' } }],
-    ['zahlungserinnerung', { art: 'mahnung', kunde: '', rechnungsnummer: 'RE-1007', gebuehr: 5, zahlbarBis: null }, { command: 'remind', number: 'RE-1007', wish: { kind: 'dunning', feeCents: 500, payUntil: '2027-01-09' } }],
+    ['zahlungserinnerung', { art: 'mahnung', kunde: '', rechnungsnummer: 'RE-1007', gebuehr: 5, zahlbarBis: null, hinweis: null }, { command: 'remind', number: 'RE-1007', wish: { kind: 'dunning', feeCents: 500, payUntil: '2027-01-09' } }],
+    ['zahlungserinnerung', { art: 'erinnerung', kunde: '', rechnungsnummer: 'RE-1007', gebuehr: 0, zahlbarBis: null, hinweis: ' Den Abzug tragen Sie selbst ' }, { command: 'remind', number: 'RE-1007', wish: { kind: 'reminder', feeCents: 0, note: 'Den Abzug tragen Sie selbst.' } }],
     ['kontakt_anlegen', { name: 'Burg Zinne', rolle: 'kunde', art: 'firma', anrede: 'keine', ...place, strasse: 'Am Wall 3', plz: '12345', ort: 'Musterstadt' }, { command: 'addContact', name: 'Burg Zinne', role: 'customer', facts: { address: { street: 'Am Wall 3', zip: '12345', city: 'Musterstadt' } } }],
     ['entwurf_wie_letztes_mal', { art: 'angebot', kunde: 'Burg Zinne', kundeIstNeu: false, vorlageVon: '', aendern: [{ bezeichnung: 'Workshop', ...keep, menge: 3 }], streichen: [], neu: [], gesamtrabatt: { art: 'bleibt', wert: 0 }, leistungstag: '2026-12-01', leistungsende: '2026-12-20', ...place }, { command: 'draftLikeLast', kind: 'quotation', customer: 'Burg Zinne', isNew: false, facts: {}, serviceDay: '2026-12-01', serviceUntil: '2026-12-20', changes: { change: [{ item: 'Workshop', quantity: 3 }], remove: [], add: [] } }],
     ['entwurf_aendern', { kennung: 'invoice/d1/4', aendern: [{ nummer: 1, ...keep, preisJeEinheit: 850 }], streichen: [2], neu: [], gesamtrabatt: { art: 'keiner', wert: 0 } }, { command: 'changeDraft', id: 'd1', kind: 'invoice', version: 4, fields: { change: [{ at: 0, unitCents: 85_000 }], remove: [1], add: [], discount: { cents: 0 } } }],
@@ -410,6 +411,9 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
     ['kontakt_aendern', { name: 'Burg Zinne', kundennummer: '', ...place, strasse: 'Am Wall 3' }, /gehören Straße/],
     ['entwurf_aendern', { kennung: 'd1', aendern: [], streichen: [], neu: [], gesamtrabatt: { art: 'bleibt', wert: 0 } }, /Kennung kenne ich nicht/],
     ['geld_zwischen_konten', { betrag: null, tag: null, kasse: 'bank_an_kasse' }, /nur mit einem Betrag/],
+    ['zahlungserinnerung', { art: 'erinnerung', kunde: '', rechnungsnummer: 'RE-1007', gebuehr: 0, zahlbarBis: null, hinweis: 'Es fehlen noch 49 €.' }, /Betrag im Hinweis/],
+    ['zahlungserinnerung', { art: 'erinnerung', kunde: '', rechnungsnummer: 'RE-1007', gebuehr: 0, zahlbarBis: null, hinweis: 'Den Abzug tragen Sie. Bitte überweisen Sie den Rest.' }, /Bitte um Zahlung/],
+    ['zahlungserinnerung', { art: 'erinnerung', kunde: '', rechnungsnummer: 'RE-1007', gebuehr: 0, zahlbarBis: null, hinweis: 'Den Abzug tragen Sie. Bitte gleichen Sie das aus.' }, /Bitte um Zahlung/],
     ['monat_auswerten', { nurNachsehen: false, monat: 'November' }, /./],
     ['zeitraum_auswerten', { nurNachsehen: false, vonMonat: '2026-12', bisMonat: '2026-01', name: '', kategorie: '' }, /vor dem ersten/],
   ] as const) await assert.rejects(async () => tools[name]!.run(input, reach), why, name);

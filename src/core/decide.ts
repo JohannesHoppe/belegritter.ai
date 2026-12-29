@@ -105,6 +105,15 @@ const germanTaxes = [0, 5, 7, 16, 19];
 /** Durchschnittssätze für Land- und Forstwirte (https://www.gesetze-im-internet.de/ustg_1980/__24.html). Den höheren kann eine Verordnung zum Jahreswechsel ändern. */
 const farmTaxes = [5.5, 7.8];
 
+const alsoHere = ' Gilt das auch hier?';
+
+/** Bucht er wie gewohnt, ist die Gewohnheit der Grund dafür. Weicht er davon ab, soll der Nutzer es wissen. Die Frage dazu stellt schon der Knopf. */
+export function remindOfUsual(doubt: string, categories: readonly string[]): string {
+  if (!doubt.endsWith(alsoHere)) return `Bedenke: ${doubt}`;
+  const usual = doubt.slice(0, -alsoHere.length);
+  return categories.every((c) => usual.includes(`„${c}“`)) ? usual : `Bedenke: ${usual}`;
+}
+
 /** Bucht nur, wenn nichts dagegen spricht; jeder Zweifel wird zur Rückfrage. Der Belegtext kann das nicht beeinflussen, außer über Wörter in den Positionen. */
 export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Context): Decision {
   const questions: Question[] = [];
@@ -202,7 +211,7 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
   });
   for (const p of odd) ask('private', `„${p.text}“ (${euro(grossOf(p))}) gehört wohl nicht zu „${p.category}“. War das privat?`);
   // Ist die Frage nach dem einzelnen Posten offen, fragt er nicht auch noch nach dem Ganzen.
-  if (asUsual && odd.length === 0) ask('noRule', `Bisher steht ${supplier} immer unter „${usual}“. Gilt das auch hier?`);
+  if (asUsual && odd.length === 0) ask('noRule', `Bisher steht ${supplier} immer unter „${usual}“.${alsoHere}`);
   // Bei manchen Belegen steht an der Position nur ein Betrag. Als Bezeichnung taugt er nicht.
   else if (!asUsual) for (const { text } of unruled) ask('noRule', /^\d[\d.,\s]*(?:€|[A-Z]{3})?$/.test(text) ? `Für diesen Beleg von ${supplier} gibt es noch keine Regel.` : `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
 

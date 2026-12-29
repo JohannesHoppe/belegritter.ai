@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, sharesAs, toldReceipt, type Booked, type Context, type Position, type Reason, type Receipt } from '../src/core/decide.ts';
+import { decide, remindOfUsual, sharesAs, toldReceipt, type Booked, type Context, type Position, type Reason, type Receipt } from '../src/core/decide.ts';
 import { describeRule } from '../src/core/describeRule.ts';
 import { checkRule, type BookRule, type Rule } from '../src/core/rules.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
@@ -334,4 +334,11 @@ test('kürzt lange Aufzählungen nur dort, wo niemand etwas übersetzt hat', () 
   assert.match(describeRule(rule, { brief: true }), /von „Burg“, „Turm“, „Tor“ und 3 weiteren buche/);
   assert.match(describeRule(rule), /„Graben“ oder „Zinne“/);
   assert.match(describeRule({ ...rule, when: { suppliers: stations.slice(0, 5) } }, { brief: true }), /„Wall“ oder „Graben“/);
+});
+
+test('bucht er wie gewohnt, ist das der Grund und kein Bedenken, weicht er ab, sagt er es', () => {
+  const usual = 'Bisher steht Turmfunk immer unter „Miete/Pacht“. Gilt das auch hier?';
+  assert.equal(remindOfUsual(usual, ['Miete/Pacht']), 'Bisher steht Turmfunk immer unter „Miete/Pacht“.');
+  assert.equal(remindOfUsual(usual, ['Wareneinkauf']), 'Bedenke: Bisher steht Turmfunk immer unter „Miete/Pacht“.');
+  assert.equal(remindOfUsual('Der Betrag ist ungewöhnlich hoch.', ['Miete/Pacht']), 'Bedenke: Der Betrag ist ungewöhnlich hoch.');
 });
