@@ -49,3 +49,9 @@ export function fileStore(path?: string): AccessStore {
     write: () => Promise.reject(new Error('So gestartet, merkt sich der Belegritter den Schlüssel nicht und fragt beim nächsten Start wieder.')),
   };
 }
+
+/** Merkt sich etwas nur, bis der Belegritter endet. Danach ist alles vergessen. */
+export function memoryStore(): AccessStore {
+  let kept: Access | undefined;
+  return { read: () => Promise.resolve(kept), write: (value) => { kept = value; return Promise.resolve(); } };
+}

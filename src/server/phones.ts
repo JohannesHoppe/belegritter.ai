@@ -11,17 +11,19 @@ export interface PhoneAddresses { relay: string; app: string }
 /** Ohne beide Adressen gibt es den Zugang vom Handy nicht. */
 export const phoneAddresses = ({ BELEGRITTER_VERMITTLER: relay, BELEGRITTER_HANDY: app }: NodeJS.ProcessEnv): PhoneAddresses | undefined => relay && app ? { relay, app } : undefined;
 
+const stillPaired = (names: string[]) => `Noch nicht gestrichen: ${names.join(', ')}. Der Zugang ist gesperrt, solange der Belegritter läuft. Nach einem Neustart wäre er wieder offen. Bitte noch einmal streichen.`;
+
 /** Der Zugang vom Handy. Aus, bis der Nutzer ein Handy koppelt; bis dahin spricht Belegritter nicht mit dem Vermittler. */
 export class Phones {
   readonly #tools: { addresses: PhoneAddresses | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number };
-  #local: Local | undefined; #host: PhoneHost | undefined; #message: string | undefined;
+  #local: Local | undefined; #host: PhoneHost | undefined;
 
   constructor(tools: { addresses: PhoneAddresses | undefined; access: AccessStore; changed: () => void; today?: () => string; retryMs?: number }) { this.#tools = tools; }
 
   get setup(): PhoneSetup { return this.#tools.addresses ? this.#now : { state: 'unavailable' }; }
 
   get #now(): Extract<PhoneSetup, { online: boolean }> {
-    return { state: this.#host ? 'on' : 'off', online: this.#host?.online ?? false, phones: this.#host?.phones.map(({ shared, ...rest }) => ({ id: shared, ...rest })) ?? [], ...(this.#host?.asking ? { asking: this.#host.asking } : {}), ...(this.#message ? { message: this.#message } : {}) };
+    return { state: this.#host ? 'on' : 'off', online: this.#host?.online ?? false, phones: this.#host?.phones.map(({ shared, ...rest }) => ({ id: shared, ...rest })) ?? [], ...(this.#host?.asking ? { asking: this.#host.asking } : {}), ...(this.#host?.unsaved.length ? { message: stillPaired(this.#host.unsaved) } : {}) };
   }
 
   /** Beim Start: verbinden, falls schon ein Handy gekoppelt ist. */
@@ -44,7 +46,10 @@ export class Phones {
   /** Beide Geräte zeigen dieselbe Zahl, das Handy darf herein. */
   async confirm(number: string): Promise<PhoneSetup> {
     if (this.#host?.asking?.number !== number) throw new Refused('phone', 'Das Handy wartet nicht mehr. Lass dir bitte einen neuen QR-Code zeigen.');
-    await this.#host.confirm(number);
+    try { await this.#host.confirm(number); } catch (error) {
+      if (this.#host?.phones.length === 0) this.close();
+      throw new Refused('phone', `Das Handy ist nicht gekoppelt, weil sich das nicht speichern ließ. ${explain(error)}`);
+    }
     return this.setup;
   }
 
@@ -56,8 +61,8 @@ export class Phones {
   }
 
   async remove(id: string): Promise<PhoneSetup> {
-    await this.#host?.remove(id);
-    if (this.#host?.phones.length === 0) { this.close(); await keep(this.#tools.access, 'phones', undefined); }
+    try { await this.#host?.remove(id); } catch (error) { throw new Refused('phone', `Das Streichen ließ sich nicht speichern. ${explain(error)}`); }
+    if (this.#host?.phones.length === 0) this.close();
     this.#tools.changed();
     return this.setup;
   }
@@ -68,8 +73,7 @@ export class Phones {
     const host = this.#host = new PhoneHost({
       relay, access, today: this.#tools.today ?? (() => dayOf()), ...(this.#tools.retryMs === undefined ? {} : { retryMs: this.#tools.retryMs }),
       local: (request) => this.#local!(request),
-      // Lässt sich nichts sicher ablegen, gilt die Kopplung, bis der Belegritter endet.
-      keep: (next) => keep(this.#tools.access, 'phones', next).then(() => { this.#message = undefined; }, (error: unknown) => { this.#message = explain(error); }),
+      keep: (next) => keep(this.#tools.access, 'phones', next.phones.length ? next : undefined),
       changed: this.#tools.changed,
     });
     void host.run();
