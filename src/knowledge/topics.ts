@@ -82,6 +82,12 @@ export const topics = {
     sources: ['estg/__11', 'ustg_1980/__15', 'https://datenbank.nwb.de/Dokument/378652_15___2/', '548165-festschreibung-richtig-gemacht'],
     words: 'letztes Jahr Vorjahr alte Rechnung vergessen gefunden nachträglich verspätet noch buchen Vorsteuer nachholen',
   },
+  kasse_diebstahl: {
+    title: 'Geld aus der Kasse gestohlen',
+    text: 'Gestohlenes Bargeld kann Betriebsausgabe sein, wenn feststeht, dass es dem Betrieb gehörte und dort wegkam. Dafür brauchst du ein laufend geführtes Kassenbuch. Zähl die Kasse sofort, schreib Tag, Betrag und Hergang auf und erstatte Anzeige: Beides ist später dein Nachweis. Melde es auch der Versicherung, denn was sie zahlt, ist wieder eine Einnahme. Die Einnahmen des Tages bleiben in voller Höhe gebucht, zieh den Diebstahl nie davon ab. Erfasst wird der Verlust als eigener Beleg ohne Umsatzsteuer, bezahlt aus der Kasse. Welche Kategorie passt, sagt dir die Steuerberatung.',
+    sources: ['estg/__4', 'https://lexetius.com/1991,214'],
+    words: 'geklaut gestohlen Diebstahl Einbruch Kasse fehlt Bargeld weg Raub Verlust',
+  },
   uebernachtung_steuersatz: {
     title: 'Übernachtung: 7 oder 19 % Umsatzsteuer',
     text: 'Für kurze Aufenthalte in Ferienwohnung, Pension oder Hotel gelten 7 %. Dazu gehören auch Reinigung der Räume, Bettwäsche, Handtücher, Strom und ein mitgebrachtes Haustier, selbst wenn sie einzeln berechnet werden. Nicht dazu gehören Frühstück, Minibar, Wellness, Tagungsräume und ein extra vereinbarter Parkplatz, auch nicht im Pauschalpreis. Sie haben ihren eigenen Satz: Speisen 7 %, Getränke meist 19 %, der Parkplatz 19 %. Kleinunternehmer weisen gar keine Umsatzsteuer aus. Die dauerhafte Vermietung einer Wohnung ist steuerfrei.',
@@ -133,6 +139,18 @@ export const topics = {
     text: 'Liefert ein Unternehmen aus einem anderen EU-Land Ware ohne Umsatzsteuer, ist das ein innergemeinschaftlicher Erwerb. Der Käufer schuldet die deutsche Umsatzsteuer und zieht sie zugleich als Vorsteuer ab. Kleinunternehmer und Betriebe mit nur steuerfreien Umsätzen bekommen sie nicht zurück. Für sie beginnt das erst bei mehr als 12.500 € solcher Einkäufe im Jahr, außer sie haben dem Lieferanten ihre USt-IdNr. genannt. Eingetragen wird der Rechnungsbetrag, die 19 % sind vorbelegt. Schweiz und Großbritannien gehören nicht zur EU.',
     sources: ['548213-der-innergemeinschaftliche-erwerb', 'ustg_1980/__1a', 'ustg_1980/__19'],
   },
+  rechnung_ausland: {
+    title: 'Rechnung an einen Kunden im Ausland: Dienstleistung',
+    text: 'Ist der Kunde ein Unternehmen, etwa in Österreich oder der Schweiz, ist eine Dienstleistung in der Regel dort zu versteuern. Auf die Rechnung kommt dann keine deutsche Umsatzsteuer. Bei Kunden in der EU gehören „Steuerschuldnerschaft des Leistungsempfängers“ und die USt-IdNr. von euch beiden darauf, und die Leistung kommt in die Zusammenfassende Meldung, fällig am 25. nach dem Quartal. Ausnahmen gibt es unter anderem bei Arbeiten an Gebäuden und Grundstücken. Privatleute im Ausland bekommen meist eine normale Rechnung mit deutscher Umsatzsteuer. In Lexware: im Kontakt Land, USt-IdNr. und „Steuerfreie Rechnungen erlauben“ eintragen, dann oben rechts in der Rechnung „Innergemeinschaftliche Leistung“ oder „Dienstleistung Drittländer“ wählen.',
+    sources: ['ustg_1980/__3a', 'ustg_1980/__14a', 'ustg_1980/__18a', '547981-wie-erstelle-ich-steuerlich-besondere-rechnungen'],
+    words: 'Österreich Schweiz EU Kunde Firma ausländisch Reverse Charge Umsatzsteuer-ID netto Drittland USA schreiben',
+  },
+  ware_ins_ausland: {
+    title: 'Ware an einen Kunden im Ausland liefern',
+    text: 'Geht Ware an ein Unternehmen in einem anderen EU-Land, ist die Lieferung steuerfrei, wenn der Kunde seine gültige USt-IdNr. nennt, du nachweisen kannst, dass die Ware dort ankam, und du sie rechtzeitig in der Zusammenfassenden Meldung angibst. Auf die Rechnung gehören beide USt-IdNrn. und der Grund der Steuerbefreiung. Fehlt etwas davon, kann die Umsatzsteuer an dir hängen bleiben. Ware in ein Land außerhalb der EU, etwa die Schweiz, ist als Ausfuhr steuerfrei, auch an Privatleute, wenn du den Nachweis der Ausfuhr hast. In Lexware wählst du oben rechts in der Rechnung „Innergemeinschaftliche Lieferung“ oder „Ausfuhrlieferung an Drittländer“.',
+    sources: ['ustg_1980/__4', 'ustg_1980/__6a', 'ustg_1980/__6', 'ustg_1980/__14a', '547981-wie-erstelle-ich-steuerlich-besondere-rechnungen', '548262-zusammenfassende-meldung-zm'],
+    words: 'Österreich Schweiz EU Export Ausfuhr versenden verschicken innergemeinschaftliche Lieferung Zoll Kunde Firma Rechnung',
+  },
   verkauf_eu: {
     title: 'Verkauf an Privatleute im EU-Ausland',
     text: 'Für Waren und elektronische Dienstleistungen gilt oft die Umsatzsteuer des Ziellands. Mit dem One-Stop-Shop meldet man sie einmal im Quartal beim Bundeszentralamt für Steuern statt in jedem Land. Lexware Office kennt die Steuersätze und stellt die Daten bereit, übertragen muss der Nutzer sie selbst.',
@@ -158,9 +176,27 @@ export const topics = {
     text: 'Die Auszahlung ist keine Einnahme und die Tilgung keine Ausgabe, nur die Zinsen sind Kosten. Die Auszahlung bekommt die Kategorie Darlehen ohne Steuer. Eine Rate wird auf Tilgung und Darlehenszinsen aufgeteilt. Ein Darlehen, das der Betrieb jemand anderem gibt, kann Lexware Office nicht abbilden.',
     sources: ['548673-wie-erfasse-ich-mein-darlehen-kredit-und-die-dazugehorige-tilgung'],
   },
+  kunde_insolvent: {
+    title: 'Ein Kunde ist insolvent',
+    text: 'Mahnen bringt nichts mehr, offene Forderungen laufen nur noch über das Insolvenzverfahren. Melde sie schriftlich beim Insolvenzverwalter an und leg die Rechnung bei. Die Frist steht im Eröffnungsbeschluss, zwei Wochen bis drei Monate. Am Ende gibt es oft nur einen kleinen Teil, die Quote. Für die Umsatzsteuer gilt die Rechnung spätestens mit der Eröffnung ganz als verloren, auch wenn noch eine Quote kommen kann: Mit Soll-Versteuerung buchst du sie dann aus und holst dir die gemeldete Steuer zurück. Mit Ist-Versteuerung ist nichts zu berichtigen, das Ausbuchen hat Zeit. Eine Quote ist später eine Einnahme mit Umsatzsteuer. Hat der Kunde kurz vor dem Antrag noch gezahlt, kann der Verwalter das Geld unter Umständen zurückfordern. Dann hilft ein Anwalt.',
+    words: 'insolvent insolvenz insolvenzverwalter pleite konkurs quote insolvenztabelle',
+    sources: ['inso/__87', 'inso/__174', 'inso/__28', 'https://datenbank.nwb.de/Dokument/378652_17___1/', 'ustg_1980/__17', 'inso/__130', '548869-uneinbringliche-forderungen-ausbuchen'],
+  },
+  lieferant_insolvent: {
+    title: 'Ein Lieferant ist insolvent',
+    text: 'Offene Rechnungen bezahlst du nach der Eröffnung nicht mehr an den Lieferanten, dazu fordert der Eröffnungsbeschluss ausdrücklich auf. Das Geld geht an den Insolvenzverwalter. Prüf eine neue Bankverbindung, bevor du überweist, am besten mit einem Anruf unter einer Nummer, die du selbst herausgesucht hast. Die Vorsteuer aus einer Leistung, die du schon bekommen hast, bleibt dir. Hast du etwas angezahlt und nicht bekommen, meldest du das Geld beim Verwalter an, sofern er den Vertrag nicht doch noch erfüllt.',
+    words: 'lieferant insolvent lieferant pleite anzahlung verloren insolvenz',
+    sources: ['inso/__28', 'inso/__103', 'inso/__174', 'https://datenbank.nwb.de/Dokument/378652_17___1/'],
+  },
+  selbst_zahlungsunfaehig: {
+    title: 'Der eigene Betrieb kann nicht mehr zahlen',
+    text: 'Zahlungsunfähig ist, wer seine fälligen Rechnungen nicht mehr bezahlen kann. Bei einer GmbH oder UG muss die Geschäftsführung dann ohne Zögern Insolvenz beantragen, spätestens nach drei Wochen, bei Überschuldung nach sechs. Wer das versäumt, macht sich strafbar. Für Einzelunternehmer gilt diese Pflicht nicht. In beiden Fällen gilt: Sprich sofort mit einem Anwalt für Insolvenzrecht und deiner Steuerberatung, nicht erst, wenn das Konto leer ist. Ich kann dir zusammenstellen, was offen ist, was noch hereinkommt und was fällig wird.',
+    words: 'zahlungsunfähig überschuldet insolvenz anmelden selbst insolvent kann rechnungen nicht mehr bezahlen',
+    sources: ['inso/__17', 'inso/__15a'],
+  },
   forderungsausfall: {
     title: 'Rechnungen, die nie bezahlt werden',
-    text: 'Zahlt ein Kunde sicher nicht mehr, etwa wegen Insolvenz, erfolgloser Pfändung oder Verjährung, wird die Forderung ausgebucht, immer der ganze offene Rest. Lexware führt die Rechnung danach als bezahlt. In der EÜR ändert sich nichts, weil nie Geld kam. Bei der Umsatzsteuer kommt es darauf an: Mit Ist-Versteuerung ist nichts zu korrigieren. Mit Soll-Versteuerung wird die gemeldete Steuer in dem Zeitraum berichtigt, in dem ausgebucht wird. Ist der schon gemeldet, braucht es eine berichtigte Voranmeldung. Kommt später doch Geld, wird es als Einnahme gebucht. Wer bilanziert, lässt das am besten die Steuerberatung bewerten.',
+    text: 'Zahlt ein Kunde sicher nicht mehr, etwa nach erfolgloser Pfändung oder Verjährung, oder ist er insolvent, wird die Forderung ausgebucht, immer der ganze offene Rest. Lexware führt die Rechnung danach als bezahlt. In der EÜR ändert sich nichts, weil nie Geld kam. Bei der Umsatzsteuer kommt es darauf an: Mit Ist-Versteuerung ist nichts zu korrigieren. Mit Soll-Versteuerung wird die gemeldete Steuer in dem Zeitraum berichtigt, in dem ausgebucht wird. Ist der schon gemeldet, braucht es eine berichtigte Voranmeldung. Kommt später doch Geld, wird es als Einnahme gebucht. Wer bilanziert, lässt das am besten die Steuerberatung bewerten.',
     sources: ['548869-uneinbringliche-forderungen-ausbuchen', 'ustg_1980/__17'],
   },
   skonto: {

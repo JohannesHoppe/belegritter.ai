@@ -1,5 +1,6 @@
 import { filingDays, taxDays } from '../core/filingDay.ts';
 import { z } from 'zod';
+import { proposalNames, proposals, type Proposal } from '../core/muted.ts';
 import type { ItemsWish, NamedItemsWish } from '../core/applyItems.ts';
 import type { Position } from '../core/changeItems.ts';
 import { calculate } from '../core/calculate.ts';
@@ -40,6 +41,10 @@ export interface Reach {
   today: string;
   /** Führt einen Auftrag aus. Was etwas ändert, fragt vorher den Nutzer. `title` steht im Gespräch, falls er warten muss. `unheard` sind Angaben, die sich das Modell selbst dazugedacht hat. */
   run: (order: Order, title: string, unheard?: string[]) => Promise<Shown[]>;
+  /** Was er auf Wunsch des Nutzers nicht mehr von sich aus vorschlägt. */
+  mutes?: { list: () => Proposal[]; set: (what: Proposal, off: boolean) => void };
+  /** Der Belegritter meldet sich von selbst, der Nutzer hat nichts gesagt. */
+  unasked?: boolean;
   /** Im Übungsbetrieb ist alles erfunden, und manches fehlt. */
   practice?: boolean;
   /** Was der Assistent über diesen Betrieb wissen muss, in ganzen Sätzen. */
@@ -88,7 +93,7 @@ export interface Reach {
 export type Effect = 'antwortet' | 'zeigt' | 'fragt' | 'merkt';
 /** Was ein Werkzeug zurückgibt: gezeigte Nachrichten oder Daten nur für das Modell. */
 export type Result = { shown: Shown[] } | { data: object };
-export interface Tool { effect: Effect; description: string; fields: z.ZodObject; /** Ein Fehler geht als Satz an das Modell zurück. */ run: (input: unknown, reach: Reach) => Promise<Result> }
+export interface Tool { effect: Effect; description: string; fields: z.ZodObject; /** Trifft Kunden oder fertige Rechnungen. Die KI führt an, womit der Nutzer es verlangt hat, oder begründet ihren Vorschlag. */ justified?: true; /** Ein Fehler geht als Satz an das Modell zurück. */ run: (input: unknown, reach: Reach) => Promise<Result> }
 
 function define<F extends z.ZodObject>(effect: Effect, description: string, fields: F, run: (input: z.infer<F>, reach: Reach) => Result | Promise<Result>): Tool {
   return { effect, description, fields, run: async (input, reach) => run(fields.parse(input), reach) };
@@ -190,7 +195,7 @@ const names = <T extends object>(of: T) => Object.keys(of) as [keyof T & string,
  * Alles, was der Assistent tun kann. Jedes Werkzeug steht genau hier, mit Beschreibung und festen Feldern:
  * Daraus entsteht, was das Modell liest, und `docs/werkzeuge.md`.
  */
-export const tools: Record<string, Tool> = {
+const catalog: Record<string, Tool> = {
   // Nachsehen und zeigen
   zeigen: orders('zeigt', 'Zeigen', 'Zeigt dem Nutzer den Überblick über alles Offene mit Namen und Beträgen, frisch aus Lexware, die Rückfragen, den Merkzettel oder die Hilfe.', z.object({ was: z.enum(names(views)), nurNachsehen }), ({ was }) => ({ command: views[was] })),
   beleg_zeigen: orders('zeigt', 'Belege suchen', 'Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutzer.', z.object({
@@ -265,7 +270,7 @@ export const tools: Record<string, Tool> = {
     return { command: 'changeDraft', id, kind: kind as OpenDraft['kind'], version: Number(version), fields: { change: f.aendern.map((a) => ({ at: a.nummer - 1, ...nowOf(a) })), remove: f.streichen.map((n) => n - 1), add: addedOf(f.neu), ...discountOf(f.gesamtrabatt) } };
   }),
   entwurf_fertigstellen: orders('fragt', 'Entwurf fertigstellen', 'Schließt einen Entwurf ab, ohne ihn zu verschicken. Danach lässt er sich nicht mehr einfach ändern.', z.object({ art: z.enum(names(salesTypes)), kunde: name }), (f) => ({ command: 'finishDraft', types: [salesTypes[f.art]], ...which({ name: f.kunde }) })),
-  entwurf_loeschen: orders('fragt', 'Entwurf löschen', 'Löscht einen Entwurf an Kunden endgültig. Fertige Belege lassen sich nicht löschen, eine fertige Rechnung wird storniert.', z.object({ art: z.enum(names(salesTypes)), kunde: name, nummer: z.string().describe('Nummer des Entwurfs. Leer: egal') }), (f) => ({ command: 'deleteDraft', types: [salesTypes[f.art]], ...which({ name: f.kunde, nummer: f.nummer }) })),
+  entwurf_loeschen: orders('fragt', 'Entwurf löschen', 'Löscht einen Entwurf an Kunden endgültig. Fertige Belege lassen sich nicht löschen, eine fertige Rechnung wird storniert. Findet ihn selbst und zeigt ihn vor dem Ja, sieh also nicht vorher nach.', z.object({ art: z.enum(names(salesTypes)), kunde: name, nummer: z.string().describe('Nummer des Entwurfs. Leer: egal') }), (f) => ({ command: 'deleteDraft', types: [salesTypes[f.art]], ...which({ name: f.kunde, nummer: f.nummer }) })),
   beleg_verschicken: orders('fragt', 'Verschicken', 'Schickt einen Beleg oder das letzte Mahnschreiben per E-Mail an den Kunden. Der Nutzer sieht vorher Empfänger und Text. Ein Entwurf wird dabei abgeschlossen.', z.object({ art: z.enum([...names(salesTypes), 'mahnschreiben']), kunde: name, nummer: z.string().describe('Belegnummer, beim Mahnschreiben die der Rechnung. Leer: egal') }),
     (f) => ({ command: 'sendDocument', ...which({ name: f.kunde, nummer: f.nummer }), types: f.art === 'mahnschreiben' ? [] : [salesTypes[f.art]], what: { rechnung: 'keine Rechnung', angebot: 'kein Angebot', auftragsbestaetigung: 'keine Auftragsbestätigung', lieferschein: 'keinen Lieferschein', gutschrift: 'keine Gutschrift', abschlagsrechnung: 'keine Abschlagsrechnung', mahnschreiben: '' }[f.art], ...given({ letter: yes(f.art === 'mahnschreiben') }) })),
   beleg_weiterfuehren: orders('fragt', 'Beleg weiterführen', 'Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Beleg. Die Rechnung wird ein Entwurf, Auftragsbestätigung und Lieferschein sind gleich fertig. Will der Nutzer etwas anders als im vorhandenen Beleg, etwa eine andere Menge, trag es gleich hier ein, nicht erst danach. Positionen und Einzelpreise liest es selbst aus dem vorhandenen Beleg und zeigt alles vor dem Ja: Frag nicht danach.', z.object({ zu: z.enum(['rechnung', 'auftragsbestaetigung', 'lieferschein']), aus: z.enum(['angebot', 'auftragsbestaetigung', 'rechnung', 'egal']), kunde: name, nummer: z.string().describe('Nummer des vorhandenen Belegs. Leer: egal'), aendern: anderes, streichen, neu, gesamtrabatt, ...leistung, termine: z.number().int().positive().nullable().describe('Nur bei Rechnungen: Wie viele einzelne Termine der Nutzer aufgezählt hat, bei „am 1., 8. und 15.“ also 3. null: keine aufgezählt, oder er hat die Menge schon bestätigt'), ...ziel }),
@@ -387,6 +392,13 @@ export const tools: Record<string, Tool> = {
   kontakt_archivieren: orders('fragt', 'Kontakte archivieren', 'Legt doppelte Kontakte oder einen bestimmten ins Archiv oder holt einen zurück. Belege bleiben.', z.object({ aktion: z.enum(['doppelte_archivieren', 'einen_archivieren', 'zurueckholen']), name, kundennummer: z.string().describe('Bei mehreren gleichen Namen, sonst leer') }), (f) => ({ command: 'archiveContact', ...which({ name: f.name, nummer: f.kundennummer }), ...given({ back: yes(f.aktion === 'zurueckholen'), doubled: yes(f.aktion === 'doppelte_archivieren') }) })),
 
   // Merken, planen, rechnen
+  vorschlaege_abstellen: define('merkt', 'Stellt ab, dass du etwas von dir aus vorschlägst, oder stellt es wieder an. Nimm es gleich, wenn der Nutzer solche Vorschläge nicht mehr will oder davon genervt ist, statt es nur zu versprechen. Mit „merken“ hielte sich das Programm nicht daran.', z.object({ was: z.array(z.enum(proposalNames)).min(1).describe('Nur, was er nennt. Will er gar keine Vorschläge mehr, nenn alle'), wieder: z.boolean().describe('true: wieder vorschlagen') }), ({ was, wieder }, { mutes }) => {
+    if (!mutes) throw new Error('Das geht hier nicht.');
+    const off = mutes.list(), changed = wieder ? was.filter((w) => off.includes(w)) : was;
+    if (changed.length === 0) return { data: { hinweis: 'Das war gar nicht abgestellt. Sag ihm, dass du es ohnehin vorschlägst.' } };
+    for (const what of changed) mutes.set(what, !wieder);
+    return { data: { [wieder ? 'wiederAn' : 'abgestellt']: changed.map((w) => proposals[w].what), hinweis: wieder ? 'Bestätige es in einem Satz.' : 'Bestätige es in einem Satz. Sag dazu, dass es auf dem Merkzettel steht und er es dort löschen kann, wenn er die Vorschläge wieder will.' } };
+  }),
   merken: orders('fragt', 'Merkzettel', 'Merkt sich etwas Allgemeines, das keine Regel zum Buchen ist. Auch dann, wenn der Nutzer sagt, du sollst dir etwas merken, und keinen Tag nennt. Schreib es so auf, wie du es dem Nutzer sagen würdest, mit du.', z.object({ text: z.string().min(1) }), ({ text }) => ({ command: 'remember', text })),
   wiedervorlage: define('merkt', 'Merkt sich, dass du an einem Tag von selbst auf etwas zurückkommst. Der Nutzer liest den Text mit: Sprich ihn darin mit du an und schreib nie „der Nutzer“.', z.object({ tag: day, text: z.string().min(5).max(1000) }), ({ tag: day, text }, { today, followUps }) => {
     if (day <= today) throw new Error('Der Tag muss in der Zukunft liegen.');
@@ -417,3 +429,11 @@ export const tools: Record<string, Tool> = {
   zuruecknehmen: define('merkt', 'Nimmt eine Frage oder einen Auftrag zurück, mit der Kennung aus „offen“.', z.object({ kennung: z.string() }), ({ kennung }, { works }) => ({ data: { ergebnis: works.withdraw(kennung) } })),
   weitermachen: define('merkt', 'Nur nach einem Halt des Nutzers: macht mit dem Unterbrochenen und Anstehenden weiter. Mit „verwerfen“ räumt es stattdessen alles davon ab.', z.object({ verwerfen: z.boolean() }), ({ verwerfen }, { works }) => ({ data: { ergebnis: works.goOn(verwerfen) } })),
 };
+
+/** Damit lässt sich ein Kunde verärgern oder etwas Fertiges verlieren. Die KI darf es vorschlagen, muss dann aber sagen, warum. */
+const grave = ['zahlungserinnerung', 'beleg_verschicken', 'entwurf_fertigstellen', 'entwurf_loeschen', 'beleg_weiterfuehren', 'angebot_beantwortet', 'abschlag_berechnen', 'schlussrechnung', 'serienrechnung', 'serie_aendern', 'rechnung_stornieren', 'gutschrift', 'forderung_ausbuchen', 'rueckzahlung_buchen', 'zuordnung_loesen', 'beleg_doppelt_loeschen', 'erechnung_reklamieren', 'kontakt_aendern', 'kontakt_archivieren'];
+const why = {
+  auftrag: z.string().describe('Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag'),
+  begruendung: z.string().describe('Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat'),
+};
+export const tools: Record<string, Tool> = Object.fromEntries(Object.entries(catalog).map(([name, tool]) => [name, grave.includes(name) ? { ...tool, justified: true, fields: z.object({ ...why, ...tool.fields.shape }) } : tool]));

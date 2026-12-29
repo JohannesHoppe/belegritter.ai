@@ -3,12 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { MockLanguageModelV4 } from 'ai/test';
-import { assistantWith, usualPrompt, type Steps, type Turn } from '../src/agent/assistant.ts';
+import { assistantWith, usualPrompt, type Past, type Steps, type Turn } from '../src/agent/assistant.ts';
 import { TooLong } from '../src/agent/ledger.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import { inventedIban } from '../testdaten/belege.ts';
 import type { SalesWish } from '../src/core/salesDraft.ts';
 import { tools } from '../src/agent/tools.ts';
+import { proposals, type Proposal } from '../src/core/muted.ts';
 import type { Order } from '../src/core/orders.ts';
 import { guideText } from '../src/agent/guides.ts';
 import { topicNames } from '../src/knowledge/topics.ts';
@@ -36,7 +37,7 @@ function turn(text: string, over: Partial<Turn> = {}): Turn {
   aliases.learn([{ name: 'Zita Amboss', also: ['Amboss'] }]);
   return { today: '2026-12-26', before: [{ by: 'user', text }], aliases, relearn: async () => {}, run: async () => [], said: () => '', drafts: async () => ({ drafts: [], more: 0 }), pitfalls: async () => [], categories: async () => ['Porto', 'Telekommunikation'], rules: () => [], search: () => [], questions: { left: () => [], list: () => [], book: async () => [], bookUsual: async () => [], tell: async () => [], askAgain: () => 0, show: () => {}, leave: async () => 0, send: async () => [] }, results: () => [], plan: { keep: (steps) => steps, finish: () => [] }, works: { list: () => [], withdraw: () => '', accept: async () => [], goOn: () => '' }, followUps: { list: () => [], add: () => {}, remove: () => false }, signal: new AbortController().signal, ...over };
 }
-const send = { tool: 'beleg_verschicken', input: { art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
+const send = { tool: 'beleg_verschicken', input: { auftrag: '[Person 1]', begruendung: '', art: 'angebot', kunde: '[Person 1]', nummer: 'AG-7' } };
 
 test('Namen von Personen verlassen den Rechner nicht, die Kommandos bekommen die echten, Firmen stehen offen da', async () => {
   const ran: unknown[] = [], { seen, assistant } = played([send, 'Das Angebot für [Person 1] liegt bereit.']);
@@ -178,6 +179,63 @@ test('was das Modell sich selbst dazudenkt, geht als Hinweis an die Frage, Gerec
   assert.deepEqual(await notes('Gestern Kundentermin, einfach 206 km', { tool: 'rechnen', input: { aufgabe: '206 * 2' } }, trip(412)), [undefined]);
 });
 
+test('was Kunden trifft, geht auf Wunsch des Nutzers oder als begründeter Vorschlag', async () => {
+  const cancel = (auftrag: string, begruendung = '') => ({ tool: 'rechnung_stornieren', input: { auftrag, begruendung, kunde: 'Burg Zinne', nummer: '', grund: '' } });
+  const talk = async (step: ReturnType<typeof cancel>, before: Past[], end = 'Gut.', unasked = false) => {
+    let ran = 0;
+    const { seen, assistant } = played([step, end]);
+    const answer = await assistant(turn('', { before, unasked, run: async () => { ran++; return [{ text: 'Soll ich?', waiting: true }]; } }));
+    return { ran, answer, seen: seen.at(-1)! };
+  };
+  const wish: Past[] = [{ by: 'user', text: 'Kannst du die Rechnung bitte stornieren?' }], asks: Past[] = [{ by: 'ritter', text: 'Soll ich sie stornieren?' }];
+  for (const [quote, before] of [['Kannst du die Rechnung bitte stornieren', wish], ['ja, mach das', [...wish, ...asks, { by: 'user', text: 'Ja mach das!' }]]] as [string, Past[]][]) {
+    const { ran, seen } = await talk(cancel(quote), before);
+    assert.equal(ran, 1, quote);
+    assert.match(seen, /antworte nur: NICHTS/);
+  }
+  // Der Satz des Belegritters, ein Hinweis des Programms und ein halbes Wort sind kein Auftrag. Ohne Begründung geht es dann nicht.
+  for (const [quote, before] of [['', wish], ['Storniere alles', wish], ['stornier', wish], ['Soll ich sie stornieren', [...wish, ...asks]], ['Storniere sie', [{ by: 'user', text: '(Hinweis vom Belegritter: Storniere sie)' }]]] as [string, Past[]][]) {
+    const { ran, seen } = await talk(cancel(quote), before);
+    assert.equal(ran, 0, quote);
+    assert.match(seen, /sag im Feld „begruendung“/);
+  }
+  // Schweigt er zu seinem Vorschlag, steht die Begründung da.
+  const why = 'Der Betrag ist falsch, und eine fertige Rechnung lässt sich nicht ändern.', wrong: Past[] = [{ by: 'user', text: 'In der Rechnung steht der falsche Betrag' }];
+  for (const [end, expected] of [['NICHTS', why], ['Fertige Rechnungen ändert man nicht.', 'Fertige Rechnungen ändert man nicht.']] as const) {
+    const { ran, answer, seen } = await talk(cancel('', why), wrong, end);
+    assert.deepEqual([ran, answer], [1, expected]);
+    assert.match(seen, /Die Antwort selbst fehlt noch/);
+  }
+  assert.equal((await talk(cancel('Kannst du die Rechnung bitte stornieren'), wish, 'Gut.', true)).ran, 0, 'meldet er sich von selbst, gilt kein alter Auftrag');
+  assert.equal((await talk(cancel('', why), wish, 'Gut.', true)).ran, 1);
+});
+
+test('abgestellte Vorschläge lässt der Code nicht durch, einen Auftrag schon', async () => {
+  const step = (auftrag: string) => ({ tool: 'zahlungserinnerung', input: { auftrag, begruendung: 'Die Rechnung ist seit Wochen überfällig.', art: 'erinnerung', kunde: 'Burg Zinne', rechnungsnummer: '', gebuehr: 0, zahlbarBis: null } });
+  let muted: Proposal[] = [];
+  const mutes = { list: () => muted, set: (what: Proposal, off: boolean) => { muted = off ? [...muted, what] : muted.filter((m) => m !== what); } };
+  const ranFor = async (first: unknown, text: string, unasked = false) => {
+    let ran = 0;
+    const { seen, assistant } = played([first as ReturnType<typeof step>, 'Gut.']);
+    await assistant(turn(text, { mutes, unasked, run: async () => { ran++; return [{ text: 'Soll ich?', waiting: true }]; } }));
+    return [ran, seen] as const;
+  };
+  assert.equal((await ranFor(step(''), 'Hat sie bezahlt?'))[0], 1);
+  await ranFor({ tool: 'vorschlaege_abstellen', input: { was: ['erinnerung'], wieder: false } }, 'Hör auf, mir immer Mahnungen vorzuschlagen');
+  assert.deepEqual(muted, ['erinnerung']);
+  const [ran, seen] = await ranFor(step(''), 'Hat sie bezahlt?');
+  assert.equal(ran, 0);
+  assert.match(seen.at(-1)!, /nicht vorgeschlagen bekommen/);
+  assert.equal((await ranFor(step(''), 'Hinweis', true))[0], 0);
+  assert.equal((await ranFor(step('Schick ihr eine Mahnung'), 'Schick ihr eine Mahnung!'))[0], 1);
+  await ranFor({ tool: 'vorschlaege_abstellen', input: { was: ['erinnerung'], wieder: true } }, 'Schlag sie wieder vor');
+  assert.equal((await ranFor(step(''), 'Hat sie bezahlt?'))[0], 1);
+});
+
+test('jeder abstellbare Vorschlag gehört zu einem Werkzeug, das seinen Vorschlag begründen muss', () => {
+  for (const { tools: names } of Object.values(proposals)) for (const name of names) assert.equal(tools[name]?.justified, true, name);
+});
+
 test('von einer langen Liste bekommt das Modell den Anfang und die Zahl', async () => {
   const { seen, assistant } = played([send, 'Gut.']);
   await assistant(turn('Schick Zita Amboss das Angebot', { run: async () => [{ id: 1, text: 'Das habe ich gemacht:', items: Array.from({ length: 75 }, (_, i) => `Zeile ${i + 1}.`), waiting: false }] }));
@@ -304,8 +362,9 @@ test('der eigene Startprompt ersetzt den mitgelieferten ab der nächsten Nachric
 test('was der Nutzer über seinen Betrieb schreibt, geht mit jeder Nachricht mit, aber ohne Namen von Personen', async () => {
   const seen: string[] = [];
   const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async ({ prompt }) => { seen.push(JSON.stringify(prompt)); return { content: [{ type: 'text', text: 'Gut.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }; } }));
-  await assistant(turn('Hallo', { business: 'Betriebsart Laden: Jeden Tag ein Kassenabschluss.', about: 'Ich führe den Laden mit Zita Amboss.' }));
+  await assistant(turn('Hallo', { business: 'Betriebsart Laden: Jeden Tag ein Kassenabschluss.', mutes: { list: () => ['erinnerung'], set: () => {} }, about: 'Ich führe den Laden mit Zita Amboss.' }));
   assert.match(seen[0]!, /Betriebsart Laden: Jeden Tag.*So beschreibt der Nutzer seinen Betrieb: Ich führe den Laden mit \[Person 1\]\./);
+  assert.match(seen[0]!, /schlage dir Zahlungserinnerungen und Mahnungen nicht mehr von mir aus vor/);
   assert.doesNotMatch(seen[0]!, /Zita/);
 });
 

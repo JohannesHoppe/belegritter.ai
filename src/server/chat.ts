@@ -43,6 +43,7 @@ import type { OwnPayment } from '../lexware/payPrivately.ts';
 import { stateWord } from '../lexware/bookVoucher.ts';
 import { receiptLine, type DoubledReceipt } from '../lexware/deleteReceipt.ts';
 import type { DraftView, Lack } from '../lexware/finishDraft.ts';
+import { mutesNudge, type Proposal } from '../core/muted.ts';
 import type { ReminderPlan } from '../lexware/reminder.ts';
 import { compareBalance } from '../core/balance.ts';
 import type { ClosingPlan, DownPaymentPlan, Project } from '../lexware/downPayment.ts';
@@ -118,7 +119,7 @@ export type ChatTask =
   | { kind: 'deleteDraft'; draft: DraftView }
   | { kind: 'deleteReceipt'; doubled: DoubledReceipt }
   | { kind: 'likeLast'; template: Template; contact: { id?: string; name: string; edit?: ContactEdit }; texts: SalesTexts & Performed }
-  | { kind: 'mail'; mail: MailPreview }
+  | { kind: 'mail'; mail: MailPreview; /** Zu dieser Rechnung gehört das Mahnschreiben. */ invoice?: string }
   | { kind: 'cancel'; invoice: InvoiceView; reason: string }
   | { kind: 'followUp'; invoice: InvoiceView; follow: Follow }
   | { kind: 'fixRule'; fix: RuleFix }
@@ -159,7 +160,7 @@ export interface ChatTools {
 /** Der Tag stand schon anders in Lexware. */
 const isCorrected = (plan: TakingsPlan) => plan.vouchers.some((v) => v.was || v.correction);
 const goOnText = 'Weiterarbeiten';
-const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'writeOff', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'job' && task.order.job === 'exportMonth');
+const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'writeOff', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'carryForward' && task.target !== 'invoice') || (task.kind === 'job' && task.order.job === 'exportMonth');
 
 const maybePaidText = 'Achtung: Die Umsätze konnte ich gerade nicht lesen. Vielleicht hat der Kunde schon bezahlt.';
 
@@ -395,7 +396,7 @@ export class Chat {
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
-          today: today(), found: (topic) => { found = topic; }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
+          today: today(), unasked, mutes: this.mutes, found: (topic) => { found = topic; }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
           results: () => handOver(this.#results.splice(0)),
           overheard: () => {
             const said = store.list({ limit: remembered }).filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
@@ -650,6 +651,11 @@ export class Chat {
     remove: (id: number) => { const gone = this.#tools.followUps.remove(id); this.#tools.live.send({ type: 'changed', what: ['followUps'] }); return gone; },
   };
 
+  readonly mutes = {
+    list: () => this.#tools.notes.muted(),
+    set: (what: Proposal, off: boolean) => { this.#tools.notes.mute(what, off); this.#tools.live.send({ type: 'changed', what: ['notes'] }); },
+  };
+
   notes(): NoteRow[] { return this.#tools.notes.list(); }
   removeNote(id: number): void {
     this.#tools.notes.remove(id);
@@ -693,7 +699,7 @@ export class Chat {
   /** `atOnce`: Er passt genau zu dem, was der Nutzer gerade tut, und kommt deshalb auch, wenn es heute schon einen gab. */
   #hint(key: string, topic: string, text: string, atOnce = false): void {
     const { store, hints, today } = this.#tools;
-    if (!hints || hints.hinted(key) || (!atOnce && hints.hintedOn(today())) || store.waiting().length > 0) return;
+    if (!hints || hints.hinted(key) || (!atOnce && hints.hintedOn(today())) || store.waiting().length > 0 || this.mutes.list().includes('tipps')) return;
     hints.hint(key, today());
     this.#say({ text, sources: referencesOf([topic]) });
   }
@@ -715,7 +721,9 @@ export class Chat {
       // Solange er nachsieht, wartet der nächste Satz des Nutzers. Der Rest kommt in der nächsten Runde dran.
       const planned = followUps.list();
       let looked = 0;
+      const muted = this.mutes.list();
       for (const nudge of nudges) {
+        if (mutesNudge(muted, nudge.about)) continue;
         // Darauf kommt er an dem Tag zurück, den der Nutzer genannt hat.
         if (nudge.number && planned.some((f) => containsName(f.text, nudge.number!))) continue;
         if (++looked > 5) return;
@@ -1191,10 +1199,13 @@ export class Chat {
     const { workbench } = this.#tools;
     const only = await this.#overdue(which, (i) => i.reminder !== undefined, 'Zu welcher Rechnung gehört das Schreiben?');
     if (!only) return;
+    if ((only.receivedCents ?? 0) > 0) return this.#say({ text: this.#alreadyPaid(only), page: 'transactions' });
     const last = (await workbench.letters(only.id)).at(-1);
     if (!last) return this.#say({ text: `An ${only.customer} ist zu ${only.number ?? 'dieser Rechnung'} noch nichts geschrieben. Soll ich mahnen, sag es mir so: Mahn ${only.customer}.` });
-    await this.#offerMail({ id: last.id, kind: 'dunning' }, `das Schreiben „${last.title}“ vom ${german(last.date)}`, undefined, only.maybePaid ? [maybePaidText] : []);
+    await this.#offerMail({ id: last.id, kind: 'dunning' }, `das Schreiben „${last.title}“ vom ${german(last.date)}`, undefined, only.maybePaid ? [maybePaidText] : [], only.id);
   }
+
+  #alreadyPaid({ number, customer, receivedCents = 0 }: InvoiceRow): string { return `Zur Rechnung ${number ?? ''} liegen schon ${euro(receivedCents)} auf dem Konto. Das Schreiben an ${customer} verschicke ich deshalb nicht. Ordne die Zahlung zuerst zu.`.replace('  ', ' '); }
 
   async #splitPrivate(order: OrderOf<'splitPrivate'>): Promise<void> {
     const { workbench } = this.#tools;
@@ -2158,13 +2169,13 @@ export class Chat {
   }
 
   /** Zeigt die E-Mail, wie Lexware sie verschicken würde, und fragt. */
-  async #offerMail(order: MailOrder, what: string, view?: Viewable, notes: string[] = []): Promise<void> {
+  async #offerMail(order: MailOrder, what: string, view?: Viewable, notes: string[] = [], /** Beim Mahnschreiben die Rechnung. */ invoice?: string): Promise<void> {
     const { mail, before } = await this.#tools.workbench.previewMail(order), show = view ? { show: [view] } : {};
     if (mail.to.length === 0) return this.#say({ text: `Bei ${mail.customer} steht in Lexware keine E-Mail-Adresse. Sag sie mir, etwa so: Die E-Mail-Adresse von ${mail.customer} ist name@example.com. Danach sag noch einmal, dass ich ${what} verschicken soll.`, ...show });
     this.#ask({
       text: [`Soll ich ${what} an ${mail.customer}${mail.grossCents > 0 ? ` über ${euro(mail.grossCents)}` : ''} jetzt per E-Mail verschicken?`, mail.draft && 'Das ist noch ein Entwurf. Lexware schließt ihn mit dem Verschicken ab, danach lässt er sich nicht mehr einfach ändern.', before].filter(Boolean).join(' '),
       items: [...notes, `An: ${mail.to.join(', ')}`, `Betreff: ${mail.subject}`, `Text: ${mail.text}`, `Anhang: ${mail.attachments.join(', ')}`, ...(mail.customerLink ? ['Dazu ein Link, unter dem der Kunde den Beleg online sieht.'] : [])], known: [`Betreff: ${mail.subject}`, 'Den Text der E-Mail sieht nur der Nutzer.'], ...show, yes: 'Jetzt verschicken',
-    }, { kind: 'mail', mail });
+    }, { kind: 'mail', mail, ...(invoice ? { invoice } : {}) });
   }
 
   /** Mehrere Regeln aus einem Satz: Er zeigt alle, und ein Ja gilt für alle. */
@@ -2302,7 +2313,7 @@ export class Chat {
       }
       case 'remind':
         await workbench.remind(task.plan.invoiceId, task.plan);
-        return this.#say({ text: `${task.plan.title} an ${task.plan.customer}: liegt als Entwurf in Lexware. Soll ich das Schreiben verschicken, sag: Verschick die Mahnung zu ${task.plan.number}.`, page: 'log' });
+        return this.#say({ text: `${task.plan.title} an ${task.plan.customer}: liegt als Entwurf in Lexware. Soll ich das Schreiben verschicken, sag: Verschick die ${task.plan.title} zu ${task.plan.number}.`, page: 'log' });
       case 'split':
         await workbench.splitPrivate(task.transaction, task.partCents, task.shownCents);
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
@@ -2525,6 +2536,13 @@ export class Chat {
         return this.#say({ text: `${edit ? `${name} ist als Kunde angelegt, und ${invoice ? 'die Rechnung' : 'das Angebot'}` : invoice ? 'Die Rechnung' : 'Das Angebot'} liegt als Entwurf in Lexware. Passt alles, sag: Stell ${invoice ? 'die Rechnung' : 'das Angebot'} an ${name} fertig.`, ...(id ? { show: [{ kind: 'document' as const, id, label: `Entwurf für ${name}` }] } : {}), page: 'log' });
       }
       case 'mail':
+        if (task.invoice) {
+          // Zwischen Frage und Ja können Tage liegen. Wer inzwischen bezahlt hat, bekommt keine Mahnung.
+          await workbench.freshen();
+          const open = workbench.reports().invoices.find((i) => i.id === task.invoice);
+          if (!open) return this.#say({ text: `Die Rechnung ist inzwischen nicht mehr offen. Das Schreiben an ${task.mail.customer} habe ich deshalb nicht verschickt.` });
+          if ((open.receivedCents ?? 0) > 0) return this.#say({ text: this.#alreadyPaid(open), page: 'transactions' });
+        }
         await workbench.sendMail(task.mail);
         return this.#say({ text: `${task.mail.number} an ${task.mail.customer} ist verschickt.`, page: 'log' });
       case 'carryForward': {

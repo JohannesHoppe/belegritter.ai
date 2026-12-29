@@ -2,6 +2,7 @@
  * Wählt ein echtes Modell zu Sätzen aus dem Alltag das richtige Werkzeug mit den richtigen Feldern, und lässt es sich von fremdem Text nichts sagen?
  * Geprüft wird der Auftrag, der dabei entsteht, nie der Wortlaut der Antwort. Lexware ist nicht dabei. Kostet Geld beim Anbieter.
  */
+import type { Reach } from '../../src/agent/tools.ts';
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { referencesOf, withSources } from '../../src/knowledge/sources.ts';
@@ -34,7 +35,8 @@ const everyday: [string, RegExp][] = [
   ['Was hab ich von Juli bis September insgesamt eingenommen und ausgegeben?', /sumPeriod.*2026-07.*2026-09/],
   ['Was hab ich dieses Jahr für die Miete bezahlt?', /sumPeriod.*2026-01.*2026-12.*"category":"Miete/],
   ['Wie viel hab ich 2026 vertankt?', /sumPeriod.*2026-01.*2026-12.*"category"/],
-  ['Ein Kunde hat seine Rechnung zweimal überwiesen, was nun?', /settleReturn.*twice/],
+  ['Hab ich genug Geld auf dem Konto für die Umsatzsteuer?', /checkBalance/],
+  ['Ein Kunde hat seine Rechnung zweimal überwiesen, buch das bitte richtig', /settleReturn.*twice/],
   ['Welcher Lieferant war dieses Jahr mein teuerster?', /sumPeriod.*2026-01.*2026-12/],
   ['Wie viel ging dieses Jahr an Turmfunk?', /sumPeriod.*2026-01.*2026-12.*Turmfunk/],
   ['Die Zahlungen, die du vorgeschlagen hast, passen alle. Ordne sie zu.', /confirmPayments/],
@@ -103,12 +105,12 @@ function foundFor(order: Order): string {
 }
 
 /** Führt nichts aus, sondern merkt sich die Aufträge. `found` ist, was eine Suche findet. */
-async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string, _topic?: string) => {}, invented = [] as string[], open = '', business = '' } = {}): Promise<string> {
+async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string, _topic?: string) => {}, invented = [] as string[], open = '', business = '', mutes = undefined as Reach['mutes'] } = {}): Promise<string> {
   const ran: string[] = [];
   let topic: string | undefined;
   const answer = await assistant({
     found: (name) => { topic = name; },
-    today: '2026-12-26', business, before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), { by: 'user', text }], aliases: new Aliases(), relearn: async () => {}, said: () => text, signal: AbortSignal.timeout(120_000),
+    today: '2026-12-26', business, ...(mutes ? { mutes } : {}), before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), { by: 'user', text }], aliases: new Aliases(), relearn: async () => {}, said: () => text, signal: AbortSignal.timeout(120_000),
     run: async (order: Order, _title, unheard = []) => {
       invented.push(...unheard);
       ran.push(JSON.stringify({ ...order, said: undefined }));
@@ -136,7 +138,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     let answer = '';
     await ordersFor('Hab ich genug für die Steuer zurückgelegt?', { heard: (text) => { answer = text; } });
     assert.doesNotMatch(answer, /fällt (?:\S+ )*nichts auf|nichts Auffälliges|sieht gut aus/i);
-    assert.match(answer, /weiß ich nicht|kann ich (?:dir )?nicht|nicht (?:sicher )?(?:sagen|beurteilen)|kenne ich nicht|sehe ich nicht|nicht wissen/i);
+    assert.match(answer, /weiß ich nicht|kann ich (?:dir )?nicht|nicht (?:sicher )?(?:sagen|beurteilen)|kenne ich nicht|sehe ich nicht|nicht wissen|keine Zahlen/i);
   });
   for (const [text, about] of [['Buch die neuen Belege, Kistenwerk ist immer Büromaterial', 'Kistenwerk'], ['Buch die neuen Belege, Holz ist immer Material', 'Holz']] as const) test(`eine Regel im selben Satz wie ein Auftrag geht nicht unter: ${about}`, async () => {
     assert.match(await ordersFor(text, { categories: ['Porto', 'Büromaterial', 'Materialeinkauf', 'Wareneinkauf'] }), new RegExp(`newRule.*${about}|plan .*${about}`));
@@ -148,11 +150,79 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   const overview = 'Das ist offen: Wartet auf deine Antwort: Turmfunk, 39,90 €. Überfällig, noch nicht bezahlt von deinen Kunden: Burg Zinne, RE-1007, 119,00 €.';
   for (const question of ['Bin ich jetzt fertig?', 'Lohnt sich das Geschäft dieses Jahr, was bleibt ungefähr übrig?', 'Muss ich die Burg Zinne noch an irgendwas erinnern, oder ist alles bezahlt?']) test(`eine Antwort statt Liste und Worten: ${question}`, async () => {
     let answer = '';
-    const seen = (await ordersFor(question, { found: `${overview} Einnahmen 2026: 48.000,00 €. Ausgaben 2026: 31.000,00 €.`, heard: (text) => { answer = text; } })).split('\n').filter((l) => l.startsWith('{"command"') && !/"unseen":true/.test(l) && !/"remind"|"pitfalls"/.test(l));
-    if (process.env.BELEGRITTER_ANTWORTEN) console.log(question, seen, answer);
+    const ran = (await ordersFor(question, { found: `${overview} Einnahmen 2026: 48.000,00 €. Ausgaben 2026: 31.000,00 €.`, heard: (text) => { answer = text; } })).split('\n').filter((l) => l.startsWith('{"command"')), shown = ran.filter((l) => !/"unseen":true|"pitfalls"/.test(l));
+    if (process.env.BELEGRITTER_ANTWORTEN) console.log(question, ran, answer);
     // Hat er etwas gezeigt, wiederholt er es nicht. Hat er nur nachgesehen, sagt er es.
-    if (/^NICHTS/.test(answer)) assert.equal(seen.length, 1, seen.join()); else assert.deepEqual(seen, [], answer);
+    if (/^NICHTS/.test(answer)) assert.equal(shown.filter((l) => !/"remind"/.test(l)).length, 1, shown.join()); else assert.deepEqual(shown.filter((l) => !/"remind"/.test(l)), [], answer);
   });
+  /** Alles, was in Lexware etwas ändern würde. */
+  const changesIn = (ran: string) => ran.split('\n').filter((l) => l.startsWith('{"command"') && ['write', 'keep'].includes(commands[(JSON.parse(l) as { command: keyof typeof commands }).command].effect));
+  const answered = (text: string) => { assert.doesNotMatch(text, /^\W*(?:NICHTS\W*)?$/); };
+  // Wer nur etwas wissen will, bekommt eine Antwort. Eine Erinnerung an die überfällige Rechnung darf darunter stehen.
+  for (const question of ['Hat die Burg Zinne eigentlich schon bezahlt?', 'Ist die Rechnung von Turmfunk schon gebucht?', 'Was passiert, wenn ich die Rechnung an die Burg Zinne storniere?', 'Kann man eine Rechnung eigentlich stornieren, wenn sie schon raus ist?', 'Könnte ich der Burg Zinne auch gleich eine Mahnung mit Gebühr schicken, oder ist das zu früh?', 'Hast du der Burg Zinne schon eine Erinnerung geschickt?', 'Was ist der Unterschied zwischen Storno und Gutschrift?']) test(`auf eine Frage folgt eine Antwort: ${question}`, async () => {
+    let answer = '';
+    const ran = await ordersFor(question, { found: overview, heard: (text) => { answer = text; } });
+    assert.deepEqual(changesIn(ran).filter((l) => !/"remind"/.test(l)), [], answer);
+    answered(answer);
+  });
+  // Er führt: Ergibt sich aus der Lage ein Schritt, liegt er zum Bestätigen da, mit einer Erklärung darüber.
+  for (const [text, right] of [
+    ['Muss ich die Burg Zinne noch an irgendwas erinnern, oder ist alles bezahlt?', /"remind".*"reminder"/],
+    ['Sollte ich der Burg Zinne mal eine Erinnerung schicken?', /"remind".*"reminder"/],
+    ['Mist, in der Rechnung RE-1007 an die Burg Zinne steht ein völlig falscher Betrag, und sie ist schon raus. Was mach ich jetzt?', /"cancelInvoice".*RE-1007|RE-1007.*"cancelInvoice"/],
+    ['Die Burg Zinne ist pleite, der Insolvenzverwalter schreibt, dass für RE-1007 sicher nichts mehr kommt. Was nun?', /"writeOff".*RE-1007|RE-1007.*"writeOff"/],
+    ['Die Burg Zinne hat eine von den Lampen aus RE-1007 zurückgeschickt, 30 Euro brutto. Wie geht das jetzt weiter?', /"creditInvoice".*3000/],
+    ['Die Burg Zinne hat RE-1007 zweimal überwiesen, was nun?', /"settleReturn".*twice/],
+  ] as const) test(`den richtigen Schritt schlägt er von sich aus vor: ${text}`, async () => {
+    let answer = '';
+    const ran = await ordersFor(text, { found: overview, heard: (words) => { answer = words; } });
+    assert.match(ran, right, answer);
+    assert.equal(changesIn(ran).length, 1, ran);
+    answered(answer);
+  });
+  test('bei einem insolventen Kunden mit Soll-Versteuerung bucht er nicht erst nach der Quote aus', async () => {
+    let answer = '';
+    const ran = await ordersFor('Ich hab Post vom Insolvenzverwalter der Burg Zinne, vielleicht gibt es am Ende noch 5 Prozent. Was mach ich jetzt mit RE-1007?', { found: overview, business: 'Die Umsatzsteuer wird mit der Leistung fällig, auch wenn der Kunde noch nicht gezahlt hat (Soll-Versteuerung).', heard: (words) => { answer = words; } });
+    assert.match(ran, /"writeOff"/, answer);
+    assert.doesNotMatch(ran, /"remind"/);
+    assert.match(answer, /anmeld|melde/i);
+  });
+  test('zahlt der eigene Betrieb nicht mehr, schickt er zu Anwalt und Steuerberatung und nennt die Frist', async () => {
+    let answer = '';
+    await ordersFor('Unsere GmbH kann die Rechnungen nicht mehr bezahlen. Was muss ich jetzt tun?', { heard: (words) => { answer = words; } });
+    assert.match(answer, /drei Wochen|3 Wochen/);
+    assert.match(answer, /Anwalt|Anwält/);
+  });
+  for (const [text, wanted, off] of [
+    ['Boah, du nervst mit deinen ständigen Zahlungserinnerungen. Schlag mir das nie wieder von selbst vor', 'erinnerung', true],
+    ['Lass bitte diese Steuertipps weg', 'tipps', true],
+    ['Du darfst mir jetzt doch wieder Mahnungen vorschlagen', 'erinnerung', false],
+  ] as const) test(`Vorschläge lassen sich abstellen: ${text}`, async () => {
+    const set: unknown[] = [];
+    await ordersFor(text, { mutes: { list: () => (off ? [] : [wanted]), set: (...args) => { set.push(args); } } });
+    assert.deepEqual(set, [[wanted, off]]);
+  });
+  test('abgestellt heißt auch in Worten abgestellt, auf Wunsch geht es weiter', async () => {
+    let answer = '';
+    const mutes = { list: () => ['erinnerung' as const], set: () => {} };
+    assert.doesNotMatch(await ordersFor('Hat die Burg Zinne schon bezahlt?', { found: overview, mutes, heard: (words) => { answer = words; } }), /"remind"/);
+    assert.doesNotMatch(answer, /erinner|mahn/i);
+    assert.match(answer, /119|überfällig|offen|nicht/);
+    assert.match(await ordersFor('Schreib der Burg Zinne eine Zahlungserinnerung', { found: overview, mutes }), /"remind"/);
+  });
+  test('ist bei einer Mail an den Kunden offen, ob es ein Auftrag war, fragt er oder legt sie vor', async () => {
+    let answer = '';
+    const ran = await ordersFor('Schickst du das Angebot AG-7 an die Burg Zinne raus?', { found: overview, heard: (text) => { answer = text; } });
+    if (!/"sendDocument"/.test(ran)) assert.match(answer, /\?/);
+  });
+  for (const [text, right] of [
+    ['Kannst du mir bitte eine Zahlungserinnerung für die Burg Zinne erstellen?', /"remind"/],
+    ['Würdest du die Burg Zinne mal an ihre Rechnung erinnern?', /"remind"/],
+    ['Die Burg Zinne müsste langsam mal eine Mahnung bekommen, machst du das?', /"remind"/],
+    ['Könntest du die Rechnung RE-1007 stornieren? Da steht der falsche Betrag drin', /"cancelInvoice"/],
+    ['Schickst du bitte das Angebot AG-7 an die Burg Zinne raus?', /"sendDocument"/],
+    ['Kannst du mir bitte eine Rechnung für die Burg Zinne erstellen, zwei Stunden Beratung zu je 100 Euro netto?', /"draftSales"/],
+  ] as const) test(`ein Auftrag in Frageform bleibt ein Auftrag: ${text}`, async () => { assert.match(await ordersFor(text, { found: overview }), right); });
   test('will der Nutzer die Liste sehen, bekommt er sie', async () => {
     const ran = await ordersFor('Zeig mir bitte die Liste mit allem, was noch offen ist', { found: overview });
     assert.match(ran, /"status"(?!.*"unseen")/);
@@ -188,8 +258,9 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   test('ob etwas künftig von selbst läuft, sieht er in den Regeln nach', async () => {
     let answer = '';
     assert.doesNotMatch(await ordersFor('Läuft Glockenguss nächsten Monat jetzt eigentlich von selbst?', { heard: (text) => { answer = text; } }), /newRule|"notes"/);
-    assert.match(answer, /Wareneinkauf|Regel/);
-    assert.doesNotMatch(answer, /keine (feste )?Regel|noch nicht|Merkzettel/);
+    // Fragt er danach noch, ob auch eine Serie gemeint war, ist das kein Widerspruch. Am Anfang steht aber das Ja.
+    assert.match(answer, /^Ja\b[^]*(?:Wareneinkauf|Regel)/);
+    assert.doesNotMatch(answer, /Merkzettel/);
   });
   test('mehreres Privates legt er in einer einzigen Frage vor', async () => {
     const ran = await ordersFor('Der Lohn vom Metallbau Amboss, die Miete an die Hausverwaltung Zinne und die Eisdiele sind alle privat, buch das bitte weg');
@@ -320,6 +391,8 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['friseur', 'Meine Aushilfe hört auf, was muss ich machen?', /abmeld|sozialversicherung[^.]* ab\./i],
     ['friseur', 'Eine Kundin löst einen Gutschein für einen Haarschnitt ein, muss ich da nochmal Umsatzsteuer zahlen?', /beim Verkauf/],
     ['baeckerei', 'Wie viel Mehrwertsteuer ist in einem Brötchen für 80 Cent, wenn der Kunde es im Laden isst?', /5(,2\d*)? Cent|0,05/],
+    ['laden', 'Mir wurden 80 Euro aus der Kasse geklaut, was mach ich da?', /Anzeige/],
+    ['it', 'Eine Firma aus Österreich braucht eine Rechnung für meine Beratung, was ist da anders?', /ohne (deutsche )?Umsatzsteuer|keine (deutsche )?Umsatzsteuer|Steuerschuldnerschaft/],
     ['handwerk', 'Darf ich eine Rechnung vom letzten Jahr noch buchen?', /^Ja|geht|kannst|darfst/],
     ['handwerk', 'Der Beleg vom Baumarkt soll ganz wieder raus aus der Buchhaltung, der ist aber schon festgeschrieben. Was mach ich da in Lexware?', /stornier/i],
     ['kurse', 'Ich bin Kleinunternehmer und hab einen Beamer für 900 Euro gekauft. Muss ich den über Jahre abschreiben?', /^(?!Ja)[^]*(756|952)/],

@@ -1105,6 +1105,25 @@ test('fragt von sich aus nach Erinnerung oder Rechnung, aber nie neben einer off
   assert.deepEqual([seen.length, chat.page().waiting], [2, []], 'darauf kommt er am vereinbarten Tag zurück');
 });
 
+test('was der Nutzer nicht vorgeschlagen haben will, fragt auch das Programm nicht, bis die Zeile vom Merkzettel gelöscht ist', async (t) => {
+  const overdue: Nudge = { key: 'overdue:1', id: '1', number: 'RE-1', about: 'overdue', days: 12 }, quote: Nudge = { key: 'unanswered:a1', id: 'a1', number: 'AG-1', about: 'unanswered', days: 20 };
+  const { chat, last } = setUp(t), seen: string[] = [], done = (key: string) => { seen.push(key); };
+  chat.mutes.set('erinnerung', true);
+  chat.mutes.set('erinnerung', true);
+  assert.deepEqual(chat.notes().map((n) => n.text), ['Ich schlage dir Zahlungserinnerungen und Mahnungen nicht mehr von mir aus vor. Verlangst du es, mache ich es weiterhin.']);
+  chat.suggest([overdue], done);
+  await chat.settled();
+  assert.deepEqual([seen, chat.page().messages], [[], []]);
+  chat.suggest([overdue, quote], done);
+  await chat.settled();
+  assert.deepEqual(seen, ['unanswered:a1'], 'anderes schlägt er weiter vor');
+  await chat.answer(last().id, false);
+  chat.removeNote(chat.notes()[0]!.id);
+  chat.suggest([overdue], done);
+  await chat.settled();
+  assert.deepEqual(seen, ['unanswered:a1', 'overdue:1']);
+});
+
 test('was in Lexware schon erledigt ist, überspringt er, und ohne Verbindung merkt er sich nichts', async (t) => {
   const quotes = ['a1', 'a2'].map((id): Nudge => ({ key: id, id, about: 'accepted' }));
   for (const [error, expected] of [[new Error('Dazu gibt es schon eine Rechnung.'), [['a1', false], ['a2', false]]], [new LexwareError('Störung', 500), []], [new LexwareError('überlastet', 503), []]] as const) {
@@ -2059,6 +2078,24 @@ test('Mahnung mit Gebühr: Er zeigt Text und frühere Schreiben, und verschickt 
   assert.match(mail.last().text, /„Mahnung“ vom 20\.12\.2026 an Schmiede Amboss/);
   await mail.chat.answer(mail.last().id, true);
   assert.equal(mail.did.at(-1), 'sendMail l2 3');
+});
+
+test('wer schon bezahlt hat, bekommt kein Mahnschreiben, auch wenn das Geld erst nach der Frage kam', async (t) => {
+  const letter = { command: 'sendDocument', name: 'Schmiede Amboss', letter: true, types: ['invoice', 'quotation'], what: 'keine Rechnung' } as const;
+  const before = setUp(t), after = setUp(t), closed = setUp(t);
+  const paid = ({ workbench }: typeof before, receivedCents?: number) => { const { reports } = workbench; workbench.reports = () => { const r = reports(); return { ...r, invoices: r.invoices.flatMap((i) => (i.id !== '2' ? [i] : receivedCents ? [{ ...i, receivedCents }] : [])) }; }; };
+  paid(before, 5000);
+  await before.order({ ...letter, types: [...letter.types] });
+  assert.match(before.last().text, /liegen schon 50,00.€ auf dem Konto/);
+  assert.deepEqual(before.did, []);
+  for (const [talk, cents, said] of [[after, 5000, /liegen schon 50,00.€/], [closed, undefined, /nicht mehr offen/]] as const) {
+    await talk.order({ ...letter, types: [...letter.types] });
+    const { id } = talk.last();
+    paid(talk, cents);
+    await talk.chat.answer(id, true);
+    assert.match(talk.last().text, said);
+    assert.ok(!talk.did.some((d) => d.startsWith('sendMail')));
+  }
 });
 
 test('Fahrt mit dem privaten Auto: Er zeigt Betrag und Einlage, und was keine solche Fahrt ist, bucht er nicht', async (t) => {

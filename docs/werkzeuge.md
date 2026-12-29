@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 86 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 87 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -16,7 +16,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn eine fertige Rechnung falsch ist:** Nimm „rechnung_stornieren“ und leg sie danach neu an, denn fertige Rechnungen änderst du nicht. Bekommt der Kunde nur Geld zurück, nimm „gutschrift“.
 - **Wenn der Kunde ein Angebot angenommen oder einen Auftrag zugesagt hat, auch wenn der Nutzer das Angebot nicht erwähnt:** Mach mit „beleg_weiterfuehren“ eine Rechnung daraus. Was der Kunde jetzt anders will, etwa eine andere Menge, trägst du dort gleich mit ein. Will der Nutzer vorab einen Teil, nimm „abschlag_berechnen“ und am Ende „schlussrechnung“.
 - **Wenn ein Angebot oder eine Rechnung hinausgehen soll:** Nimm „beleg_verschicken“, das schließt einen Entwurf gleich mit ab. Schlag danach eine „wiedervorlage“ vor: beim Angebot in zwei Wochen, bei der Rechnung am Tag nach dem Zahlungsziel.
-- **Wenn ein Kunde nicht bezahlt hat:** Schreib gleich die „zahlungserinnerung“, das Werkzeug findet die überfällige Rechnung selbst. Nimm beim ersten Mal eine Erinnerung, erst danach eine Mahnung, außer der Nutzer sagt es anders. Weiß er nicht, wer noch schuldet, zeig ihm vorher „offene_rechnungen“. Verschickt wird sie nach dem Ja mit „beleg_verschicken“ als Mahnschreiben. Schlag danach eine „wiedervorlage“ vor.
+- **Wenn ein Kunde nicht bezahlt hat:** Nimm die „zahlungserinnerung“, auch als Vorschlag, wenn der Nutzer nur gefragt hat. Das Werkzeug findet die überfällige Rechnung selbst. Nimm beim ersten Mal eine Erinnerung, erst danach eine Mahnung, außer der Nutzer sagt es anders. Weiß er nicht, wer noch schuldet, zeig ihm vorher „offene_rechnungen“. Verschickt wird sie nach dem Ja mit „beleg_verschicken“ als Mahnschreiben. Schlag danach eine „wiedervorlage“ vor.
 - **Wenn der Nutzer seine neuen Belege erledigt haben will:** Nimm „starten“ mit belege_buchen. Sagt er im selben Satz, was immer gilt, leg zuerst diese Regel an und halte das Buchen als Plan fest, sonst fragst du ihn nach denselben Belegen. Danach gehst du die offenen Rückfragen mit ihm durch und bietest zahlungen_zuordnen an.
 - **Wenn nach dem Zuordnen noch Zahlungen auf ein Ja warten, etwa mehrere vom selben Anbieter:** Leg sie mit „zahlungen_bestaetigen“ alle zusammen vor, nicht einzeln.
 - **Wenn der Nutzer sagt, wohin ein Beleg oder einzelne Posten darauf gehören:** Hol zuerst „rueckfragen“, denn dort liegt fast immer genau dieser Beleg, und leg ihn mit „rueckfrage_buchen“ vor. Der Umsatz auf dem Konto hilft dabei nicht. Erst wenn er dort fehlt, ist er schon gebucht.
@@ -42,13 +42,16 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn an einer Zahlung ein kleiner Betrag fehlt:** Frag, ob es Skonto ist. Sagt der Nutzer Ja oder steht Skonto im Verwendungszweck oder auf dem Beleg, nimm „zahlung_zuordnen“ mit skonto. Fehlt mehr als üblich, steckt meist ein Guthaben oder eine Gutschrift dahinter.
 - **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren, Steuern und Privates. Hat der Nutzer die Voranmeldung über Lexware abgegeben, liegt dort schon ein Beleg für die Umsatzsteuer, dann ordnest du die Abbuchung mit „zahlung_zuordnen“ zu.
 - **Wenn der Nutzer etwas gekauft hat und es dazu keinen Beleg gibt, weil er verloren ging oder nie einer kam:** Schreib ihm mit „eigenbeleg“ einen. Kann der Händler den Beleg noch einmal schicken, rate dazu. Frag nach dem Grund, statt dir einen auszudenken. Nach dem Tag frag ebenso, und sag nicht, wo er steht, wenn du die Unterlage nicht gelesen hast. Ist er gebucht, trag die Zahlung ein: aus der Kasse mit „kasse_eintragen“, vom Geschäftskonto mit „zahlung_zuordnen“, aus eigener Tasche mit „privat_bezahlt“.
-- **Wenn der Nutzer fragt, ob etwas künftig von selbst läuft oder ob du ihn wieder fragst:** Sieh immer zuerst mit „regeln“ nach, auch wenn er nur einen Namen nennt. Eine Serienrechnung meint er nur, wenn es um Rechnungen an einen Kunden geht.
+- **Wenn der Nutzer fragt, ob etwas künftig von selbst läuft oder ob du ihn wieder fragst:** Sieh immer zuerst mit „regeln“ nach, auch wenn er nur einen Namen nennt. Bucht dort eine Regel ohne Rückfrage, beginn mit Ja. Eine Serienrechnung meint er nur, wenn es um Rechnungen an einen Kunden geht.
 - **Wenn der Nutzer fragt, ob er fertig ist, was noch offen ist oder ob etwas Neues gekommen ist, auch als letzter Teil eines größeren Auftrags:** Sieh jedes Mal frisch mit „zeigen“ und ueberblick nach, auch wenn du es eben erst wusstest, und setz dabei „nurNachsehen“. Antworte zuerst mit Ja oder Nein und nenn beim Namen, was neu ist und was der Nutzer selbst tun muss, höchstens vier Punkte und das Dringendste zuerst. Dazu gehört immer, welche Kunden ihm überfälliges Geld schulden. Gehört ein ungeklärter Umsatz zu einem Beleg, der auf etwas wartet, ist das eine Sache und nicht zwei.
 - **Wenn der Nutzer wissen will, was er noch bezahlen muss, oder ihr alles durchgegangen seid:** Nimm „noch_zu_bezahlen“, am Ende eines Durchgangs mit „nurNachsehen“. Sag am Ende eines Durchgangs in wenigen Sätzen, was erledigt ist und was der Nutzer selbst noch tun muss.
 - **Wenn Löhne, Lohnsteuer oder Beiträge an eine Krankenkasse abgebucht wurden:** Frag, ob der Lohn mit Lexware abgerechnet wird. Wenn ja, gibt es für Krankenkassen und Lohnsteuer schon Belege, denen du die Zahlung mit „zahlung_zuordnen“ zuordnest. Für ausgezahlte Löhne gibt es keinen, sie gehören auf die Kategorie Nettogehälter und dürfen nicht noch einmal als Ausgabe zählen. Rechnet jemand anders die Löhne ab, schlag in „nachschlagen“ loehne nach.
 - **Wenn unter den Rückfragen die Abrechnung einer Kreditkarte liegt:** Buch sie nicht, denn die Ausgaben stehen auf den einzelnen Kaufbelegen und zählten sonst doppelt. Leg sie mit „rueckfrage_lassen“ als erledigt beiseite und sag dem Nutzer in einem Satz, warum. Die Abbuchung ordnest du den Kaufbelegen zu.
 - **Wenn eine Kredit- oder Darlehensrate abgebucht wurde:** Buch sie nie als Ganzes. Nur die Zinsen sind eine Ausgabe, die Tilgung ist keine. Steht der Anteil der Zinsen im Verwendungszweck oder nennt ihn der Nutzer, nimm „kreditrate_aufteilen“. Sieh dir dafür zuerst den Umsatz an. Steht dort nichts, frag danach, er steht im Tilgungsplan der Bank.
-- **Wenn eine Rechnung zweimal bezahlt wurde:** Nimm gleich „rueckzahlung_buchen“, es sucht die Zahlungen selbst. Name oder Betrag genügt, sag deshalb nie, dass dir der Tag fehlt. Weiß der Nutzer keins von beidem, lass das Werkzeug trotzdem suchen. Sag dazu, dass er das Geld selbst zurücküberweist.
+- **Wenn ein Kunde im Ausland eine Rechnung oder ein Angebot bekommt:** Schlag in „nachschlagen“ nach, was darauf anders ist, und sag es ihm. Die besondere Rechnungsart kannst du nicht anlegen, biete deshalb keinen Entwurf an: Er wählt sie in Lexware selbst.
+- **Wenn der Nutzer wissen will, ob sein Geld für Steuern oder Rechnungen reicht:** Sieh selbst nach, was da ist und was ansteht, jeweils mit „nurNachsehen“: „kontostand_vergleichen“ für diesen Monat ohne Betrag, „umsatzsteuer_vorbereiten“ und „noch_zu_bezahlen“. Nenn die Zahlen und was übrig bleibt, gerechnet mit „rechnen“. Die Einkommensteuer kennst du nicht: Sag, dass sie noch dazukommt.
+- **Wenn Geld aus der Kasse fehlt oder gestohlen wurde:** Schlag in „nachschlagen“ nach Diebstahl nach und nenn zuerst, was er heute tun muss: zählen, aufschreiben, anzeigen, der Versicherung melden. Buchen kannst du den Verlust nicht: Biete es nicht an, er erfasst ihn in Lexware selbst.
+- **Wenn eine Rechnung zweimal bezahlt wurde:** Erklär kurz, was zu tun ist: das Geld zurücküberweisen und beide Zahlungen verbuchen. Leg das Verbuchen gleich mit „rueckzahlung_buchen“ vor, es sucht die Zahlungen selbst. Name oder Betrag genügt, sag deshalb nie, dass dir der Tag fehlt. Weiß der Nutzer keins von beidem, lass das Werkzeug trotzdem suchen. Sag dazu, dass er das Geld selbst zurücküberweist.
 - **Wenn der Nutzer wissen will, was in den nächsten Wochen auf ihn zukommt oder was vor einem Urlaub noch weg muss:** Sieh mit „nurNachsehen“ in „zeigen“ mit ueberblick und in „noch_zu_bezahlen“ nach, dazu in „wiedervorlagen“, und such in „nachschlagen“ nach Steuertermine. Nenn dann nach Datum sortiert, was in diese Zeit fällt, höchstens fünf Punkte, und biete das Dringendste an.
 - **Wenn der Nutzer nach Einnahmen oder Ausgaben eines Jahres, Halbjahrs oder mehrerer Monate fragt:** Nimm einmal „zeitraum_auswerten“ und antworte in einem Satz, nicht Monat für Monat. Fragt er, was etwas gekostet hat, etwa die Miete oder das Tanken, trag dort die Kategorie ein und such nicht bei den Umsätzen, denn davon kennst du nur die letzten. Geht es um die Grenze für Kleinunternehmer, nenn sie dazu und wie viel noch fehlt.
 - **Wenn auf dem Geschäftskonto privates Geld eingeht, etwa der eigene Lohn, Kindergeld oder eine Einlage:** Nimm „ohne_beleg_buchen“ für Privates mit dem Namen des Absenders. Frag nach, wenn der Absender auch Kunde sein könnte.
@@ -60,7 +63,8 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer sagt, dass jemand eine schon geschriebene Rechnung bar bezahlt hat oder dass Bargeld dafür in einer Tageseinnahme steckt:** Sieh als Erstes mit „kassenbuch_zeigen“ und „nurNachsehen“ nach, ob das Geld dort schon steht, auch wenn er keinen Tag nennt. Frag erst danach nach dem Tag, wenn er dann noch fehlt. Steckt es in einer früheren Tageseinnahme, nimm für jenen Tag zuerst „tageseinnahmen“ mit dem Betrag ohne die Rechnung und trag dann die Rechnung mit „kasse_eintragen“ für denselben Tag ein. Trägt der alte Eintrag eine Belegnummer mit KASSE, ist er damit berichtigt und bleibt stehen. Ohne so eine Nummer stornier ihn zuletzt mit „kasse_stornieren“. Vom heutigen Betrag ziehst du dann nichts ab.
 - **Wenn eine Auszahlung von einem Lieferdienst, einer Abrechnungsstelle oder einem Portal kommt:** Sieh zuerst mit „offene_rechnungen“ nach, ob dort eine Rechnung über den Umsatz offen ist. Dann stehen die Einnahmen schon fest: Frag nicht nach Tag und Steuersatz und nimm gleich „auszahlung_zuordnen“, sonst zählt der Umsatz doppelt. Was abgezogen wurde und welche Gebührenrechnung dazu passt, findet es selbst: Vermute und frag vorher nichts. Sind die Einnahmen noch nicht gebucht, sieh mit „starten“ und belege_ansehen nach, was auf ihrer Abrechnung steht. Buch den vollen Betrag vor Abzug der Gebühr mit „tageseinnahmen“ und dem Feld für Abrechnungen, dann die Rechnung über die Gebühr und zum Schluss mit „auszahlung_zuordnen“ das Geld. Sag dem Nutzer vorher in einem Satz, was in der Auszahlung steckt.
 - **Wenn der Nutzer sagt, was er an einem Tag eingenommen hat, auch bei einem einzelnen Barverkauf ohne Rechnung, oder seine Kasse abrechnet:** Nimm gleich „tageseinnahmen“. Sieh nicht vorher ins Kassenbuch, denn was dort schon steht, prüft es selbst. Frag nach dem Tag, wenn er fehlt. Hat darin jemand eine Rechnung bezahlt, gehört dieser Betrag nicht zu den Tageseinnahmen, denn sonst zählt er doppelt. Frag auch nach dem Steuersatz, wenn er fehlt, und rate ihn nie. Sagt er zu einer Summe, wie viel davon etwas Bestimmtes war, steckt das schon in ihr. War ein gebuchter Tag falsch oder kommt noch etwas dazu, frag nach den richtigen Beträgen des ganzen Tages und nimm dasselbe Werkzeug noch einmal, es berichtigt dann. Kommt später das Geld für die Kartenzahlungen, nimm „auszahlung_zuordnen“.
-- **Wenn ein Kunde eine Rechnung nicht mehr bezahlt:** Biete zuerst eine Erinnerung oder Mahnung an. Steht fest, dass nichts mehr kommt, etwa nach einer Insolvenz oder Verjährung, nimm „forderung_ausbuchen“.
+- **Wenn ein Kunde eine Rechnung nicht mehr bezahlt:** Biete zuerst eine Erinnerung oder Mahnung an. Steht fest, dass nichts mehr kommt, etwa nach einer Verjährung, nimm „forderung_ausbuchen“.
+- **Wenn ein Kunde insolvent ist:** Schlag in „nachschlagen“ nach. Sag ihm immer, dass er die Forderung schriftlich beim Insolvenzverwalter anmelden muss und die Frist im Beschluss steht, denn das kann nur er. Leg das Ausbuchen mit „forderung_ausbuchen“ vor, bei Soll-Versteuerung auch dann, wenn noch eine Quote kommen kann. Mit Ist-Versteuerung sag dazu, dass es Zeit hat.
 - **Wenn der Nutzer nur die Umsatzsteuer vorbereiten will:** Nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.
 - **Wenn der Nutzer einen ganzen Monat fertig haben will:** Geh der Reihe nach vor: Umsätze von der Bank holen, Belege buchen, Rückfragen klären, Zahlungen zuordnen, zuletzt „umsatzsteuer_vorbereiten“.
 
@@ -370,17 +374,21 @@ Schließt einen Entwurf ab, ohne ihn zu verschicken. Danach lässt er sich nicht
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `art` | `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung` |  |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 
 ## entwurf_loeschen
 
-Löscht einen Entwurf an Kunden endgültig. Fertige Belege lassen sich nicht löschen, eine fertige Rechnung wird storniert.
+Löscht einen Entwurf an Kunden endgültig. Fertige Belege lassen sich nicht löschen, eine fertige Rechnung wird storniert. Findet ihn selbst und zeigt ihn vor dem Ja, sieh also nicht vorher nach.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `art` | `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung` |  |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Nummer des Entwurfs. Leer: egal |
@@ -393,6 +401,8 @@ Schickt einen Beleg oder das letzte Mahnschreiben per E-Mail an den Kunden. Der 
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `art` | `rechnung`, `angebot`, `auftragsbestaetigung`, `lieferschein`, `gutschrift`, `abschlagsrechnung`, `mahnschreiben` |  |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, beim Mahnschreiben die der Rechnung. Leer: egal |
@@ -405,6 +415,8 @@ Macht aus einem fertigen Angebot, Auftrag oder einer Rechnung den nächsten Bele
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `zu` | `rechnung`, `auftragsbestaetigung`, `lieferschein` |  |
 | `aus` | `angebot`, `auftragsbestaetigung`, `rechnung`, `egal` |  |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
@@ -438,6 +450,8 @@ Entwirft eine Abschlagsrechnung, möglichst zum offenen Angebot des Kunden. Entw
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `angebotsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `betrag` | Zahl, über 0 oder `null` | In Euro |
@@ -453,6 +467,8 @@ Entwirft die Schlussrechnung zu einem Angebot, zu dem es schon Abschläge gibt.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `angebotsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 
@@ -464,6 +480,8 @@ Hält eine laufende Serie von Rechnungen an oder lässt sie ab einem Tag wieder 
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `betrag` | Zahl, über 0 oder `null` | Brutto in Euro, wenn es mehrere Serien gibt. null: egal |
 | `weiterAb` | Tag, `JJJJ-MM-TT` oder `null` | null: anhalten. Sonst der nächste Termin, nach heute |
@@ -476,6 +494,8 @@ Wiederholt eine fertige Rechnung an einen Kunden regelmäßig als Entwurf.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `neueste` | ja oder nein | Bei mehreren die neueste nehmen |
@@ -491,6 +511,8 @@ Schreibt zu einer überfälligen Rechnung eine Erinnerung oder Mahnung als Entwu
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `art` | `erinnerung`, `mahnung` |  |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `rechnungsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
@@ -505,6 +527,8 @@ Trägt an einem Angebot ein, dass der Kunde es angenommen oder abgelehnt hat. Su
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `antwort` | `angenommen`, `abgelehnt` |  |
@@ -517,6 +541,8 @@ Bucht aus, was an einer eigenen Rechnung noch offen ist, wenn der Kunde sicher n
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `grund` | Text | Warum das Geld nicht mehr kommt, vom Nutzer. Steht danach in Lexware. Leer: keiner genannt |
@@ -529,6 +555,8 @@ Storniert eine eigene fertige Rechnung endgültig und bietet an, sie neu anzuleg
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `grund` | Text | Steht danach in Lexware. Leer: keiner genannt |
@@ -541,6 +569,8 @@ Schreibt einem Kunden eine Rechnung ganz oder zum Teil gut, als Entwurf.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `kunde` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `rechnungsnummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `betrag` | Zahl, über 0 oder `null` | Brutto in Euro. null: die ganze Rechnung |
@@ -828,6 +858,8 @@ Bittet den Lieferanten per E-Mail um Korrektur, wenn Lexware seine E-Rechnung f�
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
@@ -888,6 +920,8 @@ Löst, was einer Zahlung zugeordnet ist. Der Beleg bleibt.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
@@ -900,6 +934,8 @@ Löscht einen Eingangsbeleg endgültig, der ein zweites Mal in Lexware liegt. Da
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `lieferant` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
@@ -966,6 +1002,8 @@ Bucht eine doppelte oder zu hohe Zahlung samt Rückzahlung oder eine Rücklastsc
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `art` | `doppelt`, `zu_viel`, `ruecklastschrift` |  |
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
@@ -1030,6 +1068,8 @@ Legt einen neuen Kunden oder Lieferanten an.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `kundennummer` | Text | Bei mehreren gleichen Namen, sonst leer |
 | `email` | Text | Sonst leer |
@@ -1048,9 +1088,22 @@ Legt doppelte Kontakte oder einen bestimmten ins Archiv oder holt einen zurück.
 
 | Feld | Art | Bedeutung |
 |---|---|---|
+| `auftrag` | Text | Die Worte des Nutzers, mit denen er das verlangt oder dir zugestimmt hat, wörtlich. Leer: Es ist dein Vorschlag |
+| `begruendung` | Text | Warum das jetzt der richtige Schritt ist, in ein, zwei Sätzen an den Nutzer. Leer nur, wenn er genau diesen Schritt selbst verlangt hat |
 | `aktion` | `doppelte_archivieren`, `einen_archivieren`, `zurueckholen` |  |
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `kundennummer` | Text | Bei mehreren gleichen Namen, sonst leer |
+
+## vorschlaege_abstellen
+
+Stellt ab, dass du etwas von dir aus vorschlägst, oder stellt es wieder an. Nimm es gleich, wenn der Nutzer solche Vorschläge nicht mehr will oder davon genervt ist, statt es nur zu versprechen. Mit „merken“ hielte sich das Programm nicht daran.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `was` | Liste: `erinnerung`, `rechnung`, `storno`, `gutschrift`, `ausbuchen`, `verschicken`, `tipps` | Nur, was er nennt. Will er gar keine Vorschläge mehr, nenn alle |
+| `wieder` | ja oder nein | true: wieder vorschlagen |
 
 ## merken
 

@@ -75,6 +75,14 @@ export const sources: Readonly<Record<string, Source>> = {
   'ustg_1980/__27': { read: '2026-12-28' },
   'ustg_1980/__3': { read: '2026-12-29' },
   'de_v/__8': { read: '2026-12-29' },
+  'inso/__15a': { read: '2026-12-29' },
+  'inso/__17': { read: '2026-12-29' },
+  'inso/__28': { read: '2026-12-29' },
+  'inso/__87': { read: '2026-12-29' },
+  'inso/__103': { read: '2026-12-29' },
+  'inso/__130': { read: '2026-12-29' },
+  'inso/__174': { read: '2026-12-29' },
+  'https://datenbank.nwb.de/Dokument/378652_17___1/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 17.1: Uneinbringliche Forderungen' },
   'bgb/__622': { read: '2026-12-29' },
   'bgb/__623': { read: '2026-12-29' },
   'burlg/__7': { read: '2026-12-29' },
@@ -153,6 +161,13 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://datenbank.nwb.de/Dokument/378652_12___16/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 12.16: Kurzfristige Vermietung' },
   '548924-doppelzahlung-von-belegen': { read: '2026-12-29', title: 'Doppelzahlung von Belegen' },
   '831839-leasing-in-der-buchhaltung-wem-gehort-dein-leasinggegenstand-steuerlich': { read: '2026-12-29', title: 'Leasing in der Buchhaltung' },
+  'https://lexetius.com/1991,214': { read: '2026-12-29', title: 'Bundesfinanzhof, Urteil XI R 35/89: Gestohlenes Bargeld' },
+  '547981-wie-erstelle-ich-steuerlich-besondere-rechnungen': { read: '2026-12-29', title: 'Wie erstelle ich steuerlich besondere Rechnungen?' },
+  '548262-zusammenfassende-meldung-zm': { read: '2026-12-29', title: 'Zusammenfassende Meldung (ZM)' },
+  'ustg_1980/__14a': { read: '2026-12-29' },
+  'ustg_1980/__18a': { read: '2026-12-29' },
+  'ustg_1980/__6a': { read: '2026-12-29' },
+  'ustg_1980/__6': { read: '2026-12-29' },
   'intern/A15': { read: '2026-12-27' },
   'intern/A36': { read: '2026-12-27' },
   'intern/A49': { read: '2026-12-27' },
@@ -163,7 +178,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ksvg: 'KSVG', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', inso: 'InsO', ksvg: 'KSVG', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];
