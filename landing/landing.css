@@ -96,6 +96,12 @@ p {
   cursor: pointer;
 }
 
+/* Im Kopf der Seite bleibt der Knopf auch auf einem schmalen Handy einzeilig. */
+.site-head .btn {
+  padding-inline: clamp(14px, 5vw, 26px);
+  white-space: nowrap;
+}
+
 .btn:hover {
   background: var(--farbe-grau);
   color: var(--farbe-papier);
@@ -1324,7 +1330,8 @@ button:focus-visible {
 
 .legal h1 {
   margin-bottom: 8px;
-  font-size: clamp(2.2rem, 4vw, 3rem);
+  /* „Datenschutzerklärung“ ist ein einziges Wort und muss auch auf ein schmales Handy passen. */
+  font-size: min(8.5vw, clamp(2.2rem, 4vw, 3rem));
 }
 
 .legal h2 {
