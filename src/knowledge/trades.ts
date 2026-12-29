@@ -87,7 +87,7 @@ export const trades = {
     name: 'Ferienwohnung',
     everyday: 'Buchungen direkt und über Portale, die ihre Provision einzeln oder gesammelt abrechnen. Reinigung, Wäsche, Energie, Reparaturen, Möbel, Abgaben an die Gemeinde.',
     watch: 'Frag bei einer Auszahlung vom Portal, was der Gast bezahlt hat, denn die Provision ist oft schon abgezogen. Portale rechnen häufig aus dem Ausland ab. Bei der eigenen Nutzung der Wohnung frag nach, was davon betrieblich ist. Schreibst du einem Gast eine Rechnung, sieh mit „nachschlagen“ nach, ob der Ort der Wohnung Kurtaxe oder Bettensteuer verlangt. Frag nur, was du dafür noch brauchst: den Ort, das Alter von Kindern, ob der Gast beruflich da ist.',
-    topics: ['auszahlungen', 'leistung_ausland', 'steuerfrei', 'anschaffungen', 'kleinunternehmer'],
+    topics: ['uebernachtung_steuersatz', 'storno_gast', 'auszahlungen', 'leistung_ausland', 'anschaffungen', 'kleinunternehmer'],
   },
 } as const satisfies Record<string, Trade>;
 

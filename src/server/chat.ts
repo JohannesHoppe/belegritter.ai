@@ -1978,7 +1978,7 @@ export class Chat {
     const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
     if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
     const found = await workbench.planReturn(kind, cents, meant(which));
-    if ('no' in found) return this.#say({ text: found.no, page: 'transactions' });
+    if ('no' in found) return this.#lack('none', { text: found.no, page: 'transactions' });
     if ('choose' in found) return this.#lack('several', { text: 'Das passt auf mehrere Zahlungen. Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });
     const { plan: { first, back, voucher, feeCents, twice }, was, onlyBack } = found;
     const over = voucher ? Math.abs(first.cents) - voucher.openCents! : 0;

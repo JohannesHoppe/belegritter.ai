@@ -70,6 +70,30 @@ export const topics = {
     text: 'Von der Umsatzsteuer befreit sind unter anderem Heilbehandlungen von Ärzten, Heilpraktikern und Physiotherapeuten, die dauerhafte Vermietung von Wohnräumen, die Vermittlung von Versicherungen und bestimmte Unterrichts- und Bildungsleistungen. Nicht befreit ist die kurzfristige Vermietung an Gäste, etwa eine Ferienwohnung: Sie hat 7 %, und was nicht unmittelbar dazugehört, hat seinen eigenen Satz. Für Befreites gibt es in der Regel keine Vorsteuer aus Ausgaben, und auf der Rechnung steht der Grund der Befreiung. Wer steuerfreie und steuerpflichtige Umsätze hat, muss die Vorsteuer aufteilen. Das kann Lexware Office nicht, solche Fälle gehören zur Steuerberatung.',
     sources: ['548150-mein-unternehmen-ist-umsatzsteuerbefreit-kann-ich-die-anwendung-trotzdem-nutzen', 'ustg_1980/__4', 'ustg_1980/__12'],
   },
+  uebernachtung_steuersatz: {
+    title: 'Übernachtung: 7 oder 19 % Umsatzsteuer',
+    text: 'Für kurze Aufenthalte in Ferienwohnung, Pension oder Hotel gelten 7 %. Dazu gehören auch Reinigung der Räume, Bettwäsche, Handtücher, Strom und ein mitgebrachtes Haustier, selbst wenn sie einzeln berechnet werden. Nicht dazu gehören Frühstück, Minibar, Wellness, Tagungsräume und ein extra vereinbarter Parkplatz, auch nicht im Pauschalpreis. Sie haben ihren eigenen Satz: Speisen 7 %, Getränke meist 19 %, der Parkplatz 19 %. Kleinunternehmer weisen gar keine Umsatzsteuer aus. Die dauerhafte Vermietung einer Wohnung ist steuerfrei.',
+    sources: ['ustg_1980/__12', 'ustg_1980/__4', 'https://datenbank.nwb.de/Dokument/378652_12___16/'],
+    words: 'Steuersatz Prozent Ferienwohnung Hotel Pension Zimmer Gast Beherbergung Endreinigung Bettwäsche Frühstück Parkplatz Hund',
+  },
+  storno_gast: {
+    title: 'Ein Gast storniert: Anzahlung und Stornokosten',
+    text: 'Ob du die Anzahlung behalten darfst, richtet sich nach dem, was du mit dem Gast vereinbart hast, bei Buchungen über ein Portal nach dessen Bedingungen. Zahlst du sie zurück, bekommt der Gast zu seiner Rechnung eine Stornorechnung oder Gutschrift. Behältst du sie als Stornokosten, ist sie grundsätzlich Schadensersatz: Darauf kommt keine Umsatzsteuer, und eine Rechnung, die schon Umsatzsteuer ausweist, muss berichtigt werden. Einnahme bleibt das Geld trotzdem. Kommt der Gast ohne Absage einfach nicht, kann es anders sein. Das klärt die Steuerberatung.',
+    sources: ['https://datenbank.nwb.de/Dokument/378652_12___16/', 'ustg_1980/__17', 'ustg_1980/__14c'],
+    words: 'Stornierung storniert abgesagt Absage Buchung Ferienwohnung Hotel Stornogebühr Stornokosten behalten zurückzahlen Rücktritt',
+  },
+  doppelt_bezahlt: {
+    title: 'Rechnung zweimal bezahlt',
+    text: 'Sieh zuerst im Online-Banking nach, ob das Geld wirklich zweimal da ist. Manchmal zeigt Lexware einen Umsatz nur doppelt an. Hat ein Kunde zweimal gezahlt, gehört die erste Zahlung zur Rechnung, und die zweite überweist du ihm selbst zurück. Hast du selbst doppelt gezahlt, bitte den Empfänger um das Geld. Zweite Zahlung und Rückzahlung kommen beide auf „Durchlaufende Posten“, dort heben sie sich auf. Liegt ein Jahreswechsel oder längere Zeit dazwischen, gehört sie stattdessen auf einen Beleg vom Typ Einnahmenminderung, bei einer eigenen Doppelzahlung Ausgabenminderung.',
+    sources: ['548924-doppelzahlung-von-belegen'],
+    words: 'zweimal doppelt überwiesen bezahlt gezahlt Doppelzahlung Rückzahlung zurücküberweisen Kunde Patient zu viel',
+  },
+  leasing: {
+    title: 'Leasing: Rate absetzen oder abschreiben',
+    text: 'Meist gehört das geleaste Gerät oder Auto auch steuerlich dem Leasinggeber. Dann ist jede Rate sofort Betriebsausgabe, und abzuschreiben gibt es nichts. Anders ist es zum Beispiel, wenn der Vertrag etwa so lange läuft, wie das Gerät üblicherweise hält, oder wenn du es am Ende sehr billig kaufen kannst. Dann behandelt das Finanzamt es wie einen Kauf auf Raten: Du schreibst es ab, und nur der Zinsanteil der Rate ist sofort Ausgabe. Eine Sonderzahlung für mehr als 5 Jahre im Voraus wird bei Einnahmenüberschussrechnung auf die Zeit verteilt. Im Zweifel sieht die Steuerberatung in den Vertrag.',
+    sources: ['831839-leasing-in-der-buchhaltung-wem-gehort-dein-leasinggegenstand-steuerlich'],
+    words: 'Leasingrate Leasingvertrag geleast Auto Fahrzeug Maschine Gerät Liege Sonderzahlung Finanzierung mieten absetzen',
+  },
   bauleistung: {
     title: 'Bauleistungen zwischen Bauunternehmen (§13b)',
     text: 'Beauftragt ein Bauunternehmen ein anderes, schuldet oft der Auftraggeber die Umsatzsteuer. Die eigene Rechnung dafür hat keine Umsatzsteuer und den Hinweis, dass der Empfänger sie schuldet (Einnahme, Kategorie Bauleistungen §13b). Reparatur und Wartung bis 500 € zählen nicht dazu. Die Rechnung eines Subunternehmers bekommt als Ausgabe ebenfalls die Kategorie Bauleistungen §13b, der Nettobetrag kommt ins Feld Betrag, und die 19 % sind vorbelegt. Zahlen muss der Auftraggeber die Steuer meist nicht: In derselben Voranmeldung steht sie einmal als Umsatzsteuer und einmal als Vorsteuer. Kleinunternehmer ziehen keine Vorsteuer ab, sie zahlen sie wirklich.',
