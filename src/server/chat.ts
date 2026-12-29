@@ -1569,14 +1569,14 @@ export class Chat {
     const { ok, stopped } = await workbench.begin({ job: 'readTransactions' });
     if (stopped) return this.#say({ text: 'Angehalten.' });
     const { rows, left } = await workbench.planTransfers(name), unbooked = name ? 0 : workbench.unbooked;
-    const more = [...(ok ? [] : [unreadPayments]), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} hier.`] : [])];
+    const more = [...(ok ? [] : [unreadPayments]), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Auch ${unbooked === 1 ? 'das kann eine offene Rechnung' : 'darunter können offene Rechnungen'} sein.`] : [])];
     if (rows.length === 0) return this.#say({ text: name ? `Von „${name}“ ist kein Beleg offen.` : 'Du musst gerade nichts bezahlen. Alle gebuchten Belege sind bezahlt.', ...(more.length > 0 ? { items: more } : {}) });
     const pay = rows.filter((r) => r.plan.action === 'prepare'), unsure = rows.filter((r) => r.plan.action === 'ask'), none = rows.filter((r) => r.plan.action === 'none');
     const line = (r: TransferRow) => `${r.supplier}${r.number ? `, ${r.number}` : ''}: ${euro(r.openCents)}${r.due ? (r.due < today() ? `, war am ${german(r.due)} fällig` : `, fällig am ${german(r.due)}`) : ''}`;
     // Fehlt eine Zahlung, ist die Rechnung offen, oder das Geld kam aus einer anderen Quelle, etwa bar oder vor dem ältesten gelesenen Umsatz.
     const oldest = workbench.transactions().map((l) => l.date).sort()[0], before = oldest !== undefined && pay.some((r) => r.due !== undefined && r.due < oldest);
     if (before) more.unshift(`Deine Umsätze reichen nur bis zum ${german(oldest)} zurück. Was vorher bezahlt wurde, sehe ich nicht.`);
-    const text = pay.length > 0 ? `Zu ${oneOrMany(pay.length, 'einer Rechnung', 'Rechnungen')} über ${pay.length === 1 ? '' : 'zusammen '}${euro(pay.reduce((sum, r) => sum + r.openCents, 0))} finde ich keine Zahlung. Hast du sie nicht anders bezahlt, musst du sie noch überweisen.` : unsure.length > 0 ? `Bei ${oneOrMany(unsure.length, 'einer offenen Rechnung', 'offenen Rechnungen')} musst du selbst hinsehen.` : 'Überweisen musst du gerade nichts.';
+    const text = pay.length > 0 ? `Zu ${oneOrMany(pay.length, 'einer Rechnung', 'Rechnungen')} über ${pay.length === 1 ? '' : 'zusammen '}${euro(pay.reduce((sum, r) => sum + r.openCents, 0))} finde ich keine Zahlung. Hast du sie nicht anders bezahlt, musst du sie noch überweisen.` : unsure.length > 0 ? `Bei ${oneOrMany(unsure.length, 'einer offenen Rechnung', 'offenen Rechnungen')} musst du selbst hinsehen.` : unbooked > 0 ? 'Für die gebuchten Rechnungen musst du gerade nichts überweisen.' : 'Überweisen musst du gerade nichts.';
     this.#say({ text, items: [...pay.map(line), ...restLines(unsure, none, left), ...more] });
   }
 

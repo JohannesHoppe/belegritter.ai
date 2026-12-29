@@ -87,6 +87,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'svev/__1': { read: '2026-12-29' },
   'svev/__2': { read: '2026-12-29' },
   'bgb/__623': { read: '2026-12-29' },
+  'bgb/__670': { read: '2026-12-29' },
   'burlg/__7': { read: '2026-12-29' },
   'gewo/__109': { read: '2026-12-29' },
   'ustg_1980/__3a': { read: '2026-12-27' },

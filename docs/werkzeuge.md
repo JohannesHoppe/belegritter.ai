@@ -730,7 +730,7 @@ Legt eine Regel an, nach der künftig gebucht, vorgelegt oder überwiesen wird. 
 
 ## privat_bezahlt
 
-Nur wenn der Nutzer sagt, dass er mit eigenem Geld bezahlt hat: Sucht die Belege selbst heraus, zeigt sie und trägt sie nach dem Ja als privat bezahlt ein. Es findet nur, was schon als betriebliche Ausgabe gebucht ist, also frag nicht erst, ob es betrieblich war. Alle, die der Nutzer nennt, in einem Aufruf, dann genügt ihm ein Ja. Sagt er dagegen, dass ein Betrag privat war, nimm „privat_aufteilen“.
+Nur wenn der Nutzer sagt, dass er selbst mit eigenem Geld bezahlt hat, nicht bei Angestellten, dafür schlag nach: Sucht die Belege selbst heraus, zeigt sie und trägt sie nach dem Ja als privat bezahlt ein. Es findet nur, was schon als betriebliche Ausgabe gebucht ist, also frag nicht erst, ob es betrieblich war. Alle, die der Nutzer nennt, in einem Aufruf, dann genügt ihm ein Ja. Sagt er dagegen, dass ein Betrag privat war, nimm „privat_aufteilen“.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 

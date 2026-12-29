@@ -27,6 +27,12 @@ export const topics = {
     text: 'Es gibt zwei getrennte Konten. „Materialeinkauf“ ist, was der Betrieb verarbeitet oder verbraucht, etwa Holz in einer Schreinerei. „Wareneinkauf“ ist, was er unverändert weiterverkauft, etwa Ware für den Onlineshop. Stehen beide auf einer Rechnung, bekommt jeder Posten seine eigene Kategorie. Im Zweifel entscheidet die Steuerkanzlei.',
     sources: ['873365-das-richtige-buchungskonto-finden-per-kategorie-oder-stichwort'],
   },
+  auslagen_mitarbeiter: {
+    title: 'Mitarbeiter hat etwas ausgelegt',
+    words: 'Auslage Auslagen Azubi Geselle Mitarbeiter Angestellter eigenes Geld bezahlt vorgestreckt ausgelegt erstatten zurückzahlen Auslagenersatz',
+    text: 'Hat ein Angestellter etwas für den Betrieb gekauft, bekommt er das Geld zurück. Der Beleg wird ganz normal gebucht, auf die Kategorie des Einkaufs, und bleibt offen, bis das Geld erstattet ist. Kommt die Erstattung vom Konto, wird die Überweisung an den Angestellten diesem Beleg zugeordnet. Kommt sie aus der Kasse, ist der Beleg bar bezahlt. „Privat bezahlt“ passt hier nicht, denn das heißt, dass der Inhaber sein eigenes Geld genommen hat. Die Erstattung ist für den Angestellten steuerfrei. Wichtig ist der Beleg vom Händler. Über 250 € muss der Betrieb als Käufer auf der Rechnung stehen, sonst gibt es keine Vorsteuer.',
+    sources: ['estg/__3', 'bgb/__670', 'ustg_1980/__15', 'ustdv_1980/__33'],
+  },
   trinkgeld: {
     title: 'Trinkgeld',
     text: 'Entscheidend ist, wer es bekommt. Geht es an Angestellte, sind es „Durchlaufende Posten“, beim Eingang und bei der Auszahlung. Kartentrinkgeld nur, wenn es sich jedem zuordnen lässt. Sonst ist es Einnahme mit Umsatzsteuer, und die Auszahlung an Angestellte ist Arbeitslohn. Trinkgeld für den Chef selbst ist immer Einnahme mit Umsatzsteuer.',
