@@ -740,12 +740,13 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
   await workbench.start();
   const { income, expenses, unbooked } = await workbench.sums({ from: '2026-01', to: '2026-12' });
   assert.ok(income.count > 0 && unbooked > 0);
-  assert.deepEqual(await workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0, aside: 0, names: [] });
+  assert.deepEqual(await workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0, aside: 0, names: [], most: { income: [], expenses: [] } });
   chat.say('Wie viel hab ich dieses Jahr eingenommen?');
   await chat.settled();
   const { text, items } = chat.page().messages.findLast((m) => m.text.startsWith('2026'))!;
   assert.ok(text.includes(`${euro(income.cents)} Einnahmen und ${euro(expenses.cents)} Ausgaben, nach Belegdatum. Was noch nicht bezahlt`), text);
   assert.match(items!.join(), /noch nicht gebucht und fehlen darin/);
+  assert.match(items!.join('\n'), /Am meisten kam von: \S.* 360,00.€\nAm meisten ging an: Kulturhaus Alte Mühle e\. V\. 640,00.€/);
 });
 
 test('zur Rückfrage gehört die passende Abbuchung, auch bei einer Rechnung in Dollar', async (t) => {
@@ -1106,6 +1107,16 @@ test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner'
   await workbench.begin({ job: 'uploadReceipts' });
   await chat.order({ command: 'bookReceipts', said: 'Buche die neuen Belege' });
   assert.match(chat.page().messages.at(-1)!.text, /^Soll ich diese \d+ Belege buchen\?/);
+});
+
+test('Malerin: Schulden zwei Kunden denselben Betrag, nennt die Übersicht die Rechnungen, zu denen die Zahlung passt', async (t) => {
+  const { workbench, chat, close } = await openPractice({ business: businesses.maler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  await chat.order({ command: 'status', said: '' });
+  const line = chat.page().messages.at(-1)!.items!.find((i) => i.startsWith('Passt eindeutig'))!;
+  assert.match(line, /Hausverwaltung Torbogen, 654,50.€ vom 23\.12\.2026, bezahlt [^;]*RE-3041[^;]*RE-3044/);
+  assert.doesNotMatch(line, /Efeu|RE-3046/);
 });
 
 test('Laden: Wer nur „Rechnung 0830“ schreibt, hat auch bezahlt und bekommt keine Erinnerung', async (t) => {

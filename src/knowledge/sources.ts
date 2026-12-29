@@ -20,6 +20,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'estg/__40': { read: '2026-12-28' },
   'ustdv_1980/__33': { read: '2026-12-28' },
   'ustdv_1980/__46': { read: '2026-12-29' },
+  'ustdv_1980/__48': { read: '2026-12-29' },
   'ustg_1980/__14b': { read: '2026-12-28' },
   'ao_1977/__141': { read: '2026-12-27' },
   'https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Ausland/Arbeiten-im-Ausland/arbeiten-im-ausland_node.html': { read: '2026-12-28', title: 'Deutsche Rentenversicherung: Arbeiten im Ausland' },

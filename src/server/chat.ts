@@ -1115,7 +1115,8 @@ export class Chat {
     const mine = [
       ...list('Noch nicht gebucht', rows.filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named)),
       ...list('Im Ordner, noch nicht in Lexware', files),
-      ...list('Passt eindeutig, muss nur noch zugeordnet werden', sure.map(paid)),
+      // Zwei Kunden können denselben Betrag schulden. Ohne den Beleg dahinter rät jeder, der die Liste liest.
+      ...list('Passt eindeutig, muss nur noch zugeordnet werden', sure.map((l) => `${paid(l)}, ${l.match!.message.replace(/^Bezahlt /, 'bezahlt ').replace(/\.$/, '')}`)),
     ];
     const waiting = list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel));
     // Ob und wann er sie abgeben muss, steht nirgends in Lexware. Deshalb ist es ein Angebot und keine Mahnung.
@@ -1481,12 +1482,13 @@ export class Chat {
         items: [`Gezählt habe ich: ${cut(names).join(', ')}`, ...missing],
       });
     }
-    const { income, expenses, unbooked, aside, names } = await workbench.sums(period, name);
+    const { income, expenses, unbooked, aside, names, most } = await workbench.sums(period, name);
+    const top = (label: string, all: typeof most.income) => (name || all.length === 0 ? [] : [`${label}: ${all.map((s) => `${s.name} ${euro(s.cents)}`).join(', ')}`]);
     const line = (label: string, { count, cents }: { count: number; cents: number }) => `${label}: ${euro(cents)} aus ${oneOrMany(count, 'einem Beleg', 'Belegen')}`;
     if (income.count + expenses.count + unbooked + aside === 0) return this.#lack('none', { text: `${when}: Dazu${name ? ` finde ich von „${name}“` : ' finde ich'} keinen gebuchten Beleg.` });
     this.#say({
       text: `${when}${name ? `, ${name}` : ''}: ${[...(income.count > 0 || !name ? [`${euro(income.cents)} Einnahmen`] : []), ...(expenses.count > 0 || !name ? [`${euro(expenses.cents)} Ausgaben`] : [])].join(' und ') || 'noch nichts gebucht'}, nach Belegdatum${workbench.taxFree ? '' : ' und mit Umsatzsteuer'}. Was noch nicht bezahlt ist, zählt mit.`,
-      items: [...(name && names.length > 0 ? [`Gezählt habe ich: ${cut(names).join(', ')}`] : []), ...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`${oneOrMany(aside, 'Ein Beleg liegt', 'Belege liegen')} bei dir und ${aside === 1 ? 'zählt' : 'zählen'} hier nicht mit.`] : []), ...(name ? [] : ['Zahlungen ohne Beleg, etwa Zinsen oder Kontogebühren, sind nicht dabei.'])],
+      items: [...(name && names.length > 0 ? [`Gezählt habe ich: ${cut(names).join(', ')}`] : []), ...(income.count > 0 ? [line('Einnahmen', income)] : []), ...(expenses.count > 0 ? [line('Ausgaben', expenses)] : []), ...top('Am meisten kam von', most.income), ...top('Am meisten ging an', most.expenses), ...(unbooked > 0 ? [`${oneOrMany(unbooked, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht und ${unbooked === 1 ? 'fehlt' : 'fehlen'} darin.`] : []), ...(aside > 0 ? [`${oneOrMany(aside, 'Ein Beleg liegt', 'Belege liegen')} bei dir und ${aside === 1 ? 'zählt' : 'zählen'} hier nicht mit.`] : []), ...(name ? [] : ['Zahlungen ohne Beleg, etwa Zinsen oder Kontogebühren, sind nicht dabei.'])],
     });
   }
 

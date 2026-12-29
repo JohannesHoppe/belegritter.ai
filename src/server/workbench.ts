@@ -2431,7 +2431,7 @@ export class Workbench {
   /** Einnahmen und Ausgaben mehrerer Monate aus der Belegliste. */
   /** `aside`: Um so viele Belege kümmert sich der Nutzer selbst, etwa um eine Kartenabrechnung. Ob sie in die Summe gehören, weiß nur er. */
   /** `name`: nur, was zu diesem Kunden oder Lieferanten gehört. Welche Namen er dabei gezählt hat, steht in `names`. Unter einem Sammelkontakt steht der echte nur im Logbuch. */
-  async sums(period: Period, name?: string): Promise<PeriodSums & { aside: number; names: string[] }> {
+  async sums(period: Period, name?: string): Promise<ReturnType<typeof periodSums> & { aside: number }> {
     const listed = await this.#countedOnce(period);
     const called = this.#called(), real = (e: Entry) => (called.get(e.id) ?? '').replace(/, Nr\. .*$/, ''), named = (e: Entry) => [...bothWays(e.name), real(e)].filter(Boolean);
     const whole = (e: Entry) => named(e).some((n) => containsName(n, name!) || (n.length >= 3 && containsName(name!, n)));

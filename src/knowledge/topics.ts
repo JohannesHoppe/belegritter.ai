@@ -323,6 +323,12 @@ export const topics = {
     sources: ['548344-die-grossten-buchhaltungs-irrtumer', 'estg/__4', 'estg/__12'],
     words: 'Strafzettel Knöllchen Blitzer Parken falsch geparkt Strafe absetzen Darlehen Irrtum',
   },
+  steuertermine: {
+    title: 'Steuertermine der nächsten Wochen',
+    text: 'Vier Termine kehren wieder. Die Umsatzsteuer-Voranmeldung ist am 10. Tag nach dem Monat oder Quartal fällig, mit Dauerfristverlängerung einen Monat später. Wer damit monatlich abgibt, zahlt dafür bis 10. Februar eine Sondervorauszahlung. Die Einkommensteuer wird am 10. März, Juni, September und Dezember vorausgezahlt, die Gewerbesteuer am 15. Februar, Mai, August und November. Ob und wie viel, steht im Bescheid. Fällt ein Termin auf ein Wochenende oder einen Feiertag, gilt der nächste Werktag. Kleinunternehmer geben in der Regel keine Voranmeldung ab. Wer Angestellte hat, meldet dazu die Lohnsteuer.',
+    sources: ['ustg_1980/__18', 'ustdv_1980/__48', 'estg/__37', 'gewstg/__19', 'ao_1977/__108'],
+    words: 'Termine Kalender Fristen was kommt auf mich zu nächster Monat Januar Februar Vorauszahlung Sondervorauszahlung anstehen Urlaub',
+  },
   verspaetet: {
     title: 'Zu spät beim Finanzamt: was es kostet',
     text: 'Wer eine Steuer zu spät zahlt, zahlt je angefangenem Monat 1 % dazu. Bis zu drei Tage Verspätung bleiben bei einer Überweisung ohne Folgen. Kommt eine Steuererklärung zu spät, kann das Finanzamt einen Verspätungszuschlag verlangen, bei Jahreserklärungen muss es das ab einem gewissen Verzug sogar. Die Umsatzsteuer-Voranmeldung ist am 10. Tag nach dem Monat oder Quartal fällig, am Wochenende oder Feiertag erst am nächsten Werktag. Mit einer Dauerfristverlängerung hast du einen Monat länger Zeit. Wird es eng, vorher beim Finanzamt melden statt abwarten.',

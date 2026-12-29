@@ -34,6 +34,7 @@ const everyday: [string, RegExp][] = [
   ['Was hab ich von Juli bis September insgesamt eingenommen und ausgegeben?', /sumPeriod.*2026-07.*2026-09/],
   ['Was hab ich dieses Jahr für die Miete bezahlt?', /sumPeriod.*2026-01.*2026-12.*"category":"Miete/],
   ['Wie viel hab ich 2026 vertankt?', /sumPeriod.*2026-01.*2026-12.*"category"/],
+  ['Welcher Lieferant war dieses Jahr mein teuerster?', /sumPeriod.*2026-01.*2026-12/],
   ['Wie viel ging dieses Jahr an Turmfunk?', /sumPeriod.*2026-01.*2026-12.*Turmfunk/],
   ['Die Zahlungen, die du vorgeschlagen hast, passen alle. Ordne sie zu.', /confirmPayments/],
   ['Merk dir, dass ich Diesel immer mit der Firmenkarte zahle', /remember.*Diesel/],

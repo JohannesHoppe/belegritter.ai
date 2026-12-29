@@ -144,8 +144,19 @@ export const mayClose = (entries: Entry[]): Entry[] => {
 export const withoutAdvances = (entries: Entry[], taxes: Map<string, Taxed>): Entry[] => entries.map((e) => ({ ...e, grossCents: e.grossCents - (taxes.get(e.id)?.advanceCents ?? 0) }));
 
 export interface PeriodSums { income: { count: number; cents: number }; expenses: { count: number; cents: number }; /** Noch nicht gebucht, sie fehlen in den Summen. */ unbooked: number }
+export interface Share { name: string; cents: number; count: number }
+/** Die fünf mit der größten Summe. Belege ohne festen Kontakt gehören nicht zusammen und stehen deshalb nicht dabei. */
+function largest(entries: Entry[]): Share[] {
+  const by = new Map<string, Share>();
+  for (const e of entries) {
+    if (!e.name || collectiveContact.test(e.name)) continue;
+    const share = by.get(e.name) ?? { name: e.name, cents: 0, count: 0 };
+    by.set(e.name, { ...share, cents: share.cents + (isCredit(e.type) ? -1 : 1) * e.grossCents, count: share.count + 1 });
+  }
+  return [...by.values()].filter((s) => s.cents > 0).sort((a, b) => b.cents - a.cents).slice(0, 5);
+}
 /** Gebuchte Einnahmen und Ausgaben mehrerer Monate nach Belegdatum, mit Umsatzsteuer. Mit `name` nur, was zu diesem Kunden oder Lieferanten gehört. */
-export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true): PeriodSums & { names: string[] } {
+export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true): PeriodSums & { names: string[]; most: { income: Share[]; expenses: Share[] } } {
   const months: string[] = [];
   for (let m = from; m <= to; m = shiftMonth(m, 1)) months.push(m);
   const counted = months.flatMap((m) => countedInMonth(entries, m)).filter(fits);
@@ -154,6 +165,7 @@ export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Ent
     income: total(counted.filter((e) => isIncome(e.type))), expenses: total(counted.filter((e) => isExpense(e.type))),
     unbooked: entries.filter((e) => ['unchecked', 'blank'].includes(e.status) && e.date && e.date.slice(0, 7) >= from && e.date.slice(0, 7) <= to && fits(e)).length,
     names: [...new Set(counted.map((e) => e.name))],
+    most: { income: largest(counted.filter((e) => isIncome(e.type))), expenses: largest(counted.filter((e) => isExpense(e.type))) },
   };
 }
 
