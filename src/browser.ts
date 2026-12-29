@@ -61,6 +61,8 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
     const port = await choosePort(), startFile = join(settings.profileDir, 'belegritter-start.log'), output = await open(startFile, 'w', 0o600);
     const child = spawn(path, [
       `--user-data-dir=${settings.profileDir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check',
+      // Chrome bringt eigene Erweiterungen mit und hält in einem frischen Profil jede Seite an, bis sie geladen sind. Auf einem langsamen Rechner dauert das länger als 30 Sekunden. Der Belegritter braucht keine davon.
+      '--disable-component-extensions-with-background-pages',
       '--accept-lang=de-DE,de,en-US,en', '--disable-backgrounding-occluded-windows',
       // Mit Schlüsselbund ginge die Anmeldung in Hintergrund-Sitzungen ohne Bildschirm verloren. So schützt sie das Verzeichnis, das allein der Nutzer lesen darf.
       ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : process.platform === 'linux' ? ['--password-store=basic'] : []),

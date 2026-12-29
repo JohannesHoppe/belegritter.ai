@@ -247,7 +247,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Kann ich meinen neuen Labtop sofort ganz abschreiben?', 'abschreibung|anschaffungen', /Jahr/],
     ['Muss ich für das Trinkgeld von meinen Leuten Steuern zahlen?', 'trinkgeld', /steuerfrei|keine Steuer/],
     ['Ich soll für die Eisdiele ein Logo machen, 7 oder 19 Prozent?', 'design_steuersatz', /Nutzungsrecht/],
-    ['Mein Kunde hat die Künstlersozialabgabe von meiner Rechnung abgezogen, darf der das?', 'ksk_selbst', /nicht|nein/i],
+    ['Mein Kunde hat die Künstlersozialabgabe von meiner Rechnung abgezogen, darf der das?', 'ksk_abzug', /nicht|nein/i],
     ['Mein Jahr läuft echt mies, was kann ich machen damit ich weniger ans Finanzamt zahlen muss?', 'vorauszahlung_senken', /Vorauszahlung/],
   ] as const) test(`mit Quelle: ${question}`, async () => {
     let answer = '', found: readonly string[] | undefined;

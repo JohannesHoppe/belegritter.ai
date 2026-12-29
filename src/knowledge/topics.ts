@@ -405,10 +405,16 @@ export const topics = {
     words: 'Anpassung herabsetzen reduzieren schlechtes Jahr läuft schlecht mies weniger Steuern zahlen Finanzamt knapp Umsatz eingebrochen Gewinneinbruch weniger Aufträge Flaute Krankenkasse Beitrag senken zu hoch Luft',
   },
   ksk_selbst: {
-    title: 'Selbst in der Künstlersozialkasse: Beitrag und abgezogene Abgabe',
-    words: 'KSK Künstlersozialabgabe abgezogen abzgl. Kunde zieht ab weniger überwiesen Beitrag Lastschrift Grafikerin Fotografin Illustratorin Texterin Musiker',
-    text: 'Bist du dort versichert, ist dein eigener Beitrag keine Betriebsausgabe, sondern privat. Absetzen kannst du ihn trotzdem: Beiträge zu Rente, Krankenkasse und Pflege gehören als Sonderausgaben in deine private Steuererklärung. Die Abgabe, die deine Kunden an die Künstlersozialkasse zahlen, ist etwas anderes: Sie tragen sie selbst. Laut Künstlersozialkasse dürfen sie sie dir nicht vom Honorar abziehen, und eine Vereinbarung darüber ist nichtig. Zieht ein Kunde sie trotzdem ab, ist das kein Skonto: Der Rest der Rechnung bleibt offen, und du kannst ihn nachfordern. Bis zum 1. Dezember meldest du, was du im nächsten Jahr voraussichtlich verdienst. Ändert sich das deutlich, kannst du es auch im laufenden Jahr melden.',
-    sources: ['ksvg/__36a', 'sgb_1/__32', 'ksvg/__12', 'estg/__10', 'https://www.kuenstlersozialkasse.de/unternehmen-und-verwerter/faq-unternehmen-und-verwerter'],
+    title: 'Selbst in der Künstlersozialkasse: eigener Beitrag',
+    words: 'KSK Künstlersozialkasse Beitrag Abbuchung Lastschrift absetzen Einkommen melden Grafikerin Fotografin Illustratorin Texterin Musiker',
+    text: 'Bist du dort versichert, ist dein eigener Beitrag keine Betriebsausgabe, sondern privat. Absetzen kannst du ihn trotzdem: Beiträge zu Rente, Krankenkasse und Pflege gehören als Sonderausgaben in deine private Steuererklärung. Bis zum 1. Dezember meldest du, was du im nächsten Jahr voraussichtlich verdienst. Ändert sich das deutlich, kannst du es auch im laufenden Jahr melden.',
+    sources: ['estg/__10', 'ksvg/__12'],
+  },
+  ksk_abzug: {
+    title: 'Kunde zieht die Künstlersozialabgabe vom Honorar ab',
+    words: 'KSK Künstlersozialabgabe Künstlersozialkasse abgezogen abzgl. Abzug Kunde zieht ab weniger überwiesen Honorar Grafikerin Fotografin Illustratorin Texterin Musiker',
+    text: 'Die Abgabe, die deine Kunden an die Künstlersozialkasse zahlen, tragen sie selbst. Laut Künstlersozialkasse dürfen sie sie dir nicht vom Honorar abziehen, und eine Vereinbarung darüber ist nichtig. Zieht ein Kunde sie trotzdem ab, ist das kein Skonto: Der Rest der Rechnung bleibt offen, und du kannst ihn nachfordern.',
+    sources: ['https://www.kuenstlersozialkasse.de/unternehmen-und-verwerter/faq-unternehmen-und-verwerter', 'ksvg/__36a', 'sgb_1/__32'],
   },
   design_steuersatz: {
     title: '7 oder 19 % für Grafik, Fotos, Illustrationen und Texte',

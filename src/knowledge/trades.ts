@@ -60,7 +60,7 @@ export const trades = {
     name: 'Design, Foto und Text',
     everyday: 'Entwürfe, Bilder oder Texte für wenige Kunden, nach Stunden oder zum festen Preis, oft mit einem Nutzungsrecht. Abos für Programme, Schriften und Bilder, häufig aus dem Ausland. Geräte, freie Kolleginnen und Kollegen, Druckereien. Viele sind selbst in der Künstlersozialkasse.',
     watch: 'Der Steuersatz hängt an der Vereinbarung mit dem Kunden: Schlag ihn nach, bevor du eine Rechnung oder ein Angebot vorbereitest. Kommt weniger Geld an als berechnet, sieh im Verwendungszweck nach, ob der Kunde etwas für die Künstlersozialkasse abgezogen hat. Der eigene Beitrag an die Künstlersozialkasse ist privat.',
-    topics: ['design_steuersatz', 'ksk_selbst', 'kuenstlersozialabgabe', 'leistung_ausland', 'anschaffungen', 'brutto_netto'],
+    topics: ['design_steuersatz', 'ksk_selbst', 'ksk_abzug', 'kuenstlersozialabgabe', 'leistung_ausland', 'anschaffungen', 'brutto_netto'],
   },
   kurse: {
     name: 'Kurse und Training',
