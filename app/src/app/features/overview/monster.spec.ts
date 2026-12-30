@@ -29,8 +29,12 @@ describe('Bürokratiemonster', () => {
     ] as const) {
       expect(await image(n)).toContain(`monster-${heads}.webp`);
     }
-    expect(monsterMood(0)).toContain('ist weg');
-    expect(monsterMood(1)).toContain('einen Kopf');
-    expect(monsterMood(30)).toContain('drei Köpfe');
+  });
+
+  it('sagt dazu einen Satz und zählt keine Köpfe', () => {
+    expect(monsterMood(0)).toBe('Das Bürokratiemonster ist weg.');
+    for (const n of [1, 30, 5000]) {
+      expect(monsterMood(n)).toBe('Mit jedem erledigten Beleg wird das Bürokratiemonster kleiner.');
+    }
   });
 });

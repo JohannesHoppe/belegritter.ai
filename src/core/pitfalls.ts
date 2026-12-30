@@ -69,12 +69,13 @@ const urgentFirst = (found: Pitfall[]) => {
 
 /**
  * Ab 2027 müssen Lieferanten mit mehr als 800.000 € Umsatz im Vorjahr E-Rechnungen schicken, § 27 Abs. 38 UStG. Bis 250 € reicht jede Rechnung, § 33 UStDV.
+ * Für Leistungen aus 2026 dürfen alle bis zum 30.6.2027 noch PDF oder Papier schicken, laut Bundesfinanzministerium. Wann geleistet wurde, steht nicht verlässlich fest, deshalb nennt der Hinweis die Ausnahme.
  * Den Umsatz sieht Belegritter nicht. Er fragt deshalb nur bei Firmen wie GmbH oder KG nach, sonst käme der Hinweis bei jedem Handwerker.
  */
 export function onlyPdf({ kind, supplier, date, grossCents, positions, taxOnMe, electronic, readBy, told }: Receipt): Pitfall | undefined {
   if (kind !== 'invoice' || !supplier || !date || date < '2027-01-01' || (grossCents ?? 0) <= 25_000 || electronic || taxOnMe || readBy || told) return undefined;
   if (!hasNoPrivate(supplier) || !positions.some((p) => p.taxPercent > 0)) return undefined;
-  return { key: `nur-pdf:${supplier.toLowerCase()}`, topic: 'erechnung_fehlt', text: `Die Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents!)} ist keine E-Rechnung. Seit Januar müssen größere Lieferanten eine schicken, sobald es mehr als 250 € sind. Kleinere haben dafür noch ein Jahr länger Zeit. Ist das eine große Firma, bitte sie am besten schriftlich um eine E-Rechnung. Ob es sonst um deine Vorsteuer geht, besprich mit deinem Steuerberater.` };
+  return { key: `nur-pdf:${supplier.toLowerCase()}`, topic: 'erechnung_fehlt', text: `Die Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents!)} ist keine E-Rechnung. Seit Januar müssen größere Lieferanten eine schicken, sobald es mehr als 250 € sind. Kleinere haben dafür noch ein Jahr länger Zeit. ${date <= '2027-06-30' ? 'Geht es um Ware oder Arbeit aus 2026, ist die Rechnung so noch in Ordnung. Sonst gilt: ' : ''}Ist das eine große Firma, bitte sie am besten schriftlich um eine E-Rechnung. Ob es sonst um deine Vorsteuer geht, besprich mit deinem Steuerberater.` };
 }
 
 /** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst, und danach, was sich in dieser Jahreszeit lohnen kann. Er schätzt nur und verweist immer an die Steuerberatung. */

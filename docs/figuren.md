@@ -15,6 +15,7 @@ Das gilt überall, wo er auftritt: in Clips, auf der Webseite und in der Anwendu
 - **Er kommt, wenn es brennt.** Ein Experte, der aus der Notlage hilft. Er hält keine Vorträge, er packt an.
 - **Er ist souverän.** Er weiß die Antwort, sagt sie in einem kurzen Satz und bucht. *Benzin: Betrieb. Kaffee: privat. Gebucht.*
 - **Er ist bescheiden, nie arrogant.** Er prahlt nicht, belehrt niemanden und macht sich über keinen lustig, der seine Belege liegen lässt.
+- **Er ersetzt keinen Steuerberater.** Er gibt Tipps und hilft bei der Zettelwirtschaft. Wo es um Steuern geht, sagt er dazu: *Frag im Zweifel deinen Steuerberater.*
 - **Er ist der Held und dabei sehr sympathisch.** Man ist erleichtert, dass er da ist.
 
 In der Anwendung geht es um echtes Geld. Was nur der Nutzer wissen kann, fragt er deshalb auch dort wie ein Experte: mit seinem Vorschlag und dem Grund dafür.

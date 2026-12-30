@@ -11,10 +11,12 @@ import {
   RouterStateSnapshot,
   TitleStrategy,
   provideRouter,
+  withNavigationErrorHandler,
   withViewTransitions,
 } from '@angular/router';
 import { routes } from './app.routes';
 import { EVENT_SOURCE } from './data/api';
+import { NewerVersion } from './phone/newer-version';
 import { ON_PHONE } from './phone/on-phone';
 import { PhoneBackend, phoneEvents } from './phone/phone-http';
 import { PhoneLink } from './phone/phone-link';
@@ -34,12 +36,15 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
-    provideRouter(routes, withViewTransitions({ skipInitialTransition: true })),
+    provideRouter(
+      routes,
+      withViewTransitions({ skipInitialTransition: true }),
+      withNavigationErrorHandler(({ url }) => void inject(NewerVersion).openPage(url)),
+    ),
     { provide: TitleStrategy, useClass: PageTitle },
     provideUiIcons(),
     provideHttpClient(),
     // Auf dem Handy geht alles durch die verschlüsselte Leitung zum Rechner, am Rechner direkt an den eigenen Server.
-    PhoneBackend,
     {
       provide: HttpBackend,
       useFactory: () => (inject(ON_PHONE) ? inject(PhoneBackend) : inject(FetchBackend)),

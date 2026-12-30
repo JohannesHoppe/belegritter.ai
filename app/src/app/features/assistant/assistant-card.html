@@ -18,8 +18,10 @@
             >Verbrauch ansehen</a
           >
         } @else {
-          {{ s.model }} von {{ s.company }} denkt im Gespräch mit. Heute hat das etwa
-          {{ dollars(s.spent) }} gekostet.
+          {{ s.model }} von {{ s.company }} denkt im Gespräch mit.
+          @if (s.spent) {
+            Heute hat das etwa {{ dollars(s.spent) }} gekostet.
+          }
         }
       </p>
       @if (s.contract; as contract) {

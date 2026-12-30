@@ -251,6 +251,7 @@ test('scheitert ein Schritt am Rechner, zeigt das Protokoll, ob der Server steht
   const after = await stage.state();
   console.log(after.replace(/^/gm, 'SERVER LÄUFT WIEDER  '));
   assert.match(after, /direkt aus Node: Antwort 200/);
+  assert.match(after, /Vermittler: [1-9]\d* Anfragen vom Handy, zuletzt (GET|POST) vor/);
   assert.match(after, /Ereignisschleife stand in zwei Minuten: \d+\.\d s bis vor/, 'Auch hinterher steht da, dass er stand.');
 
   await computer.goto(new URL('/uebersicht', computer.url()).href);
@@ -261,4 +262,45 @@ test('scheitert ein Schritt am Rechner, zeigt das Protokoll, ob der Server steht
 
   await computer.goto(new URL('/uebersicht', computer.url()).href);
   for (const text of [server, after, inBrowser]) assert.doesNotMatch(text, /[#?]|key=|belegritter-\d/, 'Keine Kopplungsadresse und kein Schlüssel im Protokoll.');
+});
+
+/** Steht am Schluss, denn danach liegt die zweite Fassung auf dem Server. */
+test('geht eine neue Fassung online, während die App offen ist, lädt sie sich beim nächsten Tippen neu und bleibt gekoppelt', async () => {
+  const { one, scan, end } = await scanned(undefined, devices['iPhone 15']!);
+  await scan();
+  await computer.getByTestId('phone-accept').click();
+  await one.getByTestId('chat-text').waitFor();
+  const toReceipts = async () => { await one.getByTestId('nav-toggle').click(); await one.getByTestId('nav-belege').click(); };
+  const script = () => one.evaluate(() => document.querySelector('script[src*="main-"]')?.getAttribute('src'));
+  const first = await script(), cannot = one.getByText('Diese Seite lässt sich gerade nicht öffnen.');
+  let loaded = 0;
+  one.on('request', (r) => { if (r.resourceType() === 'document') loaded += 1; });
+  await one.getByTestId('chat-text').fill('Welche Belege fehlen im');
+
+  // Im Funkloch lädt sie sich nicht neu, sonst stünde die Fehlerseite des Browsers da.
+  await one.route(`${base}**`, (route) => route.abort());
+  await toReceipts();
+  await cannot.waitFor();
+  assert.equal(loaded, 0);
+  await one.unroute(`${base}**`);
+
+  await stage.update();
+  await toReceipts();
+  await one.locator('app-show-button button').first().waitFor();
+  assert.equal(new URL(one.url()).pathname, '/app/belege');
+  assert.equal(loaded, 1);
+  assert.notEqual(await script(), first);
+  await one.getByTestId('nav-toggle').click();
+  await one.getByTestId('nav-gespraech').click();
+  assert.equal(await one.getByTestId('chat-text').inputValue(), 'Welche Belege fehlen im', 'Das Angefangene bleibt.');
+
+  // Auch das iPhone kommt nach dem Entfernen nicht mehr hinein. Die Handys der anderen Tests stehen noch daneben.
+  for (let left = await computer.getByTestId('phone').count(); left > 0; left -= 1) {
+    await computer.getByTestId('phone-remove').first().click();
+    await computer.getByTestId('confirm-ok').click();
+    await computer.waitForFunction((n) => document.querySelectorAll('[data-testid="phone"]').length === n, left - 1);
+  }
+  await one.goto(base);
+  await one.getByRole('heading', { name: 'Dein Rechner antwortet nicht' }).waitFor();
+  await end();
 });

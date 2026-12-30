@@ -12,14 +12,21 @@ import type { EventStream } from '../data/api';
 import { PhoneLink } from './phone-link';
 
 /** Schickt jede Anfrage der Oberfläche durch die Leitung zum Rechner statt an den Server, von dem die Seite kommt. */
-@Injectable()
+@Injectable({ providedIn: 'root' })
 export class PhoneBackend implements HttpBackend {
   private readonly link = inject(PhoneLink);
+  /** So viele Anfragen, die etwas ändern, sind gerade unterwegs. */
+  writing = 0;
 
   handle(request: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
     return new Observable((subscriber) => {
       const stop = new AbortController();
-      this.send(request, stop.signal).then(
+      const changes = request.method !== 'GET' ? 1 : 0;
+      this.writing += changes;
+      const sent = this.send(request, stop.signal).finally(() => {
+        this.writing -= changes;
+      });
+      sent.then(
         (response) => {
           subscriber.next(response);
           subscriber.complete();

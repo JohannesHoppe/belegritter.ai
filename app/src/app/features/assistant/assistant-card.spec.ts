@@ -255,6 +255,12 @@ describe('Dein Assistent', () => {
     expect(get<HTMLAnchorElement>('assistant-usage').href).toBe('https://chatgpt.example/usage');
   });
 
+  it('schweigt von Kosten, solange heute keine entstanden sind', async () => {
+    await render({ ...ON, spent: 0 });
+    expect(get('assistant-state').textContent).toContain('denkt im Gespräch mit.');
+    expect(get('assistant-state').textContent).not.toContain('gekostet');
+  });
+
   it('nennt die Kosten von heute und zeigt auf Wunsch, was hinausging', async () => {
     const { http, settle } = await render(ON);
     expect(get('assistant-state').textContent).toContain('0,13');

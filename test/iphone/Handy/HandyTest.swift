@@ -42,6 +42,7 @@ final class HandyTest: XCTestCase {
   private func fail(_ app: XCUIApplication, _ text: String) {
     // Zuerst das Bild: Hängt die App, dauert schon die Frage nach ihrem Text zu lange.
     computer("picture", "fehler")
+    computer("state")
     let shown = app.webViews.firstMatch.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label).filter { !$0.contains("#") }
     XCTFail("\(text). Dort steht: \(shown.joined(separator: " | "))")
   }
@@ -56,16 +57,20 @@ final class HandyTest: XCTestCase {
     button.tap()
   }
 
-  /// Tippt, bis die Seite reagiert. Kam ein Fingertipp nicht an, tippt auch ein Mensch noch einmal, und das Protokoll nennt es.
-  private func press(_ app: XCUIApplication, _ name: String) {
-    let button = app.buttons[name].firstMatch
+  /// Tippt auf „Handy koppeln“, bis die nächste Ansicht da ist. Dass der Knopf fehlt, genügt nicht: Auf einem ausgelasteten Mac ist er manchmal nur kurz nicht zu finden. Kam ein Fingertipp nicht an, tippt auch ein Mensch noch einmal, und das Protokoll nennt es.
+  private func pairInSafari() {
+    let next = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Ich verbinde dich", "Vergleiche die Zahl")).firstMatch
     for _ in 1...3 {
-      tap(app, name)
-      if button.waitForNonExistence(timeout: 15) { return }
+      tap(safari, "Handy koppeln")
+      if next.waitForExistence(timeout: 30) { return }
       computer("picture", "tipp-ohne-wirkung")
-      step("ein Fingertipp auf „\(name)“ blieb ohne Wirkung")
+      step("ein Fingertipp auf „Handy koppeln“ blieb ohne Wirkung")
     }
-    fail(app, "Der Knopf reagiert nicht: \(name)")
+    // Reagiert die Seite auf „Abbrechen“, lebt sie, und nur das Koppeln ging nicht.
+    let cancel = safari.buttons["Abbrechen"].firstMatch
+    if cancel.exists { cancel.tap() }
+    step("die Seite \(any(safari, containing: "Kopple dein Handy").waitForExistence(timeout: 30) ? "reagiert auf „Abbrechen“" : "reagiert auch auf „Abbrechen“ nicht")")
+    fail(safari, "Der Knopf reagiert nicht: Handy koppeln")
   }
 
   /// Liest die sechsstellige Zahl und lässt sie am Rechner vergleichen und bestätigen.
@@ -81,7 +86,7 @@ final class HandyTest: XCTestCase {
     must(safari, safari.wait(for: .runningForeground, timeout: Self.patience), "Safari öffnet sich nicht")
     see(safari, "Kopple dein Handy")
     computer("scan")
-    press(safari, "Handy koppeln")
+    pairInSafari()
     confirmNumber(safari)
     see(safari, "Geschafft, wir sind verbunden")
     step("in Safari gekoppelt")

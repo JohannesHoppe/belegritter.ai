@@ -139,6 +139,8 @@ test('ab 2027 fragt er bei einer Firma nach, die mehr als 250 € nur als PDF be
   const bill: Receipt = { id: 'a', kind: 'invoice', supplier: 'Holzhandel Jahresring GmbH', number: 'HJ-1', date: '2027-01-12', grossCents: 47600, ibans: [], positions: [{ text: 'Eiche', netCents: 40000, taxPercent: 19 }] };
   const hint = onlyPdf(bill)!;
   assert.match(hint.text, /Holzhandel Jahresring GmbH über 476,00\s€ ist keine E-Rechnung.*Steuerberater/);
+  assert.match(hint.text, /Arbeit aus 2026, ist die Rechnung so noch in Ordnung/, 'bis Ende Juni gilt für Leistungen aus 2026 die Übergangsregel');
+  assert.doesNotMatch(onlyPdf({ ...bill, date: '2027-07-01' })!.text, /2026/);
   assert.ok(hint.topic in topics);
   assert.equal(onlyPdf({ ...bill, id: 'b', number: 'HJ-2' })!.key, hint.key, 'je Lieferant nur einmal');
   const quiet: Partial<Receipt>[] = [{ date: '2026-12-30' }, { grossCents: 25000 }, { electronic: true }, { taxOnMe: true }, { supplier: 'Malermeisterin Pinselstrich' }, { kind: 'creditNote' }, { positions: [{ text: 'Versicherung', netCents: 47600, taxPercent: 0 }] }];

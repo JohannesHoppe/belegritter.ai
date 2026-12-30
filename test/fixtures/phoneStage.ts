@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { availableParallelism, freemem, loadavg, tmpdir } from 'node:os';
@@ -24,6 +24,8 @@ export interface PhoneStage {
   /** Trennt die Verbindung wie in einem Funkloch, bis `reconnect` sie wiederherstellt. */
   disconnect(): void;
   reconnect(): Promise<void>;
+  /** Baut die Oberfläche ein zweites Mal, mit anderen Dateinamen, und stellt sie an die Stelle der ersten. */
+  update(): Promise<void>;
   /** Prozess des Servers. */
   serverPid: number;
   /** Was am Rechner gerade los ist, für das Protokoll, wenn ein Schritt dort scheitert. Trennt, ob der Server steht oder der Browser. Ohne Kopplungsadresse und Schlüssel. */
@@ -44,11 +46,17 @@ export async function phoneStage(): Promise<PhoneStage> {
     undo.push(() => rm(directory, { recursive: true, force: true }));
     const pages = phonePages(directory, (url) => seen.push(url)), base = `${await listen(pages)}app/`;
     undo.push(() => { pages.close(); pages.closeAllConnections(); });
-    const between = () => relay({ origin: new URL(base).origin });
+    const fromPhone: { method: string; at: number }[] = [];
+    // Nur ein Browser nennt, von welcher Seite er kommt. Der Rechner spricht ohne ihn mit dem Vermittler.
+    const between = () => relay({ origin: new URL(base).origin }).on('request', (req) => { if (req.headers.origin) fromPhone.push({ method: req.method!, at: Date.now() }); });
     let middle = between();
     const relayAt = await listen(middle), disconnect = () => { middle.close(); middle.closeAllConnections(); };
     undo.push(disconnect);
     await buildPhoneApp(join(directory, 'app'), { relay: relayAt });
+    const update = async () => {
+      execFileSync('npm', ['--prefix', join(root, 'app'), 'run', '-s', 'build', '--', '--configuration=development', '--output-hashing=all', '--output-path=dist/zweite'], { stdio: 'pipe', shell: process.platform === 'win32' });
+      await buildPhoneApp(join(directory, 'app'), { relay: relayAt, from: join(root, 'app/dist/zweite/browser') });
+    };
     const server = spawn(process.execPath, ['--import', join(import.meta.dirname, 'serverWatch.ts'), join(root, 'src/server/main.ts'), '--unsichtbar'], {
       stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
       env: { ...process.env, BELEGRITTER_VERMITTLER: relayAt, BELEGRITTER_HANDY: base, BELEGRITTER_KI: 'anthropic', BELEGRITTER_KI_MODELL: 'claude-haiku-5-5', BELEGRITTER_KI_SCHLUESSEL: 'kein-echter', BELEGRITTER_DATENBANK: join(directory, 'belegritter.db'), BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_TAKT_MINUTEN: '0', BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
@@ -90,10 +98,11 @@ export async function phoneStage(): Promise<PhoneStage> {
         `Server: offene Anfragen: ${listed(known?.open.map((o) => `${o.what} seit ${seconds(o.ms)}`) ?? [])}`,
         `Server: langsame Anfragen in zwei Minuten: ${listed(known?.slow.map((s) => `${s.what} ${seconds(s.ms)}, fertig vor ${seconds(now - s.at)}`) ?? [])}`,
         `Server: Ereignisschleife stand in zwei Minuten: ${listed(known?.stalls.map((s) => `${seconds(s.ms)} bis vor ${seconds(now - s.at)}`) ?? [])}`,
+        `Vermittler: ${fromPhone.length} Anfragen vom Handy${fromPhone.length ? `, zuletzt ${fromPhone.slice(-5).map((one) => `${one.method} vor ${seconds(Date.now() - one.at)}`).join(', ')}` : ''}`,
         `Browser: ${alive}`,
         `Browser: wartet auf: ${listed(inBrowser)}`,
       ].join('\n');
     };
-    return { base, relayAt, browser, computer, seen, problems, watch, disconnect, close, serverPid: server.pid!, state, reconnect: async () => { middle = between(); await listen(middle, Number(new URL(relayAt).port)); } };
+    return { base, relayAt, browser, computer, seen, problems, watch, disconnect, update, close, serverPid: server.pid!, state, reconnect: async () => { middle = between(); await listen(middle, Number(new URL(relayAt).port)); } };
   } catch (error) { await close(); throw error; }
 }

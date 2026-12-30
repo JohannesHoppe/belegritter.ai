@@ -79,6 +79,10 @@
       }
     </section>
 
+    @if (onPhone && push.first()) {
+      <app-push-card />
+    }
+
     @if (books.followUps.value()?.length) {
       <section class="group" data-testid="follow-ups">
         <h2 class="group-title">Daran denke ich für dich</h2>
@@ -127,7 +131,7 @@
     @if (!onPhone) {
       <app-assistant-card />
       <app-phone-card />
-    } @else {
+    } @else if (!push.first()) {
       <app-push-card />
     }
   }

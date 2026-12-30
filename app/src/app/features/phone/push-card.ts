@@ -28,6 +28,17 @@ import { UiToast } from '../../ui/toast/ui-toast';
             >
               Zeig mir, wie das geht
             </button>
+            @if (push.first()) {
+              <button
+                type="button"
+                matButton
+                data-testid="push-no"
+                [disabled]="pending()"
+                (click)="push.decline()"
+              >
+                Nein, danke
+              </button>
+            }
           }
           @case ('denied') {
             <p>
@@ -61,6 +72,17 @@ import { UiToast } from '../../ui/toast/ui-toast';
             >
               Ja, bitte
             </button>
+            @if (push.first()) {
+              <button
+                type="button"
+                matButton
+                data-testid="push-no"
+                [disabled]="pending()"
+                (click)="push.decline()"
+              >
+                Nein, danke
+              </button>
+            }
           }
         }
       </section>
@@ -68,7 +90,7 @@ import { UiToast } from '../../ui/toast/ui-toast';
   `,
   styles: `
     .card {
-      margin-top: 24px;
+      margin-block: 24px;
     }
   `,
 })
@@ -77,10 +99,6 @@ export class PushCard {
   private readonly link = inject(PhoneLink);
   private readonly toast = inject(UiToast);
   readonly pending = signal(false);
-
-  constructor() {
-    this.push.load().catch(() => undefined);
-  }
 
   run(on: boolean): Promise<void> {
     return this.busy(() => (on ? this.push.turnOn() : this.push.turnOff()));

@@ -9,6 +9,7 @@ import { Books } from '../../data/books';
 import { JOBS } from '../../data/jobs';
 import { Live } from '../../data/live';
 import { ON_PHONE } from '../../phone/on-phone';
+import { Push } from '../../phone/push';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiPage } from '../../ui/page/ui-page';
@@ -45,6 +46,7 @@ export class OverviewPage {
   readonly live = inject(Live);
   readonly jobs = JOBS;
   readonly onPhone = inject(ON_PHONE);
+  readonly push = inject(Push);
   readonly day = day;
   private readonly api = inject(Api);
   private readonly toast = inject(UiToast);
@@ -79,10 +81,15 @@ export class OverviewPage {
     const pay = this.overview()?.toPay;
     if (!pay?.count) return undefined;
     const names = pay.names.length <= 3 ? ` (${pay.names.join('; ')})` : '';
-    return `${plural(pay.count, 'Rechnung ist', 'Rechnungen sind')} noch zu bezahlen, zusammen ${euro(pay.cents)}${names}`;
+    return `${plural(pay.count, 'Rechnung ist', 'Rechnungen sind')} noch zu bezahlen${pay.count === 1 && names ? '' : `, zusammen ${euro(pay.cents)}`}${names}`;
   });
   /** Ein Rest ist oft Skonto oder ein Guthaben. Wer ihn überweist, zahlt dann zu viel. */
   readonly rests = computed(() => this.overview()?.toPay.rests.join('; '));
+
+  constructor() {
+    // Ohne Antwort des Browsers fehlt nur die Karte.
+    if (this.onPhone) this.push.load().catch(() => undefined);
+  }
 
   /** Die Antwort steht im Gespräch, also geht es dort weiter. */
   openChat(): void {

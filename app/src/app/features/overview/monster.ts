@@ -5,7 +5,6 @@ const FULL_GROWN = 100;
 const SMALLEST = 0.65;
 /** Ab diesen Zahlen wächst ihm je ein weiterer Kopf. */
 const NEXT_HEAD = [1, 5, 20, 50, FULL_GROWN];
-const IN_WORDS = ['keinen', 'einen', 'zwei', 'drei', 'vier'];
 
 /** Größe zwischen `SMALLEST` und 1. Die Wurzel lässt schon wenige Zettel sichtbar wachsen. */
 export function monsterScale(count: number): number {
@@ -18,13 +17,11 @@ export function monsterHeads(count: number): number {
   return NEXT_HEAD.filter((from) => count >= from).length;
 }
 
-/** Was über das Monster zu sagen ist; der Satz trägt für alle, die das Bild nicht sehen. */
+/** Der Satz zum Bild. Ohne Zahl: Was offen ist, steht schon daneben, und Köpfe will niemand zählen. */
 export function monsterMood(count: number): string {
-  const heads = monsterHeads(count);
-  if (heads === 0) return 'Das Bürokratiemonster ist weg.';
-  if (heads === 1) return 'Das Bürokratiemonster hat nur noch einen Kopf.';
-  if (heads < NEXT_HEAD.length) return `Das Bürokratiemonster hat ${IN_WORDS[heads]} Köpfe.`;
-  return 'Das Bürokratiemonster faucht mit allen Köpfen.';
+  return count > 0
+    ? 'Mit jedem erledigten Beleg wird das Bürokratiemonster kleiner.'
+    : 'Das Bürokratiemonster ist weg.';
 }
 
 /** Das Bürokratiemonster: Größe und Köpfe folgen aus der Zahl der unerledigten Sachen. */

@@ -1,6 +1,7 @@
 import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { readStored, writeStored } from '../shared/device-storage';
 import { PhoneLink } from './phone-link';
 
 const bytes = (text: string) =>
@@ -16,6 +17,8 @@ const inTime = <T>(work: Promise<T>): Promise<T> =>
     work.then(done, failed).finally(() => clearTimeout(timer));
   });
 
+const declined = 'keine-benachrichtigungen';
+
 /** Benachrichtigungen auf diesem Handy. Der Rechner schickt sie, hier entsteht nur die Erlaubnis dazu. */
 @Injectable({ providedIn: 'root' })
 export class Push {
@@ -27,7 +30,22 @@ export class Push {
   /** `home`: Das iPhone erlaubt es nur der App auf dem Startbildschirm. `denied`: Der Nutzer hat es dem Handy verboten. `none`: Hier geht es nicht. */
   readonly state = signal<'none' | 'home' | 'off' | 'on' | 'denied'>('none');
 
+  /** Ob die Frage danach weit oben steht. Gilt, bis die Seite neu öffnet, damit die Karte nach der Antwort nicht wegspringt. */
+  readonly first = signal(false);
+
   async load(): Promise<void> {
+    await this.look();
+    const open = this.state() === 'off' || this.state() === 'home';
+    this.first.set(open && !readStored(declined));
+  }
+
+  /** „Nein, danke“: Er fragt nicht noch einmal, einschalten lässt es sich unten auf der Seite. */
+  decline(): void {
+    writeStored(declined, 'ja');
+    this.first.set(false);
+  }
+
+  private async look(): Promise<void> {
     if (this.iPhone === 'browser') return this.state.set('home');
     const view = this.view;
     if (!view || !('serviceWorker' in view.navigator) || !('PushManager' in view)) return;

@@ -8,7 +8,8 @@ import { PushCard } from './push-card';
 function setUp(state: 'none' | 'home' | 'off' | 'on' | 'denied') {
   const push = {
     state: signal(state),
-    load: () => Promise.resolve(),
+    first: signal(false),
+    decline: vi.fn(),
     turnOn: vi.fn(() => Promise.resolve(push.state.set('on'))),
     turnOff: vi.fn(() => Promise.resolve(push.state.set('off'))),
   };
@@ -45,6 +46,16 @@ describe('Benachrichtigungen am Handy', () => {
     fixture.detectChanges();
     expect(push.turnOff).toHaveBeenCalledOnce();
     expect(buttons().map((b) => b.textContent.trim())).toEqual(['Ja, bitte']);
+  });
+
+  it('lässt sich oben auf der Seite ablehnen', () => {
+    const { push, fixture, buttons } = setUp('off');
+    push.first.set(true);
+    fixture.detectChanges();
+    expect(buttons().map((b) => b.textContent.trim())).toEqual(['Ja, bitte', 'Nein, danke']);
+    buttons()[1]?.click();
+    expect(push.decline).toHaveBeenCalledOnce();
+    expect(push.turnOn).not.toHaveBeenCalled();
   });
 
   it('führt am iPhone erst auf den Startbildschirm', () => {

@@ -7,11 +7,13 @@ export interface Machine {
   stayAwake(): () => void;
   onBattery(): boolean;
   startWithComputer(on: boolean): void;
+  /** Zeigt, dass er läuft, auch wenn kein Fenster offen ist. Liefert, womit es wieder verschwindet. */
+  showRunning(): () => void;
 }
 
 export class Reachable {
   readonly #machine: Machine;
-  #phones = 0; #sleepy: (() => void) | undefined;
+  #phones = 0; #sleepy: (() => void) | undefined; #unseen: (() => void) | undefined;
 
   constructor(machine: Machine) { this.#machine = machine; }
 
@@ -19,7 +21,12 @@ export class Reachable {
   get needed(): boolean { return this.#phones > 0; }
 
   /** Beim Start gelesen. Der Autostart bleibt dabei, wie er ist: Hat ihn der Nutzer im System abgeschaltet, soll er aus bleiben. */
-  found(phones: number): void { this.#phones = phones; this.power(); }
+  found(phones: number): void {
+    this.#phones = phones;
+    this.power();
+    if (this.needed) this.#unseen ??= this.#machine.showRunning();
+    else { this.#unseen?.(); this.#unseen = undefined; }
+  }
 
   /** Ein Handy kam dazu oder ist entfernt. */
   now(phones: number): void {

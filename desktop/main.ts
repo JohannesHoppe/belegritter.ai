@@ -1,9 +1,10 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
-import { app, BrowserWindow, dialog, powerMonitor, powerSaveBlocker, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, Menu, powerMonitor, powerSaveBlocker, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
 import { clearPhones, noSafeStore, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
 import { linuxAutostart } from './linuxAutostart.ts';
+import { besideClock, windowMenu } from './menu.ts';
 import { proxyFrom } from './proxy.ts';
 import { Reachable } from './reachable.ts';
 
@@ -17,6 +18,7 @@ const quietly = '--ohne-fenster';
 const reachable = new Reachable({
   stayAwake: () => { const id = powerSaveBlocker.start('prevent-app-suspension'); return () => { powerSaveBlocker.stop(id); }; },
   onBattery: () => powerMonitor.isOnBatteryPower(),
+  showRunning: () => besideClock(showWindow),
   // Aus dem Quelltext gestartet, trüge sich nur Electron selbst ein.
   startWithComputer: (on) => {
     if (!app.isPackaged) return;
@@ -24,6 +26,7 @@ const reachable = new Reachable({
     else linuxAutostart(on, process.env['APPIMAGE'] ?? process.execPath, [quietly]).catch((error: unknown) => { console.error(`Kein Start mit dem Rechner: ${(error as Error).message}`); });
   },
 });
+const showWindow = () => { window?.show(); window?.focus(); };
 const startedByComputer = () => process.argv.includes(quietly) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
 /** Das Testkonto hat einen eigenen Schlüssel, damit er nie mit dem echten verwechselt wird. */
@@ -111,6 +114,8 @@ async function open(quiet = false): Promise<void> {
       });
       window.once('closed', () => { window = undefined; });
       window.on('close', (event) => { if (reachable.needed && !ending) { event.preventDefault(); window?.hide(); } });
+      // Windows fährt herunter. Der angefangene Schritt bekommt die Zeit, die Windows noch lässt.
+      window.on('session-end', () => { app.quit(); });
       window.once('ready-to-show', () => { if (!quiet) window?.show(); });
       const { webContents } = window;
       // Im Fenster erscheint nur die eigene Oberfläche. Andere Seiten öffnen sich im Browser des Nutzers.
@@ -143,7 +148,7 @@ else {
   let again = false;
   /** Das Beenden wartet auf den angefangenen Schritt. Wer in dieser Zeit neu startet, bekommt danach ein neues Fenster. */
   const reopen = () => {
-    if (!ending) { window?.show(); window?.focus(); return; }
+    if (!ending) { showWindow(); return; }
     if (!again) { again = true; app.relaunch(); }
   };
   app.on('second-instance', reopen);
@@ -160,7 +165,9 @@ else {
     server.postMessage('end' satisfies FromShell);
   });
   // Die Rechtschreibprüfung lüde ihr Wörterbuch bei Google.
-  void app.whenReady().then(() => { session.defaultSession.setSpellCheckerEnabled(false);
+  void app.whenReady().then(() => {
+    Menu.setApplicationMenu(windowMenu());
+    session.defaultSession.setSpellCheckerEnabled(false);
     powerMonitor.on('on-ac', () => { reachable.power(); });
     powerMonitor.on('on-battery', () => { reachable.power(); });
     // Die alte Verbindung ist nach dem Schlaf tot, sieht aber noch eine Weile offen aus.

@@ -62,6 +62,31 @@ describe('Übersicht', () => {
     expect(get('open-count').textContent).toBe('Noch offen: 1 Rückfrage und 3 Umsätze');
   });
 
+  it('nennt bei einer einzigen Rechnung den Betrag nur einmal', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('read');
+    const base = overviewOf('read');
+    const answer = (names: string[]) => {
+      events.send({ type: 'changed', what: ['overview'] });
+      http.expectOne('/api/overview').flush({
+        ...base,
+        toPay: { ...base.toPay, count: names.length, cents: names.length * 23_800, names },
+      });
+    };
+    answer(['Holz GmbH, R-1: 238,00 €']);
+    const fixture = TestBed.createComponent(OverviewPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(document.body.textContent).toContain(
+      '1 Rechnung ist noch zu bezahlen (Holz GmbH, R-1: 238,00 €)',
+    );
+    answer(['Holz GmbH, R-1: 238,00 €', 'Farben KG, R-2: 238,00 €']);
+    await settle(fixture);
+    expect(document.body.textContent).toMatch(
+      /2 Rechnungen sind noch zu bezahlen, zusammen 476,00\s€ \(/,
+    );
+  });
+
   it('nennt eine fremde Bankverbindung schon in der Übersicht', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('read');

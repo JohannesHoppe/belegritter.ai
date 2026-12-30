@@ -79,7 +79,17 @@ test('koppelt ein Handy, behält es über einen Neustart und vergisst es nach de
   // Nur Ja oder Nein, damit nichts vom Inhalt in ein Protokoll gerät.
   for (const text of ['"secret"', '"token"', '"phones"', room!, shared!]) assert.ok(!stored.includes(text), 'Die Kopplung liegt lesbar auf der Festplatte.');
 
-  await computer.close();
+  // Mit gekoppeltem Handy schließt sich nur das Fenster, und er antwortet weiter.
+  const seen = () => computer.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((one) => one.isVisible()));
+  await computer.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.close(); });
+  assert.deepEqual(await seen(), [false]);
+  await phone.reload();
+  await phone.getByTestId('chat-text').waitFor();
+  // Beenden lässt er sich trotzdem, ohne dass man wissen muss, wie das geht.
+  const gone = computer.waitForEvent('close', { timeout: 60_000 });
+  await computer.evaluate(({ Menu }) => { setTimeout(() => { Menu.getApplicationMenu()!.items[0]!.submenu!.items.find((one) => one.label === 'Beenden')!.click(); }, 100); });
+  await gone;
+
   window = await start();
   await window.getByTestId('phone').waitFor();
   await phone.goto(`${app}belege`);

@@ -17,6 +17,12 @@ export const topics = {
     text: 'Wer mit einer elektronischen Kasse arbeitet, auch auf dem Tablet, braucht eine zertifizierte technische Sicherheitseinrichtung (TSE). Sie sichert jede Buchung gegen nachträgliche Änderungen. Die Kasse muss dem Finanzamt innerhalb eines Monats nach der Anschaffung elektronisch gemeldet werden, ebenso, wenn man sie nicht mehr benutzt. Ohne elektronische Kasse muss beim Verkauf von Waren gegen Bargeld an viele unbekannte Kunden nicht jeder Verkauf einzeln aufgeschrieben werden. Festhalten muss man Einnahmen und Ausgaben der Kasse trotzdem jeden Tag. Fragen dazu klärt die Steuerberatung.',
     sources: ['ao_1977/__146a', 'ao_1977/__146'],
   },
+  kassenpflicht: {
+    title: 'Elektronische Kasse wird Pflicht: ab wann und für wen',
+    words: 'Registrierkassenpflicht Registrierkasse offene Ladenkasse verboten 2028 100.000 Euro Umsatz Barumsatz 12.000',
+    text: 'Eine elektronische Kasse mit Sicherheitseinrichtung (TSE) wird Pflicht für Betriebe mit mehr als 100.000 € Gesamtumsatz im Jahr. Ausgenommen ist, wer im Jahr weniger als 12.000 € in bar einnimmt. Wer schon 2026 über diesen Grenzen liegt, braucht sie ab dem 1.1.2028. Wer erst 2027 oder später darüber kommt, ab dem 1. Juli des folgenden Jahres. Bis dahin ist die offene Ladenkasse weiter erlaubt. Die Pflicht endet erst, wenn man zwei Kalenderjahre hintereinander nicht mehr darüber liegt. Das Finanzamt kann im Einzelfall davon befreien. Es zählt der ganze Umsatz des Betriebs, nicht nur der in der Kasse. Rechtzeitig umsehen lohnt sich. Ob es dich trifft, besprich mit deinem Steuerberater.',
+    sources: ['https://www.recht.bund.de/bgbl/1/2026/412/regelungstext.pdf?__blob=publicationFile'],
+  },
   tagesabschluss: {
     title: 'Tagesabschluss der Kasse',
     text: 'Bar und Karte sind zwei Belege. Bar: Kategorie Einnahmen, je Steuersatz ein Posten, am Tag des Abschlusses per Kasse bezahlt. Karte: ein eigener Beleg je Zahlungsdienstleister, offen bis zur Gutschrift auf dem Bankkonto, denn erst dann gilt das Geld als zugeflossen. Behält der Dienstleister Gebühren ein, ist die Differenz eine Gebühr des Zahlungsverkehrs. Der Z-Bericht gehört an beide Belege.',
@@ -69,7 +75,7 @@ export const topics = {
   },
   kleinunternehmer: {
     title: 'Kleinunternehmer',
-    text: 'Rechnungen ohne Umsatzsteuer, dafür auch keine Vorsteuer aus Ausgaben. Das gilt, solange der Umsatz im Vorjahr höchstens 25.000 € und im laufenden Jahr höchstens 100.000 € beträgt. Wer im Jahr über 25.000 € kommt, weist ab dem nächsten Jahr Umsatzsteuer aus. Wer über 100.000 € kommt, sofort, schon mit der Rechnung, die darüber führt. Im Gründungsjahr gilt nur die Grenze von 25.000 €, ebenfalls sofort. E-Rechnungen müssen Kleinunternehmer nicht ausstellen. Eine Voranmeldung ist meist nicht nötig, außer etwa bei Leistungen aus dem Ausland, für die der Empfänger die Umsatzsteuer schuldet (§ 13b), oder bei versehentlich ausgewiesener Umsatzsteuer. Sie geht direkt über ELSTER, nicht über Lexware. Auch die Kategorie „Fremdleistungen §13b“ ist dort nicht auswählbar.',
+    text: 'Rechnungen ohne Umsatzsteuer, dafür auch keine Vorsteuer aus Ausgaben. Das gilt, solange der Umsatz im Vorjahr höchstens 25.000 € und im laufenden Jahr höchstens 100.000 € beträgt, gerechnet ohne Umsatzsteuer. Wer im Jahr über 25.000 € kommt, weist ab dem nächsten Jahr Umsatzsteuer aus. Wer über 100.000 € kommt, sofort, schon mit der Rechnung, die darüber führt. Im Gründungsjahr gilt nur die Grenze von 25.000 €, ebenfalls sofort. E-Rechnungen müssen Kleinunternehmer nicht ausstellen. Eine Voranmeldung ist meist nicht nötig, außer etwa bei Leistungen aus dem Ausland, für die der Empfänger die Umsatzsteuer schuldet (§ 13b), oder bei versehentlich ausgewiesener Umsatzsteuer. Sie geht direkt über ELSTER, nicht über Lexware. Auch die Kategorie „Fremdleistungen §13b“ ist dort nicht auswählbar.',
     sources: ['548278-kleinunternehmerregelung', '548698-hast-du-die-umsatzgrenze-fur-die-kleinunternehmerregelung-uberschritten', '930554-stripe-verrechnungskonto-online-zahlungen-in-lexware-office-zuordnen', 'ustg_1980/__19', 'ustg_1980/__13b'],
   },
   kurskarten: {
@@ -266,9 +272,9 @@ export const topics = {
   },
   firmenwagen: {
     title: 'Firmenwagen privat nutzen',
-    words: 'Fahrtenbuch 1 %-Regelung ein Prozent Dienstwagen',
-    text: 'Die private Nutzung ist eine Entnahme und erhöht den Gewinn. Berechnet wird sie mit der Prozentmethode (nur bei mehr als 50 % betrieblicher Nutzung) oder mit einem Fahrtenbuch. Die Prozentmethode nimmt im Monat 1 % vom Listenpreis, den der Wagen neu hatte, mit Umsatzsteuer und Ausstattung, auch wenn du ihn gebraucht gekauft hast. Bei reinen Elektroautos bis 100.000 € Listenpreis zählt davon nur ein Viertel, bei teureren und bei vielen Plug-in-Hybriden die Hälfte. Bei einem günstigen Gebrauchten mit wenig Privatfahrten ist deshalb oft das Fahrtenbuch besser. Es muss lückenlos sein. Besprich das am besten vor dem Kauf mit einer Steuerberatung. Bei GmbH und UG läuft sie stattdessen über die Lohnabrechnung.',
-    sources: ['548221-prozentmethode-oder-fahrtenbuch-bei-der-privaten-fahrzeugnutzung', 'estg/__6'],
+    words: 'Fahrtenbuch 1 %-Regelung ein Prozent Dienstwagen Elektroauto E-Auto Umsatzsteuer Privatnutzung',
+    text: 'Die private Nutzung ist eine Entnahme und erhöht den Gewinn. Berechnet wird sie mit der Prozentmethode (nur bei mehr als 50 % betrieblicher Nutzung) oder mit einem Fahrtenbuch. Die Prozentmethode nimmt im Monat 1 % vom Listenpreis, den der Wagen neu hatte, mit Umsatzsteuer und Ausstattung, auch wenn du ihn gebraucht gekauft hast. Bei einem günstigen Gebrauchten mit wenig Privatfahrten ist deshalb oft das lückenlose Fahrtenbuch besser. Bei reinen Elektroautos bis 100.000 € Listenpreis (Kauf ab Juli 2025) zählt nur ein Viertel, bei teureren und vielen Plug-in-Hybriden die Hälfte. Das gilt aber nicht für die Umsatzsteuer auf die private Nutzung: Dort zählt auch beim Elektroauto der volle Listenpreis. Besprich das vor dem Kauf mit deinem Steuerberater. Bei GmbH und UG läuft sie stattdessen über die Lohnabrechnung.',
+    sources: ['548221-prozentmethode-oder-fahrtenbuch-bei-der-privaten-fahrzeugnutzung', 'estg/__6', 'https://datenbank.nwb.de/Dokument/378652_15___23/'],
   },
   reise_ausland: {
     title: 'Arbeiten im EU-Ausland: die A1-Bescheinigung',
@@ -311,9 +317,9 @@ export const topics = {
   },
   vor_silvester_zahlen: {
     title: 'Ausgaben vorziehen: noch vor Silvester kaufen und bezahlen',
-    words: 'Jahresende Gewinn senken Steuern sparen Ausgaben vorziehen Lieferantenrechnung Dezember Abfluss Zufluss',
-    text: 'Nur bei Einnahmenüberschussrechnung: Eine Ausgabe zählt in dem Jahr, in dem du sie bezahlst. Bezahl also offene Rechnungen von Lieferanten bis 31.12. und zieh vor, was du nächstes Jahr ohnehin brauchst: Material, Werbung, Büromaterial, Software, Dienstleistungen. Die Steuer darauf sparst du ein Jahr früher. Am meisten bringt es, wenn dieses Jahr besser läuft als das nächste, denn mit dem Gewinn steigt auch der Steuersatz. Größere Anschaffungen wirken erst über die Abschreibung. Regelmäßige Zahlungen rund um den Jahreswechsel, etwa Miete, zählen zu dem Jahr, zu dem sie gehören. Beim Gewerbe hilft es auch, unter 80.000 € Gewinn zu bleiben: Darüber kann das Finanzamt ab dem Jahr nach seiner Mitteilung eine Bilanz verlangen. Ob und wie viel sich lohnt, besprich mit deinem Steuerberater.',
-    sources: ['estg/__11', 'estg/__32a', 'ao_1977/__141', 'estg/__7'],
+    words: 'Jahresende Gewinn senken Steuern sparen Ausgaben vorziehen Lieferantenrechnung Dezember Abfluss Zufluss Kreditkarte Karte Überweisung Abbuchung Januar',
+    text: 'Nur bei Einnahmenüberschussrechnung: Eine Ausgabe zählt in dem Jahr, in dem du sie bezahlst. Bei der Kreditkarte ist das der Tag des Bezahlens, auch wenn erst im Januar abgebucht wird. Bei der Überweisung ist es der Tag, an dem deine Bank den Auftrag bekommt, wenn genug Geld auf dem Konto ist. Bezahl also offene Rechnungen bis 31.12. und zieh vor, was du nächstes Jahr ohnehin brauchst, etwa Material oder Software. Die Steuer darauf sparst du ein Jahr früher. Größere Anschaffungen wirken erst über die Abschreibung. Regelmäßige Zahlungen rund um den Jahreswechsel, etwa Miete oder Versicherung, zählen zu dem Jahr, zu dem sie gehören. Beim Gewerbe hilft es auch, unter 80.000 € Gewinn zu bleiben: Darüber kann das Finanzamt ab dem Jahr nach seiner Mitteilung eine Bilanz verlangen. Ob und wie viel sich lohnt, besprich mit deinem Steuerberater.',
+    sources: ['estg/__11', 'https://datenbank.nwb.de/Dokument/1077356_11/', 'https://www.iww.de/bbp/quellenmaterial/id/72212', 'ao_1977/__141', 'estg/__7'],
   },
   erechnung_pflicht: {
     title: 'E-Rechnung: ab wann Pflicht',
@@ -329,8 +335,8 @@ export const topics = {
   erechnung_fehlt: {
     title: 'Lieferant schickt ab 2027 nur eine PDF statt einer E-Rechnung',
     words: 'falsches Format Papier Vorsteuer verlieren nachfordern Tankstelle Baumarkt Kassenbon 250 Euro Restaurant',
-    text: 'Ab 1.1.2027 müssen Lieferanten mit mehr als 800.000 € Umsatz im Vorjahr anderen Unternehmen in Deutschland E-Rechnungen schicken, ab 2028 auch die kleineren. Für Leistungen aus 2027 sind PDF und Papier von kleineren Lieferanten also noch in Ordnung. Auch bei Tankstelle, Baumarkt oder Restaurant gilt die Pflicht, sobald mehr als 250 € auf der Rechnung stehen. Bis 250 € reicht der Kassenbon. Wie viel Umsatz ein Lieferant macht, siehst du nicht. Bei einem großen bittest du am besten schriftlich um eine E-Rechnung, denn für die Vorsteuer brauchst du eine ordentliche Rechnung. Ob sie sonst in Gefahr ist, klärt im Einzelfall die Steuerberatung. Rechnungen aus dem Ausland betrifft das meist nicht.',
-    sources: ['ustg_1980/__14', 'ustg_1980/__15', 'ustg_1980/__27', 'ustdv_1980/__33'],
+    text: 'Ab 1.1.2027 müssen Lieferanten mit mehr als 800.000 € Umsatz im Vorjahr anderen Unternehmen in Deutschland E-Rechnungen schicken, ab 2028 auch die kleineren. Für Leistungen aus 2027 sind PDF und Papier von kleineren Lieferanten also noch in Ordnung. Für Leistungen aus 2026 dürfen alle Lieferanten noch bis zum 30.6.2027 PDF oder Papier schicken. Auch bei Tankstelle, Baumarkt oder Restaurant gilt die Pflicht, sobald mehr als 250 € auf der Rechnung stehen. Bis 250 € reicht der Kassenbon. Wie viel Umsatz ein Lieferant macht, siehst du nicht. Bei einem großen bittest du am besten schriftlich um eine E-Rechnung, denn für die Vorsteuer brauchst du eine ordentliche Rechnung. Ob sie sonst in Gefahr ist, klärt im Einzelfall die Steuerberatung. Rechnungen aus dem Ausland betrifft das meist nicht.',
+    sources: ['ustg_1980/__14', 'ustg_1980/__15', 'ustg_1980/__27', 'ustdv_1980/__33', 'https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html'],
   },
   betriebsfeier: {
     title: 'Weihnachtsfeier und andere Betriebsfeiern',
@@ -396,6 +402,12 @@ export const topics = {
     text: 'Wie gut ein Jahr lief, erfährt das Finanzamt erst aus der Steuererklärung. Dann verlangt es die Steuer dafür nach und richtet auch die Vorauszahlungen danach aus, bis zu 15 Monate nach Ende eines Jahres sogar noch für dieses. So können zwei Jahre auf einmal fällig werden. Daran sind schon gesunde Betriebe gescheitert. Vorauszahlungen sind am 10. März, 10. Juni, 10. September und 10. Dezember fällig, ab 400 € im Jahr. Wer früh merkt, dass es gut läuft, bittet das Finanzamt selbst um eine Anpassung. Dann kommt die Steuer in vier Teilen statt auf einmal. Bis dahin hilft ein eigenes Konto, auf das von jedem Eingang ein Teil geht. Wie viel, weiß die Steuerberatung, denn es hängt vom ganzen Einkommen ab.',
     sources: ['estg/__37', 'estg/__32a', 'https://finanzen.hessen.de/sites/finanzen.hessen.de/files/2026-04/steuerwegweiser_fuer_existenzgruender-stand_april_2026.pdf', 'https://www.lexware.de/wissen/buchhaltung-finanzen/nachtraegliche-steuervorauszahlung/', 'https://www.lexware.de/wissen/gruendung/steuerfehler-diese-fehler-kommen-dich-teuer-zu-stehen/'],
     words: 'Rücklage sparen Steuerbescheid Finanzamt vierteljährlich Quartal Steuernachzahlung Gründer erste drei Jahre viel verdient Gewinn',
+  },
+  papierbelege: {
+    title: 'Papierbelege nach dem Scannen wegwerfen',
+    words: 'Papier Kassenzettel Quittung Original vernichten schreddern einscannen fotografieren Foto Scan aufheben Ordner Karton Verfahrensdokumentation GoBD',
+    text: 'Grundsätzlich darfst du das Papier wegwerfen, wenn der Beleg vollständig und lesbar gescannt oder fotografiert ist. Vorher gehört aber eine kurze Anweisung dazu, wie du dabei vorgehst: wer scannt, wann, welche Belege und wie du prüfst, dass alles lesbar und vollständig ist. Das nennt sich Verfahrensdokumentation. Ohne sie heb das Papier lieber auf. Farbe muss mit aufs Bild, wenn sie etwas bedeutet, etwa Minusbeträge in Rot. Schreib nach dem Scannen nichts mehr auf das Papier, sonst scanne es noch einmal. Im Original aufheben musst du Jahresabschlüsse, Eröffnungsbilanz und bestimmte Zollpapiere, am besten auch Verträge mit Unterschrift. Den Scan bewahrst du so lange auf wie sonst das Papier.',
+    sources: ['https://amtliche-handbuecher.bundesfinanzministerium.de/ao/2026/Anhaenge/BMF-Schreiben-und-gleichlautende-Laendererlasse/Anhang-33/inhalt.html', 'ao_1977/__147'],
   },
   steuerbescheid_postfach: {
     title: 'Steuerbescheid im ELSTER-Postfach und Einspruch',

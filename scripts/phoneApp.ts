@@ -23,9 +23,9 @@ const manifest = {
   icons: [192, 512].map((size) => ({ src: `handy/symbol-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' })),
 };
 
-export async function buildPhoneApp(to: string, { relay }: { relay: string }): Promise<void> {
+export async function buildPhoneApp(to: string, { relay, from = built }: { relay: string; /** Nur Tests stellen hier eine zweite Fassung bereit. */ from?: string }): Promise<void> {
   await rm(to, { recursive: true, force: true });
-  await cp(built, to, { recursive: true });
+  await cp(from, to, { recursive: true });
   const page = (await readFile(join(to, 'index.html'), 'utf8'))
     .replace('<html ', `<html data-handy="${new URL(relay).href}" `)
     .replace(/<meta charset="utf-8"\s*\/?>/, (charset) => `${charset}\n    <meta http-equiv="Content-Security-Policy" content="${policy(relay)}"/>\n    <meta name="referrer" content="no-referrer"/>\n    <meta name="robots" content="noindex"/>\n    <link rel="manifest" href="iphone.webmanifest"/>\n    <link rel="apple-touch-icon" href="handy/symbol-192.png"/>`)

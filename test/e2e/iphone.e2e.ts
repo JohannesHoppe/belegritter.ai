@@ -113,6 +113,8 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
       await computer.goto(new URL('/uebersicht', computer.url()).href);
     },
     picture: ({ text }) => picture(text!),
+    /** Ein Schritt am iPhone ist gescheitert. */
+    state: async () => { console.log((await stage.state()).replace(/^/gm, 'ZUSTAND ')); },
     /** Ab jetzt zählt, was das iPhone abruft. */
     listen: async () => { before = stage.seen.length; },
     /** Wartet, bis die App ihre Seite abgerufen hat und danach drei Sekunden lang nichts mehr. War sie noch offen, ruft sie nichts ab. */

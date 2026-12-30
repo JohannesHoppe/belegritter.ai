@@ -1,6 +1,7 @@
 import { Component, effect, inject, untracked } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { Connection } from './data/connection';
+import { NewerVersion } from './phone/newer-version';
 import { ON_PHONE } from './phone/on-phone';
 import { PhoneGate } from './phone/phone-gate';
 import { PhoneLink } from './phone/phone-link';
@@ -28,6 +29,8 @@ export class App {
   readonly connection = inject(Connection);
   readonly onPhone = inject(ON_PHONE);
   readonly link = inject(PhoneLink);
+  /** Bringt nach dem Neuladen zurück, was angefangen im Feld stand. */
+  private readonly newer = inject(NewerVersion);
 
   constructor() {
     if (!this.onPhone) void this.connection.load();
