@@ -161,7 +161,9 @@ test('ein zu großes Paket liest er nicht zu Ende', async (t) => {
     socket.on('error', () => undefined).on('data', (d: Buffer) => { answer += d.toString(); });
     socket.write(`POST /r/${room}/${session} HTTP/1.1\r\nHost: x\r\n${size}\r\n\r\n`);
     const more = setInterval(() => { if (!socket.destroyed) socket.write(size.startsWith('T') ? `400\r\n${'a'.repeat(1024)}\r\n` : 'a'.repeat(1024)); }, 5);
-    const closed = await Promise.race([once(socket, 'close').then(() => true), sleep(3000, false)]);
+    t.after(() => { clearInterval(more); });
+    // Auch wenn der Vermittler die Verbindung hart abreißt, hat er aufgelegt. `once` hielte das für einen Fehler.
+    const closed = await Promise.race([new Promise<true>((resolve) => { socket.once('close', () => { resolve(true); }); }), sleep(3000, false)]);
     clearInterval(more);
     assert.ok(closed, `${size}: liest weiter`);
     if (answer) assert.match(answer, /^HTTP\/1\.1 413/, size);
