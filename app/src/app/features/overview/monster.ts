@@ -13,7 +13,7 @@ export function monsterScale(count: number): number {
   return SMALLEST + (1 - SMALLEST) * grown;
 }
 
-/** Jeder Kopf steht für offene Sachen. Ist alles erledigt, bleibt nur ein Papierknäuel. */
+/** Jeder Kopf steht für offene Sachen. Ist alles erledigt, ist es weg, und es liegen nur noch ein paar Akten da. */
 export function monsterHeads(count: number): number {
   return NEXT_HEAD.filter((from) => count >= from).length;
 }
@@ -21,7 +21,7 @@ export function monsterHeads(count: number): number {
 /** Was über das Monster zu sagen ist; der Satz trägt für alle, die das Bild nicht sehen. */
 export function monsterMood(count: number): string {
   const heads = monsterHeads(count);
-  if (heads === 0) return 'Vom Bürokratiemonster ist nur ein Papierknäuel übrig.';
+  if (heads === 0) return 'Das Bürokratiemonster ist weg.';
   if (heads === 1) return 'Das Bürokratiemonster hat nur noch einen Kopf.';
   if (heads < NEXT_HEAD.length) return `Das Bürokratiemonster hat ${IN_WORDS[heads]} Köpfe.`;
   return 'Das Bürokratiemonster faucht mit allen Köpfen.';

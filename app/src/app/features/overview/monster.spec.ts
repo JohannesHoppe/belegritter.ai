@@ -17,7 +17,7 @@ describe('Bürokratiemonster', () => {
     expect(monsterScale(5000)).toBe(1);
   });
 
-  it('bekommt mit den offenen Sachen mehr Köpfe, und erledigt bleibt nur ein Papierknäuel', async () => {
+  it('bekommt mit den offenen Sachen mehr Köpfe, und ist weg, wenn alles erledigt ist', async () => {
     const image = async (n: number) => (await render(n)).querySelector('img')?.src;
     for (const [n, heads] of [
       [0, 0],
@@ -29,7 +29,7 @@ describe('Bürokratiemonster', () => {
     ] as const) {
       expect(await image(n)).toContain(`monster-${heads}.webp`);
     }
-    expect(monsterMood(0)).toContain('Papierknäuel');
+    expect(monsterMood(0)).toContain('ist weg');
     expect(monsterMood(1)).toContain('einen Kopf');
     expect(monsterMood(30)).toContain('drei Köpfe');
   });
