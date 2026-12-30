@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 import { json } from 'node:stream/consumers';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { listen, pairingUrl } from '../fixtures/phonePages.ts';
@@ -58,13 +59,17 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   // Nacheinander: Fährt daneben ein iPhone hoch, startet Chrome auf den kleinen Macs von GitHub minutenlang nicht.
   const stage = await phoneStage();
   t.after(() => stage.close());
+  const { computer, base } = stage;
   console.log('SCHRITT der Rechner läuft');
   await xcodebuild('build-for-testing', 'generic/platform=iOS Simulator', built, 5);
   console.log('SCHRITT der Test ist gebaut');
   const iPhone = await newPhone();
   t.after(() => simctl('delete', iPhone));
   console.log(`SCHRITT ${model} läuft`);
-  const { computer, base } = stage;
+  // Beim allerersten Mal braucht Safari auf einem neuen iPhone minutenlang. Das soll nicht als Fehler unserer Seite zählen.
+  await simctl('openurl', iPhone, base);
+  for (const until = Date.now() + 240_000; !stage.seen.some((url) => /main-\w+\.js/.test(url));) { assert.ok(Date.now() < until, 'Safari lädt die Seite nicht.'); await sleep(500); }
+  console.log('SCHRITT Safari ist bereit');
 
   const acts: Record<string, (given: { text?: string }) => Promise<unknown>> = {
     open: () => simctl('openurl', iPhone, base),
