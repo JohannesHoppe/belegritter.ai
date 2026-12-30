@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
 import type { Receipt } from '../src/core/decide.ts';
-import { onlyPdf, pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
+import { referencesOf } from '../src/knowledge/sources.ts';
+import { buildingTax, onlyPdf, pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
 import { topics } from '../src/knowledge/topics.ts';
 
 let count = 0;
@@ -145,6 +146,16 @@ test('ab 2027 fragt er bei einer Firma nach, die mehr als 250 € nur als PDF be
   assert.equal(onlyPdf({ ...bill, id: 'b', number: 'HJ-2' })!.key, hint.key, 'je Lieferant nur einmal');
   const quiet: Partial<Receipt>[] = [{ date: '2026-12-30' }, { grossCents: 25000 }, { electronic: true }, { taxOnMe: true }, { supplier: 'Malermeisterin Pinselstrich' }, { kind: 'creditNote' }, { positions: [{ text: 'Versicherung', netCents: 47600, taxPercent: 0 }] }];
   for (const other of quiet) assert.equal(onlyPdf({ ...bill, ...other }), undefined, JSON.stringify(other));
+});
+
+test('bei einer großen Handwerkerrechnung fragt er vor dem Bezahlen nach der Freistellungsbescheinigung', () => {
+  const bill = { kind: 'invoice', supplier: 'Dachwerk Ziegelfein GmbH', date: '2027-03-10', grossCents: 833000 } as const, today = '2027-03-15', text = 'Rechnung\nDachsanierung Werkstatt\nGesamtbetrag 8.330,00 €';
+  const hint = buildingTax(bill, text, today)!;
+  assert.match(hint.text, /Dachwerk Ziegelfein GmbH über 8\.330,00\s€.*vor dem Bezahlen.*15 %.*Steuerberater/);
+  assert.deepEqual(referencesOf([hint.topic]).filter((r) => r.form).map((r) => r.address), ['https://eibe.bff-online.de/eibe/']);
+  for (const work of ['Malerarbeiten im Büro', 'Elektroinstallation', 'Bauleistungen gemäß Angebot']) assert.ok(buildingTax(bill, work, today), work);
+  for (const other of ['Fliesen, 40 Kartons', 'Lackierarbeiten am Transporter', 'Umbau der Webseite', 'Gartenarbeiten', `${text}\nFreistellungsbescheinigung liegt bei`]) assert.equal(buildingTax(bill, other, today), undefined, other);
+  for (const other of [{ grossCents: 500000 }, { kind: 'creditNote' as const }, { date: '2026-11-01' }]) assert.equal(buildingTax({ ...bill, ...other }, text, today), undefined, JSON.stringify(other));
 });
 
 test('an Geschenke denkt er vor Weihnachten, an die Künstlersozialkasse vor dem 31. März', () => {

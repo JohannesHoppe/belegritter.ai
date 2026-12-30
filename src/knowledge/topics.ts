@@ -172,6 +172,13 @@ export const topics = {
     text: 'Beauftragt ein Bauunternehmen ein anderes, schuldet oft der Auftraggeber die Umsatzsteuer. Die eigene Rechnung dafür hat keine Umsatzsteuer und den Hinweis, dass der Empfänger sie schuldet (Einnahme, Kategorie Bauleistungen §13b). Reparatur und Wartung bis 500 € zählen nicht dazu. Die Rechnung eines Subunternehmers bekommt als Ausgabe ebenfalls die Kategorie Bauleistungen §13b, der Nettobetrag kommt ins Feld Betrag, und die 19 % sind vorbelegt. Zahlen muss der Auftraggeber die Steuer meist nicht: In derselben Voranmeldung steht sie einmal als Umsatzsteuer und einmal als Vorsteuer. Kleinunternehmer ziehen keine Vorsteuer ab, sie zahlen sie wirklich.',
     sources: ['548232-was-ist-eine-bauleistung-13b', '548212-wie-erfasse-ich-bauleistungen-13b-als-einnahme', '548214-wie-erfasse-ich-bauleistungen-13b-als-ausgabe', 'ustg_1980/__15', 'ustg_1980/__19', 'intern/U24'],
   },
+  bauabzugsteuer: {
+    title: 'Handwerkerrechnung am Gebäude: Bauabzugsteuer',
+    words: 'Bauabzugsteuer Freistellungsbescheinigung § 48 48b Handwerker Dachdecker Maler Umbau Renovierung Sanierung 15 % einbehalten EIBE',
+    text: 'Lässt du für deinen Betrieb an einem Gebäude bauen, umbauen oder reparieren, musst du grundsätzlich 15 % der Rechnung samt Umsatzsteuer einbehalten und an das Finanzamt des Handwerkers zahlen. Das gilt auch für Kleinunternehmer. Es entfällt, wenn er dir vor dem Bezahlen eine gültige Freistellungsbescheinigung gibt oder wenn du ihm im Jahr voraussichtlich höchstens 5.000 € zahlst. Mehrere Aufträge zählen zusammen. Hast du nur steuerfreie Mieteinnahmen, sind es 15.000 €, und bei höchstens zwei vermieteten Wohnungen gilt es für Arbeiten daran nicht. Ob die Bescheinigung gültig ist, prüfst du nach einer Anmeldung kostenlos beim Bundeszentralamt für Steuern. Heb sie auf. Fehlt sie, meldest du den Abzug bis zum 10. des Monats nach der Zahlung bei ELSTER. Sonst haftest du dafür.',
+    sources: ['estg/__48', 'estg/__48a', 'estg/__48b', 'https://www.bzst.de/SharedDocs/Downloads/DE/Allgemein/merkblatt_bauleistungen.pdf?__blob=publicationFile&v=5'],
+    form: { label: 'Bescheinigung prüfen', address: 'https://eibe.bff-online.de/eibe/', read: '2026-12-30', form: true },
+  },
   leistung_ausland: {
     title: 'Software, Werbung und andere Leistungen aus dem Ausland',
     words: 'Google Meta Facebook Adobe Microsoft Irland Abo Reverse Charge Cloud Hosting',
@@ -532,9 +539,9 @@ export const topics = {
   },
   schlussrechnung: {
     title: 'Abschläge und Schlussrechnung',
-    words: 'Abschlagsrechnung Teilrechnung Anzahlung Kunde Baustelle abziehen',
-    text: 'In der Schlussrechnung zieht Lexware nur Abschlagsrechnungen ab, die vollständig bezahlt sind. Eine offene oder nur teilweise bezahlte geht nicht. Hat der Kunde einen Abschlag gar nicht bezahlt, wird diese Abschlagsrechnung vorher storniert. Jeder Abschlag hat einen festen Betrag, und in der nächsten Abschlagsrechnung lässt sich ein früherer nicht abziehen, nur in der Schlussrechnung.',
-    sources: ['661465-eine-schlussrechnung-in-lexware-office-erstellen-und-abschlage-verrechnen', '548245-was-ist-eine-abschlagsrechnung'],
+    words: 'Abschlagsrechnung Teilrechnung Anzahlung Vorauszahlung Kunde Baustelle abziehen Umsatzsteuer fällig wann',
+    text: 'In der Schlussrechnung zieht Lexware nur Abschlagsrechnungen ab, die vollständig bezahlt sind. Eine offene oder nur teilweise bezahlte geht nicht. Hat der Kunde einen Abschlag gar nicht bezahlt, wird diese Abschlagsrechnung vorher storniert. Jeder Abschlag hat einen festen Betrag, und in der nächsten Abschlagsrechnung lässt sich ein früherer nicht abziehen, nur in der Schlussrechnung. Zahlt ein Kunde im Voraus, gehört die Umsatzsteuer daraus schon in die Voranmeldung für den Monat oder das Quartal, in dem das Geld ankommt, auch wenn die Arbeit erst später fertig wird. Leg sie gleich zurück. Kleinunternehmer betrifft das nicht. Im Zweifel hilft dein Steuerberater.',
+    sources: ['661465-eine-schlussrechnung-in-lexware-office-erstellen-und-abschlage-verrechnen', '548245-was-ist-eine-abschlagsrechnung', 'ustg_1980/__13'],
   },
   festschreiben: {
     title: 'Festschreiben: was sich danach nicht mehr ändern lässt',

@@ -2345,6 +2345,21 @@ test('Abschlag: Er hängt am Angebot, und bei mehreren fragt er nach', async (t)
   assert.match(other.last().text, /kein offenes Angebot, von dem ich 30 %/);
 });
 
+test('nach dem ersten Abschlag sagt er einmal, wann die Umsatzsteuer daraus fällig wird', async (t) => {
+  const told = new Set<string>(), hints = { hinted: (key: string) => told.has(key), hintedOn: () => true, hint: (key: string) => { told.add(key); } };
+  const { chat, order, last } = setUp(t, { hints });
+  const draft = async () => {
+    await order({ command: 'downPayment', name: 'Burg Zinne', wish: { percent: 40, free: false }, number: 'AG-7' });
+    await chat.answer(last().id, true);
+    await chat.settled();
+    return last();
+  };
+  const first = await draft();
+  assert.match(first.text, /Umsatzsteuer aus einem Abschlag wird schon fällig, wenn dein Kunde ihn bezahlt.*Steuerberater/);
+  assert.ok(first.sources?.length, 'mit Quelle');
+  assert.match((await draft()).text, /liegt als Entwurf in Lexware/, 'kein zweites Mal');
+});
+
 test('Schlussrechnung: Er zeigt den Abzug und was übrig bleibt', async (t) => {
   const { order, last, did } = setUp(t);
   await order({ command: 'closingInvoice', name: 'Burg Zinne' });

@@ -2423,7 +2423,10 @@ export class Chat {
       case 'projectInvoice': {
         const { plan } = task;
         await workbench.createProjectInvoice(plan);
-        return this.#say({ text: 'claimCents' in plan ? `Die Schlussrechnung liegt als Entwurf in Lexware. Schau dort noch auf das Lieferdatum, ich habe das heutige stehen lassen. Zum Verschicken sag: Verschick die Rechnung an ${plan.project.customer}.` : `Die Abschlagsrechnung liegt als Entwurf in Lexware. Zum Verschicken sag: Verschick die Abschlagsrechnung an ${plan.contact.name}.`, page: 'log' });
+        this.#say({ text: 'claimCents' in plan ? `Die Schlussrechnung liegt als Entwurf in Lexware. Schau dort noch auf das Lieferdatum, ich habe das heutige stehen lassen. Zum Verschicken sag: Verschick die Rechnung an ${plan.project.customer}.` : `Die Abschlagsrechnung liegt als Entwurf in Lexware. Zum Verschicken sag: Verschick die Abschlagsrechnung an ${plan.contact.name}.`, page: 'log' });
+        // Solange das Geld noch nicht da ist, kann er die Steuer daraus zurücklegen.
+        if (!('claimCents' in plan) && plan.tax.type !== 'vatfree') this.#hint('tipp:schlussrechnung', 'schlussrechnung', 'Noch ein Tipp dazu: Die Umsatzsteuer aus einem Abschlag wird schon fällig, wenn dein Kunde ihn bezahlt, auch wenn du mit der Arbeit noch nicht fertig bist. Leg sie am besten gleich zurück. Im Zweifel frag deinen Steuerberater.', true);
+        return;
       }
       case 'cash': {
         await workbench.enterCash(task.entry);

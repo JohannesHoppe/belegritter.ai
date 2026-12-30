@@ -1,7 +1,7 @@
 import { countedInMonth, isCredit, isExpense, isIncome, unpaid, type Entry } from './books.ts';
 import { euro, type Receipt } from './decide.ts';
 import { hasNoPrivate } from './legalForm.ts';
-import { monthLabel, shiftMonth } from './period.ts';
+import { monthLabel, shiftDay, shiftMonth } from './period.ts';
 
 /** Etwas, das später teuer wird, wenn es niemand rechtzeitig sagt. `key` merkt sich Belegritter, damit er es nur einmal von sich aus sagt. `topic` ist das Thema zum Nachlesen. */
 export interface Pitfall { key: string; topic: string; text: string }
@@ -76,6 +76,18 @@ export function onlyPdf({ kind, supplier, date, grossCents, positions, taxOnMe, 
   if (kind !== 'invoice' || !supplier || !date || date < '2027-01-01' || (grossCents ?? 0) <= 25_000 || electronic || taxOnMe || readBy || told) return undefined;
   if (!hasNoPrivate(supplier) || !positions.some((p) => p.taxPercent > 0)) return undefined;
   return { key: `nur-pdf:${supplier.toLowerCase()}`, topic: 'erechnung_fehlt', text: `Die Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents!)} ist keine E-Rechnung. Seit Januar müssen größere Lieferanten eine schicken, sobald es mehr als 250 € sind. Kleinere haben dafür noch ein Jahr länger Zeit. ${date <= '2027-06-30' ? 'Geht es um Ware oder Arbeit aus 2026, ist die Rechnung so noch in Ordnung. Sonst gilt: ' : ''}Ist das eine große Firma, bitte sie am besten schriftlich um eine E-Rechnung. Ob es sonst um deine Vorsteuer geht, besprich mit deinem Steuerberater.` };
+}
+
+/** Arbeiten an Gebäuden, so eng gefasst, dass Material und eine Autolackierung nicht dazuzählen. */
+const buildingWork = /(?<!\p{L})(?:bauleistung(?:en)?|(?:maler|dachdecker|dach|fliesen|estrich|putz|trockenbau|maurer|beton|zimmer|abbruch|elektro|installations|dämm|fassaden|pflaster|erd|bau|umbau|ausbau|renovierungs|sanierungs)arbeiten|(?:dach|bad|fassaden|altbau|gebäude)sanierung|(?:elektro|heizungs|sanitär)installation)(?!\p{L})/iu;
+/**
+ * Wer Bauleistungen über 5.000 € im Jahr von einem Betrieb bezieht, muss 15 % für dessen Finanzamt einbehalten und haftet dafür, wenn keine Freistellungsbescheinigung vorliegt, §§ 48 und 48a EStG.
+ * Nennt die Rechnung die Bescheinigung, bleibt er still, denn dann liegt sie meist bei. Mehrere kleine Rechnungen zählt er nicht zusammen, das steht im Thema.
+ */
+export function buildingTax({ kind, supplier, date, grossCents }: Pick<Receipt, 'kind' | 'supplier' | 'date' | 'grossCents'>, text: string, today: string): Pitfall | undefined {
+  if (kind !== 'invoice' || !supplier || !date || date < shiftDay(today, -90) || (grossCents ?? 0) <= 500_000) return undefined;
+  if (!buildingWork.test(text) || /freistellungsbescheinigung|§ ?48 ?b/i.test(text)) return undefined;
+  return { key: `bauabzug:${supplier.toLowerCase()}:${date.slice(0, 4)}`, topic: 'bauabzugsteuer', text: `Die Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents!)} klingt nach Arbeiten an einem Gebäude. Ist das für deinen Betrieb, lass dir vor dem Bezahlen die Freistellungsbescheinigung des Handwerkers geben. Ohne sie musst du 15 % der Rechnung einbehalten und an sein Finanzamt zahlen, sonst kann das Finanzamt das Geld von dir verlangen. Hast du schon bezahlt oder bekommst du keine Bescheinigung, sprich gleich mit deinem Steuerberater.` };
 }
 
 /** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst, und danach, was sich in dieser Jahreszeit lohnen kann. Er schätzt nur und verweist immer an die Steuerberatung. */

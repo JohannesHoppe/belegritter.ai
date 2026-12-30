@@ -28,7 +28,7 @@ import type { OwnStore } from '../storage/ownStore.ts';
 import { ShareStore } from '../storage/shareStore.ts';
 import { apartFromCompanies, privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
-import { onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
+import { buildingTax, onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { hotelAbroad, saleAbroad } from '../core/tripAbroad.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
@@ -1336,10 +1336,8 @@ export class Workbench {
 
   /** Fremde Empfänger auf angesehenen Belegen und Namen an ausgeblendeten Umsätzen. */
   readonly #strangers = new Set<string>();
-  /** Lieferanten, deren letzte Rechnung ein bloßes PDF war, obwohl sie vielleicht eine E-Rechnung schicken müssten. */
-  readonly #onlyPdf = new Map<string, Pitfall>();
-  /** Übernachtungen im Ausland auf angesehenen Belegen. */
-  readonly #hotels = new Map<string, Pitfall>();
+  /** Fallstricke auf angesehenen Belegen: Handwerker ohne Freistellung, Hotels im Ausland, bloße PDF-Rechnungen. */
+  readonly #onReceipts = new Map<string, Pitfall>();
   /** Angebote und Rechnungen, die schon angesehen sind, mit dem Hinweis dazu. */
   readonly #seenSales = new Map<string, Pitfall | undefined>();
   /** Kunden mit einer Anschrift im Ausland, einmal am Tag gelesen. */
@@ -1652,7 +1650,7 @@ export class Workbench {
   /** Was dieses Jahr nach einem bekannten Fallstrick aussieht. */
   async pitfalls(): Promise<Pitfall[]> {
     const today = this.#tools.today(), entries = await this.#countedOnce({ from: shiftMonth(today.slice(0, 7), -23), to: today.slice(0, 7) });
-    return [...await this.#lookAbroad(today), ...this.#hotels.values(), ...this.#onlyPdf.values(), ...pitfallsFor({ advertised: this.log().some((e) => e.at.startsWith(String(Number(today.slice(0, 4)) - 1)) && e.outcome === 'done' && /Werbung|Marketing/i.test(e.change)), today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
+    return [...await this.#lookAbroad(today), ...this.#onReceipts.values(), ...pitfallsFor({ advertised: this.log().some((e) => e.at.startsWith(String(Number(today.slice(0, 4)) - 1)) && e.outcome === 'done' && /Werbung|Marketing/i.test(e.change)), today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
   }
 
   /** Auch was in Lexware selbst geschrieben wurde, kann zu einer Reise ins Ausland gehören. */
@@ -2661,10 +2659,8 @@ export class Workbench {
         const row = receiptRow(result, this.#taxFree);
         this.#receipts.set(row.id, row);
         for (const name of result.receipt.foreignNames ?? []) this.#strangers.add(name);
-        const plain = this.#taxFree ? undefined : onlyPdf(result.receipt);
-        if (plain) this.#onlyPdf.set(plain.key, plain);
-        const hotel = hotelAbroad(texts.ofVoucher(result.receipt.id) ?? '', today());
-        if (hotel) this.#hotels.set(hotel.key, hotel);
+        const text = texts.ofVoucher(result.receipt.id) ?? '';
+        for (const found of [buildingTax(result.receipt, text, today()), hotelAbroad(text, today()), this.#taxFree ? undefined : onlyPdf(result.receipt)]) if (found) this.#onReceipts.set(found.key, found);
         this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
