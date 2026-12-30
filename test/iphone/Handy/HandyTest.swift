@@ -7,6 +7,9 @@ final class HandyTest: XCTestCase {
   private let home = XCUIApplication(bundleIdentifier: "com.apple.webapp")
   private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
+  /// So lange darf ein Schritt dauern. Die Macs von GitHub sind klein, dort braucht iOS für ein Menü schon einmal eine halbe Minute.
+  private static let patience: TimeInterval = 90
+
   override func setUp() { continueAfterFailure = false }
 
   /// Bittet den Rechner um einen Handgriff und wartet, bis er getan ist.
@@ -31,18 +34,21 @@ final class HandyTest: XCTestCase {
     app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
-  private func see(_ app: XCUIApplication, _ text: String, _ timeout: TimeInterval = 20) {
+  private func see(_ app: XCUIApplication, _ text: String, _ timeout: TimeInterval = patience) {
     if !any(app, containing: text).waitForExistence(timeout: timeout) { fail(app, "Nicht zu sehen: \(text)") }
   }
 
   /// Nennt, was stattdessen auf dem Bildschirm steht. Nie die Adresse, denn darin steckt beim Koppeln das Geheimnis.
   private func fail(_ app: XCUIApplication, _ text: String) {
-    let shown = app.webViews.firstMatch.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label).filter { !$0.contains("#") }
+    // Zuerst das Bild: Hängt die App, dauert schon die Frage nach ihrem Text zu lange.
     computer("picture", "fehler")
+    let shown = app.webViews.firstMatch.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label).filter { !$0.contains("#") }
     XCTFail("\(text). Dort steht: \(shown.joined(separator: " | "))")
   }
 
-  private func tap(_ app: XCUIApplication, _ name: String, _ timeout: TimeInterval = 20) {
+  private func must(_ app: XCUIApplication, _ fine: Bool, _ text: String) { if !fine { fail(app, text) } }
+
+  private func tap(_ app: XCUIApplication, _ name: String, _ timeout: TimeInterval = patience) {
     let button = app.buttons[name].firstMatch
     if !button.waitForExistence(timeout: timeout) { fail(app, "Diesen Knopf gibt es nicht: \(name)") }
     button.tap()
@@ -62,15 +68,15 @@ final class HandyTest: XCTestCase {
   private func confirmNumber(_ app: XCUIApplication) {
     see(app, "Vergleiche die Zahl")
     let number = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]{3}.?[0-9]{3}")).firstMatch
-    XCTAssert(number.waitForExistence(timeout: 10), "Die Zahl fehlt.")
+    must(app, number.waitForExistence(timeout: Self.patience), "Die Zahl fehlt")
     computer("accept", number.label)
     see(app, "Gespräch")
   }
 
   func test1Safari() {
     computer("open")
-    XCTAssert(safari.wait(for: .runningForeground, timeout: 60))
-    see(safari, "Kopple dein Handy", 60)
+    must(safari, safari.wait(for: .runningForeground, timeout: Self.patience), "Safari öffnet sich nicht")
+    see(safari, "Kopple dein Handy")
     computer("scan")
     agree(safari)
     confirmNumber(safari)
@@ -83,7 +89,7 @@ final class HandyTest: XCTestCase {
 
   func test2HomeScreen() {
     computer("open")
-    XCTAssert(safari.wait(for: .runningForeground, timeout: 60))
+    must(safari, safari.wait(for: .runningForeground, timeout: Self.patience), "Safari öffnet sich nicht")
     addToHomeScreen()
     step("auf den Startbildschirm gelegt")
 
@@ -91,6 +97,7 @@ final class HandyTest: XCTestCase {
     computer("scan")
     tap(safari, "Code kopieren")
     see(safari, "Der Code ist kopiert")
+    computer("opened")
     openFromHomeScreen()
     see(home, "Kopple dein Handy")
     step("vom Startbildschirm geöffnet, noch nicht gekoppelt")
@@ -140,16 +147,16 @@ final class HandyTest: XCTestCase {
 
   private func addToHomeScreen() {
     // Je nach iOS steht „Teilen“ gleich in der Leiste oder im Menü daneben.
-    if !safari.buttons["ShareButton"].firstMatch.waitForExistence(timeout: 3) { tap(safari, "MoreMenuButton") }
+    if !safari.buttons["ShareButton"].firstMatch.waitForExistence(timeout: 8) { tap(safari, "MoreMenuButton") }
     tap(safari, "ShareButton")
     let entry = safari.cells["Zum Home-Bildschirm"].firstMatch
-    XCTAssert(safari.cells["Kopieren"].firstMatch.waitForExistence(timeout: 20), "Das Teilen-Menü geht nicht auf.")
+    must(safari, safari.cells["Kopieren"].firstMatch.waitForExistence(timeout: Self.patience), "Das Teilen-Menü geht nicht auf")
     for _ in 1...4 where !entry.isHittable { safari.swipeUp() }
     entry.tap()
     let add = safari.buttons["Hinzufügen"].firstMatch
-    XCTAssert(add.waitForExistence(timeout: 20))
+    must(safari, add.waitForExistence(timeout: Self.patience), "Es fehlt: Hinzufügen")
     expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: add)
-    waitForExpectations(timeout: 30)
+    waitForExpectations(timeout: Self.patience)
     add.tap()
   }
 
@@ -157,10 +164,10 @@ final class HandyTest: XCTestCase {
   private func openFromHomeScreen() {
     XCUIDevice.shared.press(.home)
     let icon = springboard.icons["Belegritter"].firstMatch
-    XCTAssert(icon.waitForExistence(timeout: 20), "Das Symbol fehlt auf dem Startbildschirm.")
+    must(home, icon.waitForExistence(timeout: Self.patience), "Das Symbol fehlt auf dem Startbildschirm")
     for _ in 1...3 where !icon.isHittable { springboard.swipeLeft() }
     icon.tap()
-    XCTAssert(home.wait(for: .runningForeground, timeout: 30), "Die App öffnet sich nicht als eigene App.")
+    must(home, home.wait(for: .runningForeground, timeout: Self.patience), "Die App öffnet sich nicht als eigene App")
   }
 
 }

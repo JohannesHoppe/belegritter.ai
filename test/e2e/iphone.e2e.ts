@@ -9,7 +9,7 @@ import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { homedir, tmpdir } from 'node:os';
+import { availableParallelism, homedir, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
@@ -72,6 +72,10 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   const iPhone = await newPhone();
   t.after(() => simctl('delete', iPhone));
   console.log(`SCHRITT ${model} läuft`);
+  // Nach dem Hochfahren richtet iOS noch minutenlang im Hintergrund ein. Vorher zu tippen, prüfte nur die Geduld.
+  const busy = () => loadavg()[0]! / availableParallelism();
+  for (const until = Date.now() + 5 * 60_000; busy() > 1.5 && Date.now() < until;) await sleep(5000);
+  console.log(`SCHRITT der Rechner ist zu ${Math.round(busy() * 100)} % ausgelastet`);
   // Beim allerersten Mal braucht Safari auf einem neuen iPhone minutenlang. Das soll nicht als Fehler unserer Seite zählen.
   const picture = async (name: string) => { if (pictures) await simctl('io', iPhone, 'screenshot', join(pictures, `${name.replace(/[^\w-]/g, '')}.png`)); };
   const loaded = () => stage.seen.some((url) => /main-\w+\.js/.test(url));
@@ -107,6 +111,14 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
       await computer.goto(new URL('/uebersicht', computer.url()).href);
     },
     picture: ({ text }) => picture(text!),
+    /** Bleibt der Bildschirm nach dem Öffnen leer, zeigt das, ob das iPhone die Seite überhaupt schon abgerufen hat. */
+    opened: async () => {
+      const before = stage.seen.length, start = Date.now(), after = () => `nach ${Math.round((Date.now() - start) / 1000)} s`;
+      void (async () => {
+        while (stage.seen.length === before && Date.now() - start < 90_000) await sleep(250);
+        console.log(stage.seen.length > before ? `SCHRITT das iPhone ruft die Seite der App ${after()} ab` : `SCHRITT das iPhone ruft die Seite der App auch ${after()} nicht ab`);
+      })();
+    },
     /** Bilder, während der Test selbst schon weitermacht oder gerade hängt. */
     watch: async ({ text }) => { void (async () => { for (const s of [2, 10, 30]) { await sleep(s * 1000); await picture(`${text!}-${s}`); } })().catch(() => undefined); },
   };
@@ -119,7 +131,7 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   const at = await listen(helper);
   t.after(() => { helper.close(); helper.closeAllConnections(); });
 
-  await xcodebuild('test-without-building', `id=${iPhone}`, built, 15, { TEST_RUNNER_RECHNER: at }).catch((error: unknown) => { throw trouble ?? error; });
+  await xcodebuild('test-without-building', `id=${iPhone}`, built, 20, { TEST_RUNNER_RECHNER: at }).catch((error: unknown) => { throw trouble ?? error; });
   // Der Browser am Rechner verliert im Funkloch nichts, denn es liegt zwischen Vermittler und Handy.
   assert.deepEqual(stage.problems, []);
 });
