@@ -123,10 +123,16 @@ test('mit Angestellten denkt er an Weihnachtsfeier und Zuschläge, auch bei eine
 });
 
 test('Anfang 2027 sagt er einmal, dass größere Lieferanten jetzt E-Rechnungen schicken müssen', () => {
-  const at = (today: string, more: Partial<PitfallFacts> = {}) => pitfallsFor({ today, entries: [entry('purchaseinvoice', 300, '2027-01-04')], transactions: [], smallBusiness: false, taxFree: false, company: true, ...more }).map((p) => p.key);
+  const at = (today: string, more: Partial<PitfallFacts> = {}) => pitfallsFor({ today, entries: [entry('purchaseinvoice', 300, '2027-01-04')], transactions: [], smallBusiness: false, taxFree: false, company: true, ...more }).map((p) => p.key).filter((key) => key.startsWith('erechnung'));
   assert.deepEqual(at('2027-01-05'), ['erechnung:2027']);
   assert.deepEqual(at('2027-01-05', { taxFree: true }), [], 'ohne Vorsteuer geht ihn das nichts an');
   assert.deepEqual(at('2027-05-05'), []);
+});
+
+test('im ersten Halbjahr 2027 sagt er, dass der Steuerbescheid jetzt ins Postfach bei ELSTER kommt', () => {
+  const at = (today: string, entries = [entry('invoice', 300, '2026-11-04')]) => pitfallsFor({ today, entries, transactions: [], smallBusiness: true, taxFree: false, company: false }).map((p) => p.key).includes('bescheid:2027');
+  assert.deepEqual([at('2027-01-02'), at('2027-06-30')], [true, true]);
+  assert.deepEqual([at('2026-12-30'), at('2027-07-01'), at('2028-01-02'), at('2027-01-02', [])], [false, false, false, false]);
 });
 
 test('ab 2027 fragt er bei einer Firma nach, die mehr als 250 € nur als PDF berechnet', () => {

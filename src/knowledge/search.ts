@@ -1,7 +1,7 @@
 import { topicNames, topics, type Topic, type TopicName } from './topics.ts';
 
 /** Sie stehen in fast jeder Frage und sagen nichts darüber, worum es geht. */
-const filler = new Set('aber als also auch auf aus bei beim bin bis brauche darf dafür damit dann das dass dem den denn der des die dir doch du eigentlich ein eine einem einen einer eines einfach er es für geht gibt habe haben hat ich ihr im immer in ist ja kann kein keine man mehr mein meine meinem meinen meiner mich mir mit muss müssen nach nicht noch nur ob oder sein sich sie sind so soll und uns viel vom von vor wann warum was wegen welche wenn wer werden wie wieso wir wird wo zu zum zur'.split(' '));
+const filler = new Set('aber als also auch auf aus bei beim bin bis brauche darf dafür damit dann das dass dem den denn der des die dir doch du eigentlich ein eine einem einen einer eines einfach er es für geht gerade gibt habe haben hat ich ihr im immer in ist ja kann kein keine man mehr mein meine meinem meinen meiner mich mir mit muss müssen nach nicht noch nur ob oder sein sich sie sind so soll und uns viel vom von vor wann warum was wegen welche wenn wer werden wie wieso wir wird wo zu zum zur'.split(' '));
 /** „Mehrwertsteuer“, „MwSt“ und „Umsatzsteuer“ meinen dasselbe. */
 const same: [RegExp, string][] = [[/\bmwst\b|mehrwertsteuer/g, 'umsatzsteuer'], [/\bust\b/g, 'umsatzsteuer'], [/\bafa\b/g, 'abschreibung']];
 const plain = (text: string): string => same.reduce((t, [from, to]) => t.replace(from, to), text.normalize('NFC').toLowerCase().replaceAll('ß', 'ss').replace(/versicherungssteuer/g, 'versicherungsteuer')).normalize('NFD').replace(/\p{M}/gu, '');

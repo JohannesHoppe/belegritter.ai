@@ -397,6 +397,18 @@ export const topics = {
     sources: ['estg/__37', 'estg/__32a', 'https://finanzen.hessen.de/sites/finanzen.hessen.de/files/2026-04/steuerwegweiser_fuer_existenzgruender-stand_april_2026.pdf', 'https://www.lexware.de/wissen/buchhaltung-finanzen/nachtraegliche-steuervorauszahlung/', 'https://www.lexware.de/wissen/gruendung/steuerfehler-diese-fehler-kommen-dich-teuer-zu-stehen/'],
     words: 'Rücklage sparen Steuerbescheid Finanzamt vierteljährlich Quartal Steuernachzahlung Gründer erste drei Jahre viel verdient Gewinn',
   },
+  steuerbescheid_postfach: {
+    title: 'Steuerbescheid im ELSTER-Postfach und Einspruch',
+    text: 'Bescheide ab dem 1. Januar 2027 kommen in der Regel nicht mehr mit der Post, wenn du deine Steuererklärung selbst elektronisch abgegeben hast. Das Finanzamt legt sie dann in dein Postfach bei ELSTER und schickt dir am selben Tag eine Nachricht. Am vierten Tag danach gilt der Bescheid als bekannt gegeben, auch wenn du ihn nie öffnest. Ab dann hast du einen Monat Zeit für einen Einspruch. Sieh deshalb gleich nach, wenn eine Nachricht kommt, und prüfe, ob bei ELSTER deine aktuelle E-Mail-Adresse steht. Möchtest du Bescheide weiter mit der Post, kannst du das beim Finanzamt beantragen, auch dauerhaft. Hat deine Steuerberatung die Erklärung abgegeben und eine Vollmacht dafür, bekommt meist sie den Bescheid. Ob sich ein Einspruch lohnt, besprich mit ihr.',
+    sources: ['ao_1977/__122a', 'aoeg_1977/art_97__28', 'ao_1977/__355', 'ao_1977/__122'],
+    words: 'Elster digital elektronisch online Brief Post Papier Frist verpasst widersprechen Widerspruch falsch Bescheid erhalten bekommen Benachrichtigung Finanzamt',
+  },
+  steuer_stunden: {
+    title: 'Steuern nicht zahlen können: Stundung',
+    text: 'Melde dich beim Finanzamt, bevor die Zahlung fällig ist. Auf Antrag kann es dir Zeit geben, das heißt Stundung. Dafür musst du erklären, warum dich die Zahlung jetzt hart trifft und wie du später zahlst. Oft will das Amt eine Sicherheit, und in der Regel kommen Zinsen dazu. Ein Anspruch darauf besteht nicht. Einbehaltene Lohnsteuer lässt sich nicht stunden. Wer einfach nicht zahlt, bekommt für jeden angefangenen Monat 1 % Säumniszuschlag dazu. Sind nur die Vorauszahlungen zu hoch, weil du weniger verdienst, ist der Antrag auf Anpassung der bessere Weg. Sprich mit deiner Steuerberatung, bevor du den Antrag stellst.',
+    sources: ['ao_1977/__222', 'ao_1977/__234', 'ao_1977/__240', 'estg/__37'],
+    words: 'kein Geld pleite Raten Ratenzahlung abstottern später zahlen Aufschub Nachzahlung zu hoch Finanzamt mahnt Mahnung Vollstreckung Pfändung klamm knapp bei Kasse leisten',
+  },
   vorauszahlung_senken: {
     title: 'Weniger verdient: Vorauszahlungen und Kassenbeitrag senken lassen',
     text: 'Vorauszahlungen zur Einkommensteuer richten sich nach dem letzten Steuerbescheid. Verdienst du deutlich weniger, kann das Finanzamt sie auf Antrag senken, bis 15 Monate nach Ende des Jahres. Bei ELSTER heißt das Formular Antrag auf Anpassung von Vorauszahlungen. Dafür brauchst du eine Schätzung, was dieses Jahr übrig bleibt. Zahlst du Gewerbesteuer voraus, frag auch danach. Ob es klappt, entscheidet das Amt. War die Schätzung zu niedrig, zahlst du später nach. Bist du freiwillig gesetzlich versichert, kann danach auch dein Kassenbeitrag sinken: wenn dein Gewinn um mehr als ein Viertel unter dem letzten Steuerbescheid liegt. Die Kasse will dafür einen Antrag und den neuen Vorauszahlungsbescheid und senkt erst ab dem Monat danach. Besprich die Schätzung mit deiner Steuerberatung.',

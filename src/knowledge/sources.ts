@@ -25,6 +25,12 @@ export const sources: Readonly<Record<string, Source>> = {
   'ustdv_1980/__46': { read: '2026-12-29' },
   'ustdv_1980/__48': { read: '2026-12-29' },
   'ustg_1980/__14b': { read: '2026-12-28' },
+  'ao_1977/__122a': { read: '2026-12-30' },
+  'aoeg_1977/art_97__28': { read: '2026-12-30' },
+  'ao_1977/__355': { read: '2026-12-30' },
+  'ao_1977/__122': { read: '2026-12-30' },
+  'ao_1977/__222': { read: '2026-12-30' },
+  'ao_1977/__234': { read: '2026-12-30' },
   'ao_1977/__141': { read: '2026-12-27' },
   'https://www.deutsche-rentenversicherung.de/DRV/DE/Rente/Ausland/Arbeiten-im-Ausland/arbeiten-im-ausland_node.html': { read: '2026-12-28', title: 'Deutsche Rentenversicherung: Arbeiten im Ausland' },
   'https://www.bundesfinanzhof.de/de/presse/pressemeldungen/detail/kein-betriebsausgabenabzug-fuer-buergerliche-kleidung/': { read: '2026-12-28', title: 'Bundesfinanzhof: Kein Betriebsausgabenabzug für bürgerliche Kleidung' },
@@ -197,7 +203,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', sgb_1: 'SGB I', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aoeg_1977: 'EGAO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', sgb_1: 'SGB I', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];
@@ -205,7 +211,7 @@ const order = ['law', 'help', 'page', 'own'];
 export function referenceTo(id: string): Reference {
   const { read, title = '' } = sources[id]!, [law = '', part = ''] = id.split('/');
   switch (kindOf(id)) {
-    case 'law': return { label: `${part.startsWith('anlage_') ? `Anlage ${part.slice(7)}` : `§ ${part.replace(/^_+/, '')}`} ${laws[law]}`, address: `https://www.gesetze-im-internet.de/${id}.html`, read };
+    case 'law': return { label: `${part.startsWith('anlage_') ? `Anlage ${part.slice(7)}` : part.replace(/^art_(\d+)__/, 'Art. $1 § ').replace(/^_+/, '§ ')} ${laws[law]}`, address: `https://www.gesetze-im-internet.de/${id}.html`, read };
     case 'help': return { label: `Lexware-Hilfe: ${title}`, address: `https://help.lexware.de/de-form/articles/${id}`, read };
     case 'page': return { label: title, address: id, read };
     default: return { label: `Interne Recherche Nr. ${part}`, read };
