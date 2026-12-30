@@ -129,7 +129,11 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   const helper = createServer((req, res) => {
     const act = acts[req.url!.slice(1)];
     void (async () => { if (!act) throw new Error(`Unbekannt: ${req.url}`); await act(await json(req) as { text?: string }); })()
-      .then(() => res.end(), (error: unknown) => { trouble ??= error; res.writeHead(500).end(); });
+      .then(() => res.end(), async (error: unknown) => {
+        trouble ??= error;
+        console.log((await stage.state().catch(() => 'Der Zustand ließ sich nicht feststellen.')).replace(/^/gm, 'ZUSTAND '));
+        res.writeHead(500).end();
+      });
   });
   const at = await listen(helper);
   t.after(() => { helper.close(); helper.closeAllConnections(); });

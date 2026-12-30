@@ -1,5 +1,7 @@
 /** Der Zugang vom Handy über die ganze Strecke: Vermittler, Rechner im Übungsbetrieb und ein Handy im Browser. `npm run test:handy` baut vorher die Oberfläche. Braucht kein Testkonto und keine KI. */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { after, before, test } from 'node:test';
 import { devices, type Browser, type BrowserContextOptions, type Page } from 'playwright-core';
 import { openCode, pairingUrl } from '../fixtures/phonePages.ts';
@@ -225,4 +227,38 @@ for (const name of ['Galaxy S9+', 'Pixel 7', 'Pixel 7 landscape', 'Galaxy Tab S4
     assert.deepEqual([wide, await one.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [[], true], `/${page} ragt über den Rand.`);
   }
   await end();
+});
+
+test('scheitert ein Schritt am Rechner, zeigt das Protokoll, ob der Server steht oder der Browser', { skip: process.platform === 'win32' }, async () => {
+  /** Hält ein Programm an, lädt die Übersicht, bis die Zeit um ist, und fragt dann nach dem Zustand. */
+  const stopped = async (pid: number) => {
+    process.kill(pid, 'SIGSTOP');
+    try {
+      await assert.rejects(computer.goto(new URL('/uebersicht', computer.url()).href, { timeout: 4_000 }), /Timeout/);
+      return await stage.state();
+    } finally { process.kill(pid, 'SIGCONT'); }
+  };
+  const processes = execFileSync('ps', ['-axo', 'pid=,ppid=,args='], { encoding: 'utf8' }).split('\n').map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)/.exec(line));
+  const chrome = Number(processes.find((p) => Number(p?.[2]) === process.pid && /--remote-debugging-/.test(p?.[3] ?? ''))?.[1]);
+  assert.ok(chrome, 'Der Browser ist gefunden.');
+
+  const server = await stopped(stage.serverPid);
+  console.log(server.replace(/^/gm, 'SERVER ANGEHALTEN  '));
+  assert.match(server, /direkt aus Node: keine Antwort/);
+  assert.match(server, /Browser: Antwort nach/);
+  assert.match(server, /Browser: wartet auf: .*GET \/uebersicht seit/);
+  await sleep(2_500);
+  const after = await stage.state();
+  console.log(after.replace(/^/gm, 'SERVER LÄUFT WIEDER  '));
+  assert.match(after, /direkt aus Node: Antwort 200/);
+  assert.match(after, /Ereignisschleife stand in zwei Minuten: \d+\.\d s bis vor/, 'Auch hinterher steht da, dass er stand.');
+
+  await computer.goto(new URL('/uebersicht', computer.url()).href);
+  const inBrowser = await stopped(chrome);
+  console.log(inBrowser.replace(/^/gm, 'BROWSER ANGEHALTEN  '));
+  assert.match(inBrowser, /direkt aus Node: Antwort 200/);
+  assert.match(inBrowser, /Browser: keine Antwort nach/);
+
+  await computer.goto(new URL('/uebersicht', computer.url()).href);
+  for (const text of [server, after, inBrowser]) assert.doesNotMatch(text, /[#?]|key=|belegritter-\d/, 'Keine Kopplungsadresse und kein Schlüssel im Protokoll.');
 });
