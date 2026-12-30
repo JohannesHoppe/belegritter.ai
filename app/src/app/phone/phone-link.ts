@@ -34,6 +34,7 @@ export class PhoneLink {
   private readonly store = inject(PhoneStore);
   private readonly openLine = inject(OPEN_LINE);
   private current: Promise<PhoneLine> | undefined;
+  private looking = false;
 
   /** Das iPhone trennt seinen Browser von der App auf dem Startbildschirm: Sie koppelt sich eigens, und den QR-Code öffnet die Kamera immer im Browser. Von dort kommt er über die Zwischenablage herüber. Nur Apples Geräte kennen `standalone`. */
   readonly iPhone = (
@@ -58,9 +59,14 @@ export class PhoneLink {
     };
     view?.addEventListener('hashchange', scanned);
     // Solange der Nutzer den Belegritter vor sich hat, braucht er keine Benachrichtigung.
-    const seen = () => void this.current?.then((line) => this.visible(line)).catch(() => undefined);
+    const seen = () => {
+      void this.current?.then((line) => this.visible(line)).catch(() => undefined);
+      void this.lookAgain();
+    };
+    const again = setInterval(() => void this.lookAgain(), 10_000);
     this.document.addEventListener('visibilitychange', seen);
     inject(DestroyRef).onDestroy(() => {
+      clearInterval(again);
       view?.removeEventListener('hashchange', scanned);
       this.document.removeEventListener('visibilitychange', seen);
     });
@@ -78,6 +84,20 @@ export class PhoneLink {
       else this.state.set('new');
     } catch (error) {
       await this.failed(error);
+    }
+  }
+
+  /** Antwortet der Rechner nicht, probiert er es weiter, solange die Seite zu sehen ist. Der Nutzer schaltet nur den Rechner ein. */
+  private async lookAgain(): Promise<void> {
+    if (this.looking || this.state() !== 'away' || this.document.visibilityState !== 'visible')
+      return;
+    this.looking = true;
+    try {
+      await this.line();
+    } catch (error) {
+      if (error instanceof Outdated) await this.failed(error);
+    } finally {
+      this.looking = false;
     }
   }
 

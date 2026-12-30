@@ -65,6 +65,13 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   await foreign.frameLocator('iframe').getByText('nicht in einer anderen Seite').waitFor();
   await foreign.close();
 
+  // Ist der Rechner aus, sagt das Handy es. Danach verbindet es sich ohne einen Fingertipp.
+  stage.disconnect();
+  await phone.goto(base);
+  await phone.getByRole('heading', { name: 'Dein Rechner antwortet nicht' }).waitFor();
+  await stage.reconnect();
+  await phone.getByTestId('chat-text').waitFor({ timeout: 45_000 });
+
   await computer.getByTestId('phone-remove').click();
   await computer.getByTestId('confirm-ok').click();
   await computer.getByTestId('phone').waitFor({ state: 'detached' });

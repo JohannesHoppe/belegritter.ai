@@ -50,6 +50,7 @@ import { phoneAddresses, Phones } from './phones.ts';
 import { memoryPhones } from './phoneStore.ts';
 import { Postbox } from './postbox.ts';
 import type { Job } from './protocol.ts';
+import { useProxy } from './proxy.ts';
 import { Rhythm } from './rhythm.ts';
 import { shopFrom, Subscription } from './subscription.ts';
 import { Workbench } from './workbench.ts';
@@ -57,6 +58,7 @@ import { Workbench } from './workbench.ts';
 const env = process.env;
 /** Die Verbindung zur Desktop-Hülle. Ohne sie läuft der Server für sich allein. */
 const shell = (process as { parentPort?: Shell }).parentPort;
+useProxy(env['BELEGRITTER_PROXY'] ?? '');
 try {
   const args = process.argv.slice(2);
   const settings = parseSettings(args.filter((a) => a !== '--mitschnitt'));
@@ -210,7 +212,7 @@ try {
   };
   process.once('SIGINT', () => { void end(); });
   process.once('SIGTERM', () => { void end(); });
-  shell?.on('message', ({ data }) => { if (data === 'end') void end(); else if (data === 'awake') phones.reconnect(); });
+  shell?.on('message', ({ data }) => { if (data === 'end') void end(); else if (data === 'awake') phones.reconnect(); else if ('proxy' in data) { useProxy(data.proxy); phones.reconnect(); } });
 } catch (error) {
   if (shell) {
     // Die Anwendung wartet beim Beenden auf das Ende dieses Prozesses.

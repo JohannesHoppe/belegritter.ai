@@ -3,19 +3,26 @@ import { app, BrowserWindow, dialog, powerMonitor, powerSaveBlocker, session, sh
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
 import { clearPhones, noSafeStore, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
+import { linuxAutostart } from './linuxAutostart.ts';
+import { proxyFrom } from './proxy.ts';
 import { Reachable } from './reachable.ts';
 
 let server: UtilityProcess | undefined;
 let window: BrowserWindow | undefined;
 let ending = false;
+let proxy = '';
 
 /** So startet ihn das Betriebssystem beim Anmelden: ohne Fenster. */
 const quietly = '--ohne-fenster';
 const reachable = new Reachable({
   stayAwake: () => { const id = powerSaveBlocker.start('prevent-app-suspension'); return () => { powerSaveBlocker.stop(id); }; },
   onBattery: () => powerMonitor.isOnBatteryPower(),
-  // Unter Linux kennt Electron keinen Autostart. Aus dem Quelltext gestartet, trüge sich nur Electron selbst ein.
-  startWithComputer: (on) => { if (app.isPackaged && process.platform !== 'linux') app.setLoginItemSettings({ openAtLogin: on, args: [quietly] }); },
+  // Aus dem Quelltext gestartet, trüge sich nur Electron selbst ein.
+  startWithComputer: (on) => {
+    if (!app.isPackaged) return;
+    if (process.platform !== 'linux') app.setLoginItemSettings({ openAtLogin: on, args: [quietly] });
+    else linuxAutostart(on, process.env['APPIMAGE'] ?? process.execPath, [quietly]).catch((error: unknown) => { console.error(`Kein Start mit dem Rechner: ${(error as Error).message}`); });
+  },
 });
 const startedByComputer = () => process.argv.includes(quietly) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
@@ -57,9 +64,19 @@ async function showInterface(child: UtilityProcess, picture: number): Promise<vo
 
 /** Wohin sich ein Handy verbindet, steht in der ausgelieferten Fassung fest. Sonst könnte ein anderes Programm den Belegritter so starten, dass Handys über einen fremden Vermittler laufen. */
 function serverEnv(): NodeJS.ProcessEnv {
-  if (!app.isPackaged) return process.env;
+  // Virenscanner und Firmennetze tragen eigene Zertifikate im System ein. Node sieht dort sonst nicht nach und käme gar nicht ins Netz.
+  const own = { NODE_USE_SYSTEM_CA: '1', BELEGRITTER_PROXY: proxy };
+  if (!app.isPackaged) return { ...process.env, ...own };
   // Windows unterscheidet dabei nicht zwischen großen und kleinen Buchstaben.
-  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !['BELEGRITTER_VERMITTLER', 'BELEGRITTER_HANDY'].includes(name.toUpperCase())));
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !['BELEGRITTER_VERMITTLER', 'BELEGRITTER_HANDY'].includes(name.toUpperCase()))), ...own };
+}
+
+/** Fragt das Betriebssystem nach dem Weg ins Netz und sagt dem Server, wenn er sich geändert hat. Dafür geht nichts an diese Adresse. */
+async function lookForProxy(): Promise<void> {
+  const now = proxyFrom(await session.defaultSession.resolveProxy('https://belegritter.ai/').catch(() => ''));
+  if (now === proxy) return;
+  proxy = now;
+  server?.postMessage({ proxy } satisfies FromShell);
 }
 
 /** Startet den Server und wartet auf die Adresse der Oberfläche. */
@@ -147,7 +164,9 @@ else {
     powerMonitor.on('on-ac', () => { reachable.power(); });
     powerMonitor.on('on-battery', () => { reachable.power(); });
     // Die alte Verbindung ist nach dem Schlaf tot, sieht aber noch eine Weile offen aus.
-    powerMonitor.on('resume', () => server?.postMessage('awake' satisfies FromShell));
-    return open(startedByComputer());
+    powerMonitor.on('resume', () => { void lookForProxy().then(() => server?.postMessage('awake' satisfies FromShell)); });
+    // Ein Ereignis dafür kennt Electron nicht.
+    setInterval(() => { void lookForProxy(); }, 60_000);
+    return lookForProxy().then(() => open(startedByComputer()));
   });
 }

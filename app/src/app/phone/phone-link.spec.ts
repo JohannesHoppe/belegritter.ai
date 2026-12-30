@@ -53,6 +53,32 @@ describe('Koppeln am Handy', () => {
     expect([link.state(), kept()?.computer]).toEqual(['open', paired('B').computer]);
   });
 
+  it('verbindet sich von selbst, sobald der Rechner wieder an ist, und nur solange jemand hinsieht', async () => {
+    vi.useFakeTimers();
+    try {
+      const { link, open } = setUp(paired('A'));
+      open.mockRejectedValue(new Error('Der Rechner ist aus.'));
+      await link.begin();
+      expect([link.state(), open.mock.calls.length]).toEqual(['away', 1]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect([link.state(), open.mock.calls.length]).toEqual(['away', 2]);
+
+      const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(open).toHaveBeenCalledTimes(2);
+
+      seen.mockReturnValue('visible');
+      open.mockResolvedValue({ request: () => Promise.resolve({}) } as unknown as PhoneLine);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(link.state()).toBe('open');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(open).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('warnt, bevor es die Verbindung zu einem anderen Rechner ersetzt, und lässt sie nach einem Nein stehen', async () => {
     const { link, open, kept } = setUp(paired('A'));
     location.hash = code('B');
