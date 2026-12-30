@@ -63,7 +63,7 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   t.after(() => rm(built, { recursive: true, force: true }));
   if (pictures) await mkdir(pictures, { recursive: true });
   // Nacheinander: Fährt daneben ein iPhone hoch, startet Chrome auf den kleinen Macs von GitHub minutenlang nicht.
-  const stage = await phoneStage();
+  const stage = await phoneStage({ watchFinger: true });
   t.after(() => stage.close());
   const { computer, base } = stage;
   console.log('SCHRITT der Rechner läuft');
@@ -113,8 +113,11 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
       await computer.goto(new URL('/uebersicht', computer.url()).href);
     },
     picture: ({ text }) => picture(text!),
+    /** Ab jetzt zählt, welche Berührungen ankommen. */
+    touching: async () => { stage.fingers.length = 0; },
+    touched: async () => { for (const one of stage.fingers) console.log(`FINGER ${one}`); },
     /** Ein Schritt am iPhone ist gescheitert. */
-    state: async () => { console.log((await stage.state()).replace(/^/gm, 'ZUSTAND ')); },
+    state: async () => { console.log((await stage.state()).replace(/^/gm, 'ZUSTAND ')); for (const one of stage.fingers) console.log(`FINGER ${one}`); },
     /** Ab jetzt zählt, was das iPhone abruft. */
     listen: async () => { before = stage.seen.length; },
     /** Wartet, bis die App ihre Seite abgerufen hat und danach drei Sekunden lang nichts mehr. War sie noch offen, ruft sie nichts ab. */

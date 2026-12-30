@@ -61,10 +61,13 @@ final class HandyTest: XCTestCase {
   private func pairInSafari() {
     let next = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Ich verbinde dich", "Vergleiche die Zahl")).firstMatch
     for _ in 1...3 {
+      // Das Protokoll nennt nur Punkte auf dem Bildschirm. Weicht der Knopf dort von der Seite ab, hat Safari sie gerade verschoben.
+      let button = safari.buttons["Handy koppeln"].firstMatch
       tap(safari, "Handy koppeln")
-      if next.waitForExistence(timeout: 30) { return }
+      if next.waitForExistence(timeout: 30) { computer("touched"); return }
       computer("picture", "tipp-ohne-wirkung")
-      step("ein Fingertipp auf „Handy koppeln“ blieb ohne Wirkung")
+      step("ein Fingertipp auf „Handy koppeln“ blieb ohne Wirkung, Knopf \(button.frame), Seite \(safari.webViews.firstMatch.frame)")
+      computer("touched")
     }
     // Reagiert die Seite auf „Abbrechen“, lebt sie, und nur das Koppeln ging nicht.
     let cancel = safari.buttons["Abbrechen"].firstMatch
@@ -85,6 +88,7 @@ final class HandyTest: XCTestCase {
     computer("open")
     must(safari, safari.wait(for: .runningForeground, timeout: Self.patience), "Safari öffnet sich nicht")
     see(safari, "Kopple dein Handy")
+    computer("touching")
     computer("scan")
     pairInSafari()
     confirmNumber(safari)
@@ -126,6 +130,17 @@ final class HandyTest: XCTestCase {
   private var chatField: XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue)).firstMatch }
   private func seeChat() { must(home, chatField.waitForExistence(timeout: Self.patience), "Die App ist nicht verbunden") }
 
+  /// Rollt langsam, bis das Element mitten im Bild ruht. Fragt man Apples Werkzeug mitten im Rollen, ob es antippbar ist, bricht es den Test ab.
+  private func bringIntoView(_ element: XCUIElement) {
+    let height = home.windows.firstMatch.frame.height
+    for _ in 1...8 {
+      for _ in 1...10 { let before = element.frame; usleep(400_000); if element.frame == before { break } }
+      let middle = element.frame.midY
+      if middle > height * 0.25 && middle < height * 0.85 { return }
+      if middle < height * 0.25 { home.swipeDown(velocity: .slow) } else { home.swipeUp(velocity: .slow) }
+    }
+  }
+
   /// Nur eine App auf dem Startbildschirm darf danach fragen. Ob sie es darf, entscheidet das iPhone auch anhand der Angaben, mit denen sie abgelegt wurde.
   private func allowNotifications() {
     tap(home, "Navigation öffnen")
@@ -135,7 +150,7 @@ final class HandyTest: XCTestCase {
     overview.tap()
     let yes = home.buttons["Ja, bitte"].firstMatch
     must(home, yes.waitForExistence(timeout: Self.patience), "Die Frage nach den Benachrichtigungen fehlt")
-    for _ in 1...6 where !yes.isHittable { home.swipeUp() }
+    bringIntoView(yes)
     computer("picture", "benachrichtigungen")
     yes.tap()
     let allow = springboard.buttons["Erlauben"].firstMatch

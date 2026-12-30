@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { availableParallelism, freemem, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,6 +18,8 @@ export interface PhoneStage {
   base: string; relayAt: string; browser: Browser; computer: Page;
   /** Was von der Handy-App abgerufen wurde. */
   seen: string[];
+  /** Welche Berührungen am Handy angekommen sind, mit `watchFinger`. */
+  fingers: string[];
   /** Fehler aus der Konsole aller beobachteten Seiten. */
   problems: string[];
   watch(page: Page): Page;
@@ -36,23 +38,35 @@ export interface PhoneStage {
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const listed = (what: string[]) => what.join(', ') || 'keine';
 
-/** Baut die Strecke auf. Die Oberfläche muss schon gebaut sein. */
-export async function phoneStage(): Promise<PhoneStage> {
-  const seen: string[] = [], problems: string[] = [], undo: (() => unknown)[] = [];
+/** Baut die Strecke auf. Die Oberfläche muss schon gebaut sein. `watchFinger`: Die Seite am Handy schreibt mit, welche Berührungen bei ihr ankommen. */
+export async function phoneStage({ watchFinger = false } = {}): Promise<PhoneStage> {
+  const seen: string[] = [], fingers: string[] = [], problems: string[] = [], undo: (() => unknown)[] = [];
   const close = async () => { for (const step of undo.splice(0).reverse()) await step(); };
   const watch = (page: Page) => { page.setDefaultTimeout(15_000); page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); }); page.on('pageerror', (e) => problems.push(e.message)); return page; };
   try {
     const directory = await mkdtemp(join(tmpdir(), 'belegritter-handy-'));
     undo.push(() => rm(directory, { recursive: true, force: true }));
-    const pages = phonePages(directory, (url) => seen.push(url)), base = `${await listen(pages)}app/`;
+    const pages = phonePages(directory, (url) => seen.push(url), (what) => fingers.push(what)), base = `${await listen(pages)}app/`;
     undo.push(() => { pages.close(); pages.closeAllConnections(); });
-    const fromPhone: { method: string; at: number }[] = [];
+    const fromPhone: { method: string; at: number; /** Die wievielte Leitung. */ line: number; status?: number; ended?: number }[] = [], lines: string[] = [];
     // Nur ein Browser nennt, von welcher Seite er kommt. Der Rechner spricht ohne ihn mit dem Vermittler.
-    const between = () => relay({ origin: new URL(base).origin }).on('request', (req) => { if (req.headers.origin) fromPhone.push({ method: req.method!, at: Date.now() }); });
+    const between = () => relay({ origin: new URL(base).origin }).on('request', (req, res) => {
+      if (!req.headers.origin) return;
+      const session = req.url!.split('/').at(-1)!;
+      if (!lines.includes(session)) lines.push(session);
+      const one: (typeof fromPhone)[number] = { method: req.method!, at: Date.now(), line: lines.indexOf(session) + 1 };
+      fromPhone.push(one);
+      res.once('close', () => { one.status = res.statusCode; one.ended = Date.now(); });
+    });
     let middle = between();
     const relayAt = await listen(middle), disconnect = () => { middle.close(); middle.closeAllConnections(); };
     undo.push(disconnect);
     await buildPhoneApp(join(directory, 'app'), { relay: relayAt });
+    if (watchFinger) {
+      const page = join(directory, 'app', 'index.html'), html = await readFile(page, 'utf8');
+      await cp(join(import.meta.dirname, 'finger.js'), join(directory, 'app', 'finger.js'));
+      await writeFile(page, html.replace('</head>', '<script src="finger.js"></script></head>'));
+    }
     const update = async () => {
       execFileSync('npm', ['--prefix', join(root, 'app'), 'run', '-s', 'build', '--', '--configuration=development', '--output-hashing=all', '--output-path=dist/zweite'], { stdio: 'pipe', shell: process.platform === 'win32' });
       await buildPhoneApp(join(directory, 'app'), { relay: relayAt, from: join(root, 'app/dist/zweite/browser') });
@@ -98,11 +112,11 @@ export async function phoneStage(): Promise<PhoneStage> {
         `Server: offene Anfragen: ${listed(known?.open.map((o) => `${o.what} seit ${seconds(o.ms)}`) ?? [])}`,
         `Server: langsame Anfragen in zwei Minuten: ${listed(known?.slow.map((s) => `${s.what} ${seconds(s.ms)}, fertig vor ${seconds(now - s.at)}`) ?? [])}`,
         `Server: Ereignisschleife stand in zwei Minuten: ${listed(known?.stalls.map((s) => `${seconds(s.ms)} bis vor ${seconds(now - s.at)}`) ?? [])}`,
-        `Vermittler: ${fromPhone.length} Anfragen vom Handy${fromPhone.length ? `, zuletzt ${fromPhone.slice(-5).map((one) => `${one.method} vor ${seconds(Date.now() - one.at)}`).join(', ')}` : ''}`,
+        `Vermittler: ${fromPhone.length} Anfragen vom Handy${fromPhone.length ? `, zuletzt ${fromPhone.slice(-12).map((one) => `${one.method} auf Leitung ${one.line} vor ${seconds(Date.now() - one.at)} (${one.ended ? `${one.status} nach ${seconds(one.ended - one.at)}` : 'offen'})`).join(', ')}` : ''}`,
         `Browser: ${alive}`,
         `Browser: wartet auf: ${listed(inBrowser)}`,
       ].join('\n');
     };
-    return { base, relayAt, browser, computer, seen, problems, watch, disconnect, update, close, serverPid: server.pid!, state, reconnect: async () => { middle = between(); await listen(middle, Number(new URL(relayAt).port)); } };
+    return { base, relayAt, browser, computer, seen, fingers, problems, watch, disconnect, update, close, serverPid: server.pid!, state, reconnect: async () => { middle = between(); await listen(middle, Number(new URL(relayAt).port)); } };
   } catch (error) { await close(); throw error; }
 }

@@ -4,14 +4,17 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import type { Page } from 'playwright-core';
 import type { PhoneSetup } from '../../src/server/protocol.ts';
 
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 /** Liefert die Handy-App aus wie GitHub Pages: /app/belege ist die Datei belege.html. */
-export const phonePages = (directory: string, seen: (url: string) => void = () => undefined): Server => createServer((req, res) => {
+export const phonePages = (directory: string, seen: (url: string) => void = () => undefined, finger: (what: string) => void = () => undefined): Server => createServer((req, res) => {
   const { pathname } = new URL(req.url!, 'http://127.0.0.1'), name = pathname.endsWith('/') ? `${pathname}index.html` : extname(pathname) ? pathname : `${pathname}.html`;
+  // Was `finger.js` meldet.
+  if (pathname.endsWith('/finger')) return void text(req).then(finger, () => undefined).then(() => res.end());
   seen(req.url!);
   readFile(join(directory, name)).then((file) => res.writeHead(200, { 'Content-Type': types[extname(name)] ?? 'application/octet-stream' }).end(file),
     () => res.writeHead(404).end());
