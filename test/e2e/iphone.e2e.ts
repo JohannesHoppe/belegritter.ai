@@ -26,6 +26,8 @@ const run = promisify(execFile), simctl = async (...args: string[]) => (await ru
 
 /** Legt ein iPhone mit dem neuesten iOS dieses Xcode an und startet es auf Deutsch. */
 async function newPhone(): Promise<string> {
+  // Zwei Simulatoren zugleich überlasten einen Rechner so, dass beide Tests zu Unrecht scheitern.
+  for (const until = Date.now() + 15 * 60_000; / \(Booted\)/.test(await simctl('list', 'devices'));) { assert.ok(Date.now() < until, 'Seit einer Viertelstunde läuft hier ein anderer Simulator.'); await sleep(5000); }
   const id = (await simctl('create', 'belegritter-test', model)).trim();
   const settings = join(homedir(), 'Library/Developer/CoreSimulator/Devices', id, 'data/Library/Preferences');
   await mkdir(settings, { recursive: true });
@@ -39,11 +41,15 @@ async function newPhone(): Promise<string> {
 async function xcodebuild(action: string, where: string, built: string, minutes: number, more: Record<string, string> = {}): Promise<void> {
   const build = spawn('xcodebuild', [action, '-project', project, '-scheme', 'Handy', '-destination', where, '-derivedDataPath', built], { env: { ...process.env, ...more }, stdio: ['ignore', 'pipe', 'pipe'], timeout: minutes * 60_000 });
   const ended = once(build, 'close') as Promise<[number | null]>, last: string[] = [];
+  let before = { at: 0, line: '' };
   const read = async (stream: Readable) => {
     for await (const line of createInterface({ input: stream })) {
       // Eine Adresse mit # könnte die aus dem QR-Code sein.
       if (line.includes('#')) continue;
       if (/^SCHRITT|error:|^Test Case/.test(line)) console.log(line.replace(/^\/.*\//, ''));
+      // Hängt Apples Werkzeug an einer Stelle, sieht man es nur an der Lücke zwischen zwei Zeiten.
+      const at = /^\s+t =\s+([\d.]+)s/.exec(line)?.[1];
+      if (at) { if (Number(at) - before.at > 15) console.log(`LANGSAM ${Math.round(Number(at) - before.at)} s nach:${before.line}`); before = { at: Number(at), line }; }
       last.push(line); if (last.length > 40) last.shift();
     }
   };
@@ -67,8 +73,14 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   t.after(() => simctl('delete', iPhone));
   console.log(`SCHRITT ${model} läuft`);
   // Beim allerersten Mal braucht Safari auf einem neuen iPhone minutenlang. Das soll nicht als Fehler unserer Seite zählen.
-  await simctl('openurl', iPhone, base);
-  for (const until = Date.now() + 240_000; !stage.seen.some((url) => /main-\w+\.js/.test(url));) { assert.ok(Date.now() < until, 'Safari lädt die Seite nicht.'); await sleep(500); }
+  const picture = async (name: string) => { if (pictures) await simctl('io', iPhone, 'screenshot', join(pictures, `${name.replace(/[^\w-]/g, '')}.png`)); };
+  const loaded = () => stage.seen.some((url) => /main-\w+\.js/.test(url));
+  for (let n = 1; !loaded(); n++) {
+    await picture(`safari-${n}`);
+    assert.ok(n < 8, 'Safari lädt die Seite nicht.');
+    await simctl('openurl', iPhone, base);
+    for (const until = Date.now() + 60_000; !loaded() && Date.now() < until;) await sleep(500);
+  }
   console.log('SCHRITT Safari ist bereit');
 
   const acts: Record<string, (given: { text?: string }) => Promise<unknown>> = {
@@ -94,7 +106,9 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
       await computer.getByTestId('chat-send').click();
       await computer.goto(new URL('/uebersicht', computer.url()).href);
     },
-    picture: async ({ text }) => { if (pictures) await simctl('io', iPhone, 'screenshot', join(pictures, `${text!.replace(/[^\w-]/g, '')}.png`)); },
+    picture: ({ text }) => picture(text!),
+    /** Bilder, während der Test selbst schon weitermacht oder gerade hängt. */
+    watch: async ({ text }) => { void (async () => { for (const s of [2, 10, 30]) { await sleep(s * 1000); await picture(`${text!}-${s}`); } })().catch(() => undefined); },
   };
   let trouble: unknown;
   const helper = createServer((req, res) => {

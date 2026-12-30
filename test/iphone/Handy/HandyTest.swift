@@ -48,6 +48,16 @@ final class HandyTest: XCTestCase {
     button.tap()
   }
 
+  /// Steht die Frage nach acht Sekunden unverändert da, kam der Fingertipp nicht an. Dann tippt auch ein Mensch noch einmal, und das Protokoll nennt es.
+  private func agree(_ app: XCUIApplication) {
+    tap(app, "Handy koppeln")
+    if !app.buttons["Handy koppeln"].firstMatch.waitForNonExistence(timeout: 8) {
+      computer("picture", "tipp-ohne-wirkung")
+      step("der erste Fingertipp auf „Handy koppeln“ blieb ohne Wirkung")
+      tap(app, "Handy koppeln")
+    }
+  }
+
   /// Liest die sechsstellige Zahl und lässt sie am Rechner vergleichen und bestätigen.
   private func confirmNumber(_ app: XCUIApplication) {
     see(app, "Vergleiche die Zahl")
@@ -62,7 +72,7 @@ final class HandyTest: XCTestCase {
     XCTAssert(safari.wait(for: .runningForeground, timeout: 60))
     see(safari, "Kopple dein Handy", 60)
     computer("scan")
-    tap(safari, "Handy koppeln")
+    agree(safari)
     confirmNumber(safari)
     step("in Safari gekoppelt")
     computer("remove")
@@ -84,9 +94,10 @@ final class HandyTest: XCTestCase {
     openFromHomeScreen()
     see(home, "Kopple dein Handy")
     step("vom Startbildschirm geöffnet, noch nicht gekoppelt")
+    computer("watch", "einsetzen")
     tap(home, "Code einsetzen")
     allowPaste()
-    tap(home, "Handy koppeln")
+    agree(home)
     confirmNumber(home)
     step("in der App gekoppelt")
     computer("picture", "gespraech")
