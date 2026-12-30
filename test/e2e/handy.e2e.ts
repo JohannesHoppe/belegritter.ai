@@ -251,7 +251,7 @@ test('scheitert ein Schritt am Rechner, zeigt das Protokoll, ob der Server steht
   const after = await stage.state();
   console.log(after.replace(/^/gm, 'SERVER LÄUFT WIEDER  '));
   assert.match(after, /direkt aus Node: Antwort 200/);
-  assert.match(after, /Vermittler: [1-9]\d* Anfragen vom Handy, zuletzt (GET|POST) vor/);
+  assert.match(after, /Vermittler: [1-9]\d* Anfragen vom Handy, zuletzt .*(GET|POST) auf Leitung \d+ vor \d+\.\d s \((offen|\d{3} nach \d+\.\d s)\)/);
   assert.match(after, /Ereignisschleife stand in zwei Minuten: \d+\.\d s bis vor/, 'Auch hinterher steht da, dass er stand.');
 
   await computer.goto(new URL('/uebersicht', computer.url()).href);
