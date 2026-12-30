@@ -90,16 +90,15 @@ final class HandyTest: XCTestCase {
     addToHomeScreen()
     step("auf den Startbildschirm gelegt")
     openFromHomeScreen()
-    see(home, "Gespräch")
+    seeChat()
     step("vom Startbildschirm geöffnet und ohne eine Frage verbunden")
     computer("picture", "gespraech")
-    let field = home.textViews.firstMatch.exists ? home.textViews.firstMatch : home.textFields.firstMatch
-    field.tap()
+    chatField.tap()
     sleep(1)
     computer("picture", "tastatur")
     home.terminate()
     openFromHomeScreen()
-    see(home, "Gespräch")
+    seeChat()
     step("App beendet und neu geöffnet, noch gekoppelt")
     let start = Date()
     computer("disconnect"); sleep(3); computer("reconnect")
@@ -116,6 +115,10 @@ final class HandyTest: XCTestCase {
     see(home, "Dein Rechner antwortet nicht")
     step("am Rechner entfernt, kein Zugriff mehr")
   }
+
+  /// Das Eingabefeld im Gespräch gibt es nur, wenn die App verbunden ist. Der Titel der Seite heißt schon vorher so.
+  private var chatField: XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue)).firstMatch }
+  private func seeChat() { must(home, chatField.waitForExistence(timeout: Self.patience), "Die App ist nicht verbunden") }
 
   private func addToHomeScreen() {
     // Je nach iOS steht „Teilen“ gleich in der Leiste oder im Menü daneben.

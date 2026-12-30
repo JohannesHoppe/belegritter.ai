@@ -8,7 +8,28 @@ export const OPEN_LINE = new InjectionToken<typeof PhoneLine.open>('OPEN_LINE', 
   factory: () => (tools) => PhoneLine.open(tools),
 });
 
+/** Lädt die Seite unter einer anderen Adresse neu; Tests setzen hier eine Attrappe ein. */
+export const LOAD_PAGE = new InjectionToken<(address: string) => void>('LOAD_PAGE', {
+  providedIn: 'root',
+  factory: () => {
+    const { defaultView, location } = inject(DOCUMENT);
+    return (address) => {
+      defaultView?.history.replaceState(null, '', address);
+      location.reload();
+    };
+  },
+});
+
 type Code = NonNullable<ReturnType<typeof readCode>>;
+
+interface Move {
+  code: string;
+  /** Die Seite, von der aus der Nutzer die Anleitung geöffnet hat. */
+  before: string;
+  at: number;
+}
+/** Der Rechner nimmt den Code eine halbe Stunde lang an. Eine Seite, die länger offen lag, zeigt die Anleitung nicht mehr. */
+const freshMs = 25 * 60_000;
 
 /** Was der Browser zu seinem Speicher meldet, ist englisch und hilft niemandem. */
 const notKept = (error: unknown): never => {
@@ -33,10 +54,9 @@ export class PhoneLink {
   private readonly document = inject(DOCUMENT);
   private readonly store = inject(PhoneStore);
   private readonly openLine = inject(OPEN_LINE);
+  private readonly load = inject(LOAD_PAGE);
   private current: Promise<PhoneLine> | undefined;
   private looking = false;
-  /** Die Seite, von der aus der Nutzer die Anleitung geöffnet hat. */
-  private before = '/';
 
   /** Das iPhone trennt seinen Browser von der App auf dem Startbildschirm: Sie koppelt sich eigens, und den QR-Code öffnet die Kamera immer im Browser. Die App startet mit der Adresse, die beim Ablegen im Browser stand, und bringt so einen Code mit, mit dem sie dessen Kopplung übernimmt. Nur Apples Geräte kennen `standalone`. */
   readonly iPhone = (
@@ -82,6 +102,16 @@ export class PhoneLink {
   async begin(): Promise<void> {
     const { location, defaultView } = this.document;
     const code = readCode(location.hash);
+    if (code?.moving && this.iPhone !== 'app') {
+      if (!this.ownMove()) return this.load(this.leaveMove());
+      try {
+        await this.line();
+        this.installing.set(true);
+      } catch (error) {
+        await this.failed(error);
+      }
+      return;
+    }
     // Das Geheimnis soll weder im Verlauf noch in einem Lesezeichen stehen bleiben.
     if (code) defaultView?.history.replaceState(null, '', location.pathname);
     try {
@@ -89,7 +119,7 @@ export class PhoneLink {
       // Der Code vom Umzug kommt bei jedem Öffnen der App wieder mit, gebraucht wird er nur beim ersten Mal.
       else if (await this.store.read()) await this.line();
       // Nur dem Symbol, das der Nutzer selbst abgelegt hat, glaubt er ohne Nachfrage. Einen Link könnte auch ein Fremder schicken.
-      else if (code && this.iPhone === 'app') await this.pair(code);
+      else if (code) await this.pair(code);
       else this.state.set('new');
     } catch (error) {
       await this.failed(error);
@@ -127,21 +157,36 @@ export class PhoneLink {
     this.state.set('confirm');
   }
 
-  /** Holt den Code für die App auf dem Startbildschirm und stellt ihn in die Adresse, denn die nimmt das iPhone beim Ablegen mit. */
+  /** Holt den Code für die App auf dem Startbildschirm und lädt die Seite mit ihm neu: Beim Ablegen nimmt das iPhone die Adresse mit, mit der die Seite geladen wurde. */
   async install(): Promise<void> {
     const answer = await (await this.line()).request('/api/move', { method: 'POST' });
     if (!answer.ok) throw new Error('Das hat nicht geklappt. Versuch es bitte noch einmal.');
     const { code } = (await answer.json()) as { code: string };
     const { baseURI, location, defaultView } = this.document;
-    this.before = location.pathname;
-    defaultView?.history.replaceState(null, '', `${new URL(baseURI).pathname}#${code}`);
-    this.installing.set(true);
+    const move: Move = { code: `#${code}`, before: location.pathname, at: Date.now() };
+    defaultView?.sessionStorage.setItem('umzug', JSON.stringify(move));
+    this.load(`${new URL(baseURI).pathname}#${code}`);
   }
 
   /** Der Nutzer macht im Browser weiter. */
   later(): void {
-    this.document.defaultView?.history.replaceState(null, '', this.before);
-    this.installing.set(false);
+    this.load(this.leaveMove());
+  }
+
+  /** Der Umzug, den dieser Browser selbst begonnen hat. Den Link in der Adresse könnte auch ein Fremder geschickt haben. */
+  private ownMove(): boolean {
+    const kept = this.document.defaultView?.sessionStorage.getItem('umzug');
+    if (!kept) return false;
+    const { code, at } = JSON.parse(kept) as Move;
+    return code === this.document.location.hash && Date.now() - at < freshMs;
+  }
+
+  /** Vergisst den Umzug und nennt die Seite, auf der er begann. */
+  private leaveMove(): string {
+    const { defaultView, location } = this.document;
+    const kept = defaultView?.sessionStorage.getItem('umzug');
+    defaultView?.sessionStorage.removeItem('umzug');
+    return kept ? (JSON.parse(kept) as Move).before : location.pathname;
   }
 
   private async visible(line: PhoneLine): Promise<void> {

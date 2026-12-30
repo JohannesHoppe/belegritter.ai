@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Outdated, type Pair, type PhoneLine } from '../../../../src/remote/phone';
-import { OPEN_LINE, PhoneLink } from './phone-link';
+import { LOAD_PAGE, OPEN_LINE, PhoneLink } from './phone-link';
 import { PhoneStore, type Paired } from './phone-store';
 
 const code = (sign: string) => `#${sign.repeat(43)}.${sign.repeat(87)}.${sign.repeat(43)}`;
@@ -14,6 +14,8 @@ const paired = (sign: string): Paired => ({
 function setUp(before?: Paired) {
   let kept = before;
   const open = vi.fn<typeof PhoneLine.open>(() => Promise.resolve({} as PhoneLine));
+  /** Lädt nicht wirklich neu, stellt aber die Adresse um. */
+  const load = vi.fn((address: string) => history.replaceState(null, '', address));
   const store = {
     tryOut: vi.fn(() => Promise.resolve()),
     read: () => Promise.resolve(kept),
@@ -26,17 +28,19 @@ function setUp(before?: Paired) {
     providers: [
       { provide: PhoneStore, useValue: store },
       { provide: OPEN_LINE, useValue: open },
+      { provide: LOAD_PAGE, useValue: load },
     ],
   });
   // Der Testlauf selbst steckt in einem Rahmen.
   const view = TestBed.inject(DOCUMENT).defaultView;
   vi.spyOn(view as Window, 'top', 'get').mockReturnValue(view as WindowProxy);
-  return { link: TestBed.inject(PhoneLink), open, store, kept: () => kept };
+  return { link: TestBed.inject(PhoneLink), open, load, store, kept: () => kept };
 }
 
 describe('Koppeln am Handy', () => {
   afterEach(() => {
     location.hash = '';
+    sessionStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -158,16 +162,22 @@ describe('Koppeln am Handy', () => {
 
   it('koppelt am iPhone erst im Browser und stellt danach den Code für den Startbildschirm in die Adresse', async () => {
     iPhone(false);
-    const { link, open } = setUp();
+    const { link, open, load } = setUp();
     open.mockResolvedValue(line() as unknown as PhoneLine);
     location.hash = code('B');
     await link.begin();
     expect([link.iPhone, link.state(), link.installing()]).toEqual(['browser', 'confirm', false]);
     await link.accept();
-    expect([link.state(), link.installing(), location.hash]).toEqual(['open', true, `#${moving}`]);
+    expect([link.state(), location.hash]).toEqual(['open', `#${moving}`]);
+    expect(load).toHaveBeenCalledOnce();
 
-    link.later();
-    expect([link.installing(), location.hash]).toEqual([false, '']);
+    // Neu geladen: Jetzt steht die Anleitung da.
+    TestBed.resetTestingModule();
+    const next = setUp(paired('B'));
+    await next.link.begin();
+    expect([next.link.installing(), location.hash]).toEqual([true, `#${moving}`]);
+    next.link.later();
+    expect([next.load.mock.calls.length, location.hash]).toEqual([1, '']);
   });
 
   it('bleibt gekoppelt, wenn der Rechner den Startbildschirm noch nicht kennt', async () => {
@@ -204,10 +214,10 @@ describe('Koppeln am Handy', () => {
       if (standalone === false) iPhone(false);
       else vi.unstubAllGlobals();
       TestBed.resetTestingModule();
-      const { link, open } = setUp();
+      const { link, open, load } = setUp();
       location.hash = moving;
       await link.begin();
-      expect([link.state(), location.hash]).toEqual(['new', '']);
+      expect([load.mock.calls.length, link.installing(), location.hash]).toEqual([1, false, '']);
       expect(open).not.toHaveBeenCalled();
     }
   });
