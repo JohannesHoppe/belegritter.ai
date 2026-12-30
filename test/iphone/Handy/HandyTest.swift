@@ -74,41 +74,24 @@ final class HandyTest: XCTestCase {
     let number = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]{3}.?[0-9]{3}")).firstMatch
     must(app, number.waitForExistence(timeout: Self.patience), "Die Zahl fehlt")
     computer("accept", number.label)
-    see(app, "Gespräch")
   }
 
-  func test1Safari() {
+  func testVomScannenBisZumEntfernen() {
     computer("open")
     must(safari, safari.wait(for: .runningForeground, timeout: Self.patience), "Safari öffnet sich nicht")
     see(safari, "Kopple dein Handy")
     computer("scan")
     press(safari, "Handy koppeln")
     confirmNumber(safari)
+    see(safari, "Geschafft, wir sind verbunden")
     step("in Safari gekoppelt")
-    computer("remove")
-    computer("open")
-    see(safari, "Dein Rechner antwortet nicht")
-    step("entfernt, kein Zugriff mehr")
-  }
-
-  func test2HomeScreen() {
-    computer("open")
-    must(safari, safari.wait(for: .runningForeground, timeout: Self.patience), "Safari öffnet sich nicht")
+    computer("picture", "anleitung")
+    // Safari und die App teilen keinen Speicher. Die App übernimmt die Kopplung mit dem Code aus der Adresse.
     addToHomeScreen()
     step("auf den Startbildschirm gelegt")
-
-    // Safari und die App teilen keinen Speicher, nur die Zwischenablage.
-    computer("scan")
-    press(safari, "Code kopieren")
-    see(safari, "Der Code ist kopiert")
     openFromHomeScreen()
-    see(home, "Kopple dein Handy")
-    step("vom Startbildschirm geöffnet, noch nicht gekoppelt")
-    computer("watch", "einsetzen")
-    pasteCode()
-    press(home, "Handy koppeln")
-    confirmNumber(home)
-    step("in der App gekoppelt")
+    see(home, "Gespräch")
+    step("vom Startbildschirm geöffnet und ohne eine Frage verbunden")
     computer("picture", "gespraech")
     let field = home.textViews.firstMatch.exists ? home.textViews.firstMatch : home.textFields.firstMatch
     field.tap()
@@ -134,31 +117,18 @@ final class HandyTest: XCTestCase {
     step("am Rechner entfernt, kein Zugriff mehr")
   }
 
-  /// Das iPhone fragt nach, bevor eine Seite die Zwischenablage lesen darf: unter iOS 26 das System in einem eigenen Fenster, unter iOS 27 ein kleines Menü in der App. Solange das Fenster offen ist, antwortet die App auf keine Frage, deshalb kommt sie zuletzt dran.
-  private func pasteCode() {
-    let next = home.buttons["Handy koppeln"].firstMatch
-    let allow = springboard.buttons["Einsetzen erlauben"].firstMatch
-    let asked = [home.menuItems["Einsetzen"].firstMatch, home.buttons["Einsetzen"].firstMatch]
-    for _ in 1...3 {
-      tap(home, "Code einsetzen")
-      if allow.waitForExistence(timeout: 12) { allow.tap(); if next.waitForExistence(timeout: Self.patience) { return } }
-      let until = Date().addingTimeInterval(25)
-      while Date() < until {
-        if next.exists { return }
-        if let paste = asked.first(where: { $0.exists }) { paste.tap(); if next.waitForExistence(timeout: 25) { return } }
-        usleep(300_000)
-      }
-      step("ein Fingertipp auf „Code einsetzen“ blieb ohne Wirkung")
-    }
-    fail(home, "Das iPhone fragt nicht nach dem Einsetzen")
-  }
-
   private func addToHomeScreen() {
     // Je nach iOS steht „Teilen“ gleich in der Leiste oder im Menü daneben.
-    if !safari.buttons["ShareButton"].firstMatch.waitForExistence(timeout: 8) { tap(safari, "MoreMenuButton") }
+    if !safari.buttons["ShareButton"].firstMatch.waitForExistence(timeout: 8) { tap(safari, "MoreMenuButton"); sleep(2); computer("picture", "menue") }
     tap(safari, "ShareButton")
     let entry = safari.cells["Zum Home-Bildschirm"].firstMatch
     must(safari, safari.cells["Kopieren"].firstMatch.waitForExistence(timeout: Self.patience), "Das Teilen-Menü geht nicht auf")
+    sleep(1)
+    computer("picture", "teilen")
+    // Genau der Weg aus der Anleitung.
+    let more = safari.buttons["Mehr anzeigen"].exists ? safari.buttons["Mehr anzeigen"].firstMatch : safari.cells["Mehr anzeigen"].firstMatch
+    if !entry.isHittable && more.exists { more.tap(); sleep(2); computer("picture", "mehr") } else { step("„Mehr anzeigen“ gab es nicht") }
+    if !entry.isHittable { step("„Zum Home-Bildschirm“ war erst nach dem Wischen zu sehen") }
     for _ in 1...4 where !entry.isHittable { safari.swipeUp() }
     entry.tap()
     let add = safari.buttons["Hinzufügen"].firstMatch

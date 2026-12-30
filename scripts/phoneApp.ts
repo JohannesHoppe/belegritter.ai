@@ -28,7 +28,7 @@ export async function buildPhoneApp(to: string, { relay }: { relay: string }): P
   await cp(built, to, { recursive: true });
   const page = (await readFile(join(to, 'index.html'), 'utf8'))
     .replace('<html ', `<html data-handy="${new URL(relay).href}" `)
-    .replace(/<meta charset="utf-8"\s*\/?>/, (charset) => `${charset}\n    <meta http-equiv="Content-Security-Policy" content="${policy(relay)}"/>\n    <meta name="referrer" content="no-referrer"/>\n    <meta name="robots" content="noindex"/>\n    <link rel="manifest" href="app.webmanifest"/>\n    <link rel="apple-touch-icon" href="handy/symbol-192.png"/>`)
+    .replace(/<meta charset="utf-8"\s*\/?>/, (charset) => `${charset}\n    <meta http-equiv="Content-Security-Policy" content="${policy(relay)}"/>\n    <meta name="referrer" content="no-referrer"/>\n    <meta name="robots" content="noindex"/>\n    <link rel="manifest" href="iphone.webmanifest"/>\n    <link rel="apple-touch-icon" href="handy/symbol-192.png"/>`)
     .replace(/<base href="\/"\s*\/?>/, `<base href="${base}"/>`)
     .replace('<app-root></app-root>', `<app-root>${starting}</app-root>`);
   if (!page.includes(starting) || !page.includes('data-handy=') || !page.includes('Content-Security-Policy') || !page.includes(`<base href="${base}"`)) throw new Error('Die gebaute Seite sieht anders aus als erwartet.');
@@ -38,6 +38,9 @@ export async function buildPhoneApp(to: string, { relay }: { relay: string }): P
   if (!routes.length) throw new Error('Die Seiten der App sind nicht zu finden.');
   for (const route of routes) await writeFile(join(to, `${route}.html`), page);
   await writeFile(join(to, 'app.webmanifest'), JSON.stringify(manifest));
+  // Mit einer festen Startadresse öffnet das iPhone die App ohne den Teil hinter dem #, und darin steckt der Code zum Koppeln. Es merkt sich die Angaben beim Laden der Seite, deshalb steht diese Fassung von Anfang an darin. Auf anderen Geräten tauscht `phone-link.ts` sie aus.
+  const { id: _id, start_url: _start, ...anywhere } = manifest;
+  await writeFile(join(to, 'iphone.webmanifest'), JSON.stringify(anywhere));
   await cp(join(import.meta.dirname, 'phonePush.js'), join(to, 'push.js'));
 }
 

@@ -35,17 +35,21 @@ export class PhoneLink {
   private readonly openLine = inject(OPEN_LINE);
   private current: Promise<PhoneLine> | undefined;
   private looking = false;
+  /** Die Seite, von der aus der Nutzer die Anleitung geöffnet hat. */
+  private before = '/';
 
-  /** Das iPhone trennt seinen Browser von der App auf dem Startbildschirm: Sie koppelt sich eigens, und den QR-Code öffnet die Kamera immer im Browser. Von dort kommt er über die Zwischenablage herüber. Nur Apples Geräte kennen `standalone`. */
+  /** Das iPhone trennt seinen Browser von der App auf dem Startbildschirm: Sie koppelt sich eigens, und den QR-Code öffnet die Kamera immer im Browser. Die App startet mit der Adresse, die beim Ablegen im Browser stand, und bringt so einen Code mit, mit dem sie dessen Kopplung übernimmt. Nur Apples Geräte kennen `standalone`. */
   readonly iPhone = (
     { true: 'app', false: 'browser' } as Partial<Record<string, 'app' | 'browser'>>
   )[String((this.document.defaultView?.navigator as { standalone?: boolean }).standalone)];
 
   /** `new`: Dieses Handy ist noch mit keinem Rechner gekoppelt. */
   readonly state = signal<
-    'connecting' | 'new' | 'confirm' | 'copied' | 'compare' | 'open' | 'away' | 'outdated'
+    'connecting' | 'new' | 'confirm' | 'compare' | 'open' | 'away' | 'outdated'
   >('connecting');
   readonly message = signal('');
+  /** Zeigt, wie der Belegritter auf den Startbildschirm kommt. */
+  readonly installing = signal(false);
   /** Die Zahl, die auch der Rechner zeigt, solange er auf die Bestätigung wartet. */
   readonly number = signal('');
   /** Der gelesene QR-Code, bis der Nutzer zustimmt. `replaces`: Dieses Handy gehört schon zu einem anderen Rechner. */
@@ -54,6 +58,8 @@ export class PhoneLink {
   constructor() {
     // Ist die Seite beim Scannen schon offen, ändert der Browser nur den Teil hinter dem #. Neu geladen läuft alles wie beim ersten Öffnen, und der Router schreibt das Geheimnis nicht zurück in die Adresse.
     const view = this.document.defaultView;
+    if (!this.iPhone)
+      this.document.querySelector('link[rel=manifest]')?.setAttribute('href', 'app.webmanifest');
     const scanned = () => {
       if (readCode(this.document.location.hash)) this.document.location.reload();
     };
@@ -79,8 +85,11 @@ export class PhoneLink {
     // Das Geheimnis soll weder im Verlauf noch in einem Lesezeichen stehen bleiben.
     if (code) defaultView?.history.replaceState(null, '', location.pathname);
     try {
-      if (code) await this.ask(code);
+      if (code && !code.moving) await this.ask(code);
+      // Der Code vom Umzug kommt bei jedem Öffnen der App wieder mit, gebraucht wird er nur beim ersten Mal.
       else if (await this.store.read()) await this.line();
+      // Nur dem Symbol, das der Nutzer selbst abgelegt hat, glaubt er ohne Nachfrage. Einen Link könnte auch ein Fremder schicken.
+      else if (code && this.iPhone === 'app') await this.pair(code);
       else this.state.set('new');
     } catch (error) {
       await this.failed(error);
@@ -118,49 +127,21 @@ export class PhoneLink {
     this.state.set('confirm');
   }
 
-  /** Nimmt den QR-Code mit zur App auf dem Startbildschirm. Hier wird dann nichts gekoppelt. */
-  async copy(): Promise<void> {
-    const code = this.offer()?.code;
-    if (!code) return;
-    try {
-      await this.clipboard().writeText(
-        `${this.document.baseURI}#${code.room}.${code.shared}.${code.secret}`,
-      );
-      this.offer.set(undefined);
-      this.state.set('copied');
-    } catch {
-      this.message.set('Das Kopieren hat nicht geklappt. Versuch es bitte noch einmal.');
-    }
+  /** Holt den Code für die App auf dem Startbildschirm und stellt ihn in die Adresse, denn die nimmt das iPhone beim Ablegen mit. */
+  async install(): Promise<void> {
+    const answer = await (await this.line()).request('/api/move', { method: 'POST' });
+    if (!answer.ok) throw new Error('Das hat nicht geklappt. Versuch es bitte noch einmal.');
+    const { code } = (await answer.json()) as { code: string };
+    const { baseURI, location, defaultView } = this.document;
+    this.before = location.pathname;
+    defaultView?.history.replaceState(null, '', `${new URL(baseURI).pathname}#${code}`);
+    this.installing.set(true);
   }
 
-  /** Setzt den QR-Code in der App auf dem Startbildschirm ein. Gefragt wird danach wie beim Scannen. */
-  async paste(): Promise<void> {
-    this.message.set('');
-    let text: string;
-    try {
-      text = await this.clipboard().readText();
-    } catch {
-      this.message.set(
-        'Ich durfte den Code nicht lesen. Tippe noch einmal auf „Code einsetzen“ und erlaube deinem iPhone das Einsetzen.',
-      );
-      return;
-    }
-    const code = readCode(text.trim().replace(/^[^#]*#/, '#'));
-    if (!code) {
-      this.message.set('Ich finde keinen Code. Kopiere ihn bitte noch einmal in Safari.');
-      return;
-    }
-    try {
-      await this.ask(code);
-    } catch (error) {
-      await this.failed(error);
-    }
-  }
-
-  private clipboard(): Clipboard {
-    const { defaultView } = this.document;
-    if (!defaultView) throw new Error('Ohne Fenster gibt es keine Zwischenablage.');
-    return defaultView.navigator.clipboard;
+  /** Der Nutzer macht im Browser weiter. */
+  later(): void {
+    this.document.defaultView?.history.replaceState(null, '', this.before);
+    this.installing.set(false);
   }
 
   private async visible(line: PhoneLine): Promise<void> {
@@ -174,7 +155,11 @@ export class PhoneLink {
     this.message.set('');
     this.offer.set(undefined);
     try {
-      if (offer) await this.pair(offer.code);
+      if (offer) {
+        await this.pair(offer.code);
+        // Die Kopplung steht. Scheitert die Anleitung, fehlt nur sie.
+        if (this.iPhone === 'browser') await this.install().catch(() => undefined);
+      }
     } catch (error) {
       // Der neue Rechner hat nicht bestätigt. Eine frühere Kopplung gilt dann weiter.
       if (offer?.replaces) await this.begin();
@@ -214,11 +199,11 @@ export class PhoneLink {
     return this.current;
   }
 
-  private async pair({ secret, ...computer }: Code): Promise<void> {
+  private async pair({ secret, moving, ...computer }: Code): Promise<void> {
     this.state.set('connecting');
     const own = await newPair();
     await this.store.tryOut(own).catch(notKept);
-    const line = await this.open({ computer, own }, secret);
+    const line = await this.open({ computer, own }, { secret, ...(moving ? { moving } : {}) });
     this.current = Promise.resolve(line);
     await this.store.write({ computer, own }).catch((error: unknown) => {
       line.close();
@@ -233,7 +218,7 @@ export class PhoneLink {
       computer: { room: string; shared: string };
       own: Awaited<ReturnType<typeof newPair>>;
     },
-    secret?: string,
+    code: { secret?: string; moving?: true } = {},
   ): Promise<PhoneLine> {
     const { documentElement, defaultView } = this.document;
     // Eine fremde Seite könnte den Belegritter einbetten und zu Klicks verleiten.
@@ -242,7 +227,7 @@ export class PhoneLink {
     const line = await this.openLine({
       relay: documentElement.dataset['handy'] ?? '',
       ...paired,
-      ...(secret ? { secret } : {}),
+      ...code,
       name: nameOf(defaultView?.navigator.userAgent ?? ''),
       compare: (number) => {
         this.number.set(number.replace(/^(...)/, '$1 '));

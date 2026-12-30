@@ -137,57 +137,79 @@ describe('Koppeln am Handy', () => {
   });
 
   /** Ein iPhone: in Safari oder als App auf dem Startbildschirm. */
-  const iPhone = (standalone: boolean, held = '') => {
-    const clipboard = {
-      writeText: vi.fn((text: string) => {
-        held = text;
-        return Promise.resolve();
-      }),
-      readText: vi.fn(() => Promise.resolve(held)),
-    };
+  const iPhone = (standalone: boolean) => {
     vi.stubGlobal(
       'navigator',
       Object.create(navigator, {
         standalone: { value: standalone },
-        clipboard: { value: clipboard },
         storage: { value: undefined },
         userAgent: { value: 'iPhone' },
       }),
     );
-    return clipboard;
   };
 
-  it('nimmt den QR-Code am iPhone mit zum Startbildschirm und koppelt im Browser nichts', async () => {
-    const clipboard = iPhone(false);
-    const { link, open } = setUp();
-    location.hash = code('B');
-    await link.begin();
-    clipboard.writeText.mockRejectedValueOnce(new DOMException('Not allowed.'));
-    await link.copy();
-    expect([link.iPhone, link.state(), !!link.message()]).toEqual(['browser', 'confirm', true]);
-    await link.copy();
-    expect([link.state(), link.offer()]).toEqual(['copied', undefined]);
-    expect(clipboard.writeText.mock.lastCall?.[0]).toBe(document.baseURI + code('B'));
-    expect(open).not.toHaveBeenCalled();
+  /** Eine Leitung, über die der Rechner den Code für den Umzug gibt. */
+  const moving = `${code('B').slice(1)}.umzug`;
+  const line = (ok = true) => ({
+    request: vi.fn(() =>
+      Promise.resolve(Response.json({ code: moving }, { status: ok ? 200 : 403 })),
+    ),
   });
 
-  it('setzt ihn dort ein und fragt trotzdem erst', async () => {
-    const clipboard = iPhone(true, 'Einkaufszettel');
-    const { link, open, kept } = setUp();
+  it('koppelt am iPhone erst im Browser und stellt danach den Code für den Startbildschirm in die Adresse', async () => {
+    iPhone(false);
+    const { link, open } = setUp();
+    open.mockResolvedValue(line() as unknown as PhoneLine);
+    location.hash = code('B');
     await link.begin();
-    await link.paste();
-    expect([link.iPhone, link.state()]).toEqual(['app', 'new']);
-    expect(link.message()).toContain('Ich finde keinen Code.');
-    clipboard.readText.mockRejectedValueOnce(new DOMException('Not allowed.'));
-    await link.paste();
-    expect(link.message()).toContain('Ich durfte den Code nicht lesen.');
-
-    clipboard.readText.mockResolvedValueOnce(`https://example.com/app/${code('B')}\n`);
-    await link.paste();
-    expect([link.state(), link.message()]).toEqual(['confirm', '']);
-    expect(open).not.toHaveBeenCalled();
+    expect([link.iPhone, link.state(), link.installing()]).toEqual(['browser', 'confirm', false]);
     await link.accept();
-    expect([link.state(), kept()?.computer]).toEqual(['open', paired('B').computer]);
+    expect([link.state(), link.installing(), location.hash]).toEqual(['open', true, `#${moving}`]);
+
+    link.later();
+    expect([link.installing(), location.hash]).toEqual([false, '']);
+  });
+
+  it('bleibt gekoppelt, wenn der Rechner den Startbildschirm noch nicht kennt', async () => {
+    iPhone(false);
+    const { link, open, kept } = setUp();
+    open.mockResolvedValue(line(false) as unknown as PhoneLine);
+    location.hash = code('B');
+    await link.begin();
+    await link.accept();
+    expect([link.state(), link.installing(), !!kept()]).toEqual(['open', false, true]);
+  });
+
+  it('ist in der App vom Startbildschirm ohne Frage verbunden, auch beim nächsten Öffnen mit demselben Code', async () => {
+    iPhone(true);
+    const { link, open, kept } = setUp();
+    location.hash = moving;
+    await link.begin();
+    expect([link.state(), location.hash, kept()?.computer]).toEqual([
+      'open',
+      '',
+      paired('B').computer,
+    ]);
+    expect(open.mock.lastCall?.[0]).toMatchObject({ moving: true, secret: 'B'.repeat(43) });
+
+    TestBed.resetTestingModule();
+    const next = setUp(paired('B'));
+    location.hash = moving;
+    await next.link.begin();
+    expect([next.link.state(), next.open.mock.lastCall?.[0].secret]).toEqual(['open', undefined]);
+  });
+
+  it('koppelt sich im Browser nie mit einem Umzugscode, denn den Link könnte ein Fremder schicken', async () => {
+    for (const standalone of [false, undefined]) {
+      if (standalone === false) iPhone(false);
+      else vi.unstubAllGlobals();
+      TestBed.resetTestingModule();
+      const { link, open } = setUp();
+      location.hash = moving;
+      await link.begin();
+      expect([link.state(), location.hash]).toEqual(['new', '']);
+      expect(open).not.toHaveBeenCalled();
+    }
   });
 
   it('nennt es beim Namen, wenn Handy und Rechner nicht zusammenpassen', async () => {

@@ -16,6 +16,8 @@ export const roomOf = (token: string): string => createHash('sha256').update(tok
 
 /** Der QR-Code gilt für ein Handy und nur kurz. */
 const pairingMs = 5 * 60_000, maxTries = 5;
+/** Reicht auch dem, der zum ersten Mal etwas auf den Startbildschirm legt. */
+const movingMs = 30 * 60_000;
 /** Ein Handy schickt seinen Namen sofort nach der Begrüßung. Wer länger braucht, wartet auf etwas anderes. */
 const nameMs = 10_000;
 const maxUpload = 6_000_000, maxRequests = 32, maxSessions = 16;
@@ -41,7 +43,9 @@ export function phonePath(method: string, path: string): string | undefined {
 export type Local = (request: { method: string; path: string; type?: string; body?: Uint8Array<ArrayBuffer>; signal: AbortSignal }) => Promise<Response>;
 
 interface Pairing { secret: string; until: number; tries: number }
-interface Session { /** Das Handy zeigt den Belegritter gerade nicht an, etwa weil es gesperrt ist. */ hidden?: boolean; channel?: Channel; phone?: PairedPhone; /** Der QR-Code, mit dem es sich koppeln will. */ pairing?: Pairing; /** Läuft ab, wenn es sich nicht rechtzeitig ausweist. */ late: NodeJS.Timeout; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
+/** Ein gekoppeltes Handy zieht vom Browser auf den Startbildschirm um. `from` ist sein bisheriger Schlüssel. */
+interface Moving extends Pairing { from: string }
+interface Session { /** Das Handy zeigt den Belegritter gerade nicht an, etwa weil es gesperrt ist. */ hidden?: boolean; channel?: Channel; phone?: PairedPhone; /** Der QR-Code, mit dem es sich koppeln will. */ pairing?: Pairing; moving?: Moving; /** Läuft ab, wenn es sich nicht rechtzeitig ausweist. */ late: NodeJS.Timeout; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
 
 export interface HostTools { relay: string; /** Nur Tests stellen hier einen Push-Dienst nach. */ push?: { fetch: typeof fetch }; access: PhoneAccess; /** Ein Handy kommt dazu. `saved` läuft, sobald `next` gespeichert ist, sonst gilt `before` weiter. */ keep: (next: () => PhoneAccess, saved: () => void, before: () => PhoneAccess) => Promise<void>; /** Ein Handy ist entfernt, `rest` liefert den Stand ohne es. */ forget: (rest: () => PhoneAccess) => void; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; version?: number; nameMs?: number; confirmMs?: number }
 
@@ -50,6 +54,7 @@ export class PhoneHost {
   readonly #tools: HostTools; readonly #room: string; readonly #end = new AbortController();
   #access: PhoneAccess; #own: Promise<Pair>;
   #pairing: Pairing | undefined;
+  #moving: Moving | undefined;
   /** Das eine Handy, das auf die Bestätigung des Nutzers wartet. */
   #asking: { id: string; session: Session; name: string } | undefined;
   /** So viele bestätigte Handys werden gerade gespeichert. */
@@ -87,11 +92,22 @@ export class PhoneHost {
     this.#asking = undefined;
     const { id, session, name } = asking, shared = session.claims!.own;
     const phone = { shared, name, since: this.#tools.today() };
-    // Erst gespeichert, dann gültig. Sonst käme ein Handy herein, obwohl der Nutzer einen Fehler sieht.
-    const joined = () => ({ ...this.#access, phones: [...this.#access.phones.filter((p) => p.shared !== shared), phone] });
+    await this.#join(id, session, phone, (phones) => [...phones.filter((p) => p.shared !== shared), phone]);
+  }
+
+  /** Erst gespeichert, dann gültig. Sonst käme ein Handy herein, obwohl der Nutzer einen Fehler sieht. */
+  async #join(id: string, session: Session, phone: PairedPhone, add: (phones: PairedPhone[]) => PairedPhone[]): Promise<void> {
+    const joined = () => ({ ...this.#access, phones: add(this.#access.phones) });
     this.#joining++;
     try { await this.#tools.keep(joined, () => { this.#access = joined(); }, () => this.#access); } catch (error) { this.#drop(id); throw error; } finally { this.#joining--; }
-    this.#welcome(id, session, phone);
+    if (this.#access.phones.includes(phone)) this.#welcome(id, session, phone); else this.#drop(id);
+  }
+
+  /** Der Code, mit dem die App auf dem Startbildschirm die Kopplung dieses Handys übernimmt. Er kommt nur über dessen eigene verschlüsselte Leitung, deshalb fragt der Rechner nicht noch einmal. */
+  #move(from: string): string {
+    const secret = randomText();
+    this.#moving = { secret, from, until: Date.now() + movingMs, tries: 0 };
+    return `${this.#room}.${this.#access.shared}.${secret}.umzug`;
   }
 
   /** Verwirft den QR-Code und jedes Handy, das noch nicht bestätigt ist. */
@@ -137,6 +153,7 @@ export class PhoneHost {
   async #settle(session: Session, method: string, path: string, body: Uint8Array<ArrayBuffer>): Promise<{ status: number; body?: object } | undefined> {
     const shared = session.phone!.shared;
     if (path === '/api/visible' && method === 'POST') { session.hidden = new TextDecoder().decode(body) === 'false'; return { status: 204 }; }
+    if (path === '/api/move' && method === 'POST') return { status: 200, body: { code: this.#move(shared) } };
     if (path !== '/api/push') return undefined;
     if (method === 'GET') {
       if (!this.#access.push) { const push = await newPushKey(); await this.#keep(() => ({ ...this.#access, push: this.#access.push ?? push })); }
@@ -231,11 +248,13 @@ export class PhoneHost {
   }
 
   async #greet(id: string, session: Session, hello: Hello): Promise<void> {
-    const pairing = hello.pairing ? this.#open() : undefined;
-    if (hello.pairing ? !pairing : !this.#access.phones.some((p) => p.shared === hello.own)) throw new Error('Dieses Handy kenne ich nicht.');
-    if (pairing) { pairing.tries++; session.pairing = pairing; }
+    const moving = hello.moving ? this.#openMove() : undefined, pairing = hello.pairing && !hello.moving ? this.#open() : undefined, code = moving ?? pairing;
+    if (hello.moving || hello.pairing ? !code : !this.#access.phones.some((p) => p.shared === hello.own)) throw new Error('Dieses Handy kenne ich nicht.');
+    if (code) code.tries++;
+    if (pairing) session.pairing = pairing;
+    if (moving) session.moving = moving;
     const fresh = await newPair();
-    session.channel = await Channel.open({ side: 'computer', own: await this.#own, fresh, peer: hello, ...(pairing ? { secret: pairing.secret } : {}) });
+    session.channel = await Channel.open({ side: 'computer', own: await this.#own, fresh, peer: hello, ...(code ? { secret: code.secret } : {}) });
     session.claims = hello;
     await this.#post(id, session, () => Promise.resolve(Buffer.from(JSON.stringify({ fresh: fresh.shared, version: this.#tools.version ?? version } satisfies HelloBack)).toString('base64url')));
   }
@@ -246,9 +265,26 @@ export class PhoneHost {
     return this.#pairing;
   }
 
+  /** Ein Umzug gilt nur, solange das bisherige Handy gekoppelt ist. */
+  #openMove() {
+    const moving = this.#moving;
+    if (moving && (Date.now() > moving.until || moving.tries >= maxTries || !this.#access.phones.some((p) => p.shared === moving.from))) this.#moving = undefined;
+    return this.#moving;
+  }
+
   /** Ein gekoppeltes Handy ist sofort dabei. Ein neues wartet, bis der Nutzer am Rechner bestätigt; bis dahin beantwortet der Rechner nichts. */
   async #admit(id: string, session: Session, { name }: Name): Promise<void> {
-    const { pairing } = session;
+    const { pairing, moving } = session;
+    if (moving) {
+      if (this.#openMove() !== moving) throw new Error('Der Umzug gilt nicht mehr.');
+      this.#moving = undefined;
+      const { name: known, since } = this.#access.phones.find((p) => p.shared === moving.from)!;
+      const phone = { shared: session.claims!.own, name: known, since };
+      // An seine Stelle, nie dazu: Entfernt der Nutzer es in diesem Augenblick, bleibt auch die App draußen.
+      await this.#join(id, session, phone, (phones) => phones.map((p) => p.shared === moving.from ? phone : p));
+      for (const [other, one] of this.#sessions) if (one.phone?.shared === moving.from) this.#drop(other);
+      return;
+    }
     if (!pairing) {
       const phone = this.#access.phones.find((p) => p.shared === session.claims!.own);
       if (!phone) throw new Error('Dieses Handy wurde entfernt.');

@@ -136,26 +136,35 @@ test('lehnt der Rechner ab, ist das Handy nicht gekoppelt, und der nächste Vers
   await end();
 });
 
-test('am iPhone koppelt sich die App auf dem Startbildschirm mit dem Code aus dem Browser', async () => {
-  // So trennt das iPhone beide: jeder eigene Speicher, gemeinsam ist nur die Zwischenablage.
-  const iPhone = (standalone: boolean, held = '') => `Object.defineProperty(navigator, 'standalone', { value: ${standalone} });
-    let held = ${JSON.stringify(held)}; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { held = text; }, readText: async () => held } });`;
+test('am iPhone koppelt der Browser, und die App auf dem Startbildschirm übernimmt ohne Frage', async () => {
+  // So trennt das iPhone beide: jeder eigene Speicher, gemeinsam ist nur die Adresse beim Ablegen.
+  const iPhone = (standalone: boolean) => `Object.defineProperty(navigator, 'standalone', { value: ${standalone} });`;
   const safari = await scanned(iPhone(false));
-  await openCode(safari.one, await pairingUrl(computer));
-  await safari.one.getByTestId('pair-copy').click();
-  await safari.one.getByRole('heading', { name: 'Der Code ist kopiert' }).waitFor();
-  assert.deepEqual(safari.packets, [], 'Im Browser koppelt sich nichts.');
-
-  const home = await scanned(iPhone(true, await safari.one.evaluate(() => navigator.clipboard.readText())));
-  await home.one.goto(base);
-  await home.one.getByTestId('pair-paste').click();
-  await home.one.getByTestId('pair-accept').click();
-  const number = await home.one.getByTestId('pair-number').textContent();
-  assert.equal(await computer.getByTestId('phone-number').textContent(), number);
+  await safari.scan();
+  await safari.one.getByTestId('pair-number').waitFor();
   await computer.getByTestId('phone-accept').click();
+  await safari.one.getByTestId('install').waitFor();
+  const phones = await computer.getByTestId('phone').count();
+  const manifest = await safari.one.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>('link[rel=manifest]')!.href)).json() as Promise<Record<string, unknown>>);
+  assert.deepEqual([manifest['display'], 'start_url' in manifest], ['standalone', false], 'Eine feste Startadresse nähme dem Symbol den Code.');
+  // Wer es sich später überlegt, findet die Anleitung in der Übersicht wieder.
+  await safari.one.getByTestId('install-later').click();
+  await safari.one.getByTestId('chat-text').waitFor();
+  await safari.one.goto(new URL('uebersicht', base).href);
+  await safari.one.getByTestId('push-install').click();
+  await safari.one.getByTestId('install').waitFor();
+
+  const home = await scanned(iPhone(true)), kept = safari.one.url();
+  await openCode(home.one, kept);
   await home.one.getByTestId('chat-text').waitFor();
-  await home.one.reload();
+  assert.equal(await computer.getByTestId('phone-number').count(), 0, 'Der Rechner fragt nicht noch einmal.');
+  assert.equal(await computer.getByTestId('phone').count(), phones, 'Es kommt kein Handy dazu.');
+  // Das Symbol öffnet jedes Mal dieselbe Adresse mit dem verbrauchten Code.
+  await home.one.goto('about:blank');
+  await openCode(home.one, kept);
   await home.one.getByTestId('chat-text').waitFor();
+  await safari.one.goto(base);
+  await safari.one.getByText('Dann öffne mich bitte dort.').waitFor();
   await Promise.all([safari.end(), home.end()]);
 });
 

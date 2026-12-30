@@ -1,5 +1,5 @@
 /**
- * Die Handy-App auf einem simulierten iPhone, bedient über Apples eigenes Testwerkzeug: echtes Safari, echtes „Zum Home-Bildschirm“, echte Rückfrage beim Einsetzen.
+ * Die Handy-App auf einem simulierten iPhone, bedient über Apples eigenes Testwerkzeug: echtes Safari, echtes „Zum Home-Bildschirm“, getrennte Speicher.
  * Der Rechner daneben läuft im Übungsbetrieb. Was am iPhone geschieht, steht in `test/iphone/Handy/HandyTest.swift`; braucht es dort den Rechner, bittet es hier darum.
  * Jeder Lauf legt sich ein frisches iPhone an und löscht es danach. Auf einem benutzten lägen noch Symbole früherer Läufe auf dem Startbildschirm.
  * Nur auf dem Mac mit Xcode. `BELEGRITTER_IPHONE` wählt das Modell, ohne Angabe ein iPhone 17. Mit `BELEGRITTER_BILDER=<Ordner>` bleiben Bildschirmfotos.
@@ -124,8 +124,6 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
       for (let last = -1; last !== stage.seen.length;) { last = stage.seen.length; await sleep(3000); }
       console.log(`SCHRITT die App hat ihre Seite nach ${Math.round(first / 1000)} s abgerufen und nach ${Math.round((Date.now() - start) / 1000)} s geladen`);
     },
-    /** Bilder, während der Test selbst schon weitermacht oder gerade hängt. */
-    watch: async ({ text }) => { void (async () => { for (const s of [2, 10, 30]) { await sleep(s * 1000); await picture(`${text!}-${s}`); } })().catch(() => undefined); },
   };
   let trouble: unknown;
   const helper = createServer((req, res) => {

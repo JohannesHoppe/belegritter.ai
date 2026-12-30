@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
+import { PhoneLink } from '../../phone/phone-link';
 import { Push } from '../../phone/push';
 import { PushCard } from './push-card';
 
@@ -11,11 +12,23 @@ function setUp(state: 'none' | 'home' | 'off' | 'on' | 'denied') {
     turnOn: vi.fn(() => Promise.resolve(push.state.set('on'))),
     turnOff: vi.fn(() => Promise.resolve(push.state.set('off'))),
   };
-  TestBed.configureTestingModule({ providers: [{ provide: Push, useValue: push }] });
+  const install = vi.fn(() => Promise.resolve());
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: Push, useValue: push },
+      { provide: PhoneLink, useValue: { install } },
+    ],
+  });
   const fixture = TestBed.createComponent(PushCard);
   fixture.detectChanges();
   const element = fixture.nativeElement as HTMLElement;
-  return { push, fixture, element, buttons: () => [...element.querySelectorAll('button')] };
+  return {
+    push,
+    install,
+    fixture,
+    element,
+    buttons: () => [...element.querySelectorAll('button')],
+  };
 }
 
 describe('Benachrichtigungen am Handy', () => {
@@ -34,10 +47,12 @@ describe('Benachrichtigungen am Handy', () => {
     expect(buttons().map((b) => b.textContent.trim())).toEqual(['Ja, bitte']);
   });
 
-  it('erklärt den Startbildschirm, zeigt aber keinen Knopf, der nichts bewirkt', () => {
-    const { element, buttons } = setUp('home');
-    expect(element.textContent).toContain('Zum Home-Bildschirm');
-    expect(buttons()).toHaveLength(0);
+  it('führt am iPhone erst auf den Startbildschirm', () => {
+    const { element, buttons, install } = setUp('home');
+    expect(element.textContent).toContain('Startbildschirm');
+    expect(buttons()).toHaveLength(1);
+    buttons()[0]?.click();
+    expect(install).toHaveBeenCalledOnce();
   });
 
   it('fehlt ganz, wo es nicht geht', () => {

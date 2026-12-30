@@ -29,10 +29,10 @@ async function setUp(t: TestContext, local: Local = () => Promise.resolve(Respon
   const spy: typeof fetch = async (url, init) => { if (typeof init?.body === 'string') passed.push(init.body); return fetch(url, init); };
   const own = await newPair();
   const connect = (code?: string, pair = own) => {
-    const { secret, ...computer } = readCode(code ?? host.pair())!;
+    const { secret, moving, ...computer } = readCode(code ?? host.pair())!;
     // Der Nutzer bestätigt am Rechner die Zahl, die das Handy zeigt. Stimmt sie dort nicht, kommt niemand herein.
     const compare = (number: string) => { void until(() => !!host.asking).then(() => host.confirm(number)).catch(() => undefined); };
-    return PhoneLine.open({ relay: address, computer, own: pair, name: 'Mein Handy', fetch: spy, compare, ...(secret ? { secret } : {}) });
+    return PhoneLine.open({ relay: address, computer, own: pair, name: 'Mein Handy', fetch: spy, compare, secret, ...(moving ? { moving } : {}) });
   };
   const again = (pair = own) => { const [room, shared] = host.pair().split('.'); return PhoneLine.open({ relay: address, computer: { room: room!, shared: shared! }, own: pair, name: 'Mein Handy' }); };
   return { host, address, passed, connect, again, server, access: () => access };
@@ -93,6 +93,32 @@ test('zu Großes lehnt der Rechner ab, und die Verbindung bleibt', async (t) => 
   assert.equal(answer.status, 413);
   assert.match((await answer.json() as { message: string }).message, /größer als 5 MB/);
   assert.equal((await line.request('/api/chat')).status, 200);
+});
+
+test('die App auf dem Startbildschirm übernimmt die Kopplung des Browsers, ohne den Nutzer zu fragen', async (t) => {
+  const { host, address, connect, again, access } = await setUp(t), browser = await connect(), app = await newPair();
+  const move = async () => (await (await browser.request('/api/move', { method: 'POST' })).json() as { code: string }).code;
+  const old = await move(), code = await move();
+  await assert.rejects(connect(old, app), 'Der neuere Code löst den alten ab.');
+  await assert.rejects(connect(code.replace('.umzug', ''), app), 'Als QR-Code gilt er nicht.');
+  let asked = false;
+  const { secret, room, shared } = readCode(code)!;
+  const line = await PhoneLine.open({ relay: address, computer: { room, shared }, own: app, secret, moving: true, name: 'egal', compare: () => { asked = true; } });
+  assert.equal((await line.request('/api/chat')).status, 200);
+  assert.equal(asked, false);
+  assert.deepEqual(access().phones, [{ shared: app.shared, name: 'Mein Handy', since: '2026-12-29' }], 'An die Stelle des Browsers, nicht dazu.');
+  await assert.rejects(browser.request('/api/chat'), 'Der Browser ist draußen.');
+  await assert.rejects(again());
+  await assert.rejects(connect(code, await newPair()), 'Der Code gilt einmal.');
+  await again(app);
+});
+
+test('ist das Handy inzwischen entfernt, nützt ihm der Code für den Startbildschirm nichts', async (t) => {
+  const { host, connect } = await setUp(t), browser = await connect();
+  const { code } = await (await browser.request('/api/move', { method: 'POST' })).json() as { code: string };
+  host.remove(host.phones[0]!.shared);
+  await assert.rejects(connect(code, await newPair()));
+  assert.deepEqual(host.phones, []);
 });
 
 test('ein Strom von Ereignissen kommt laufend an und endet am Rechner, wenn das Handy ihn schließt', async (t) => {

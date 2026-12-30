@@ -11,7 +11,7 @@ import { Shell } from './shell/shell';
   selector: 'app-root',
   imports: [PhoneGate, RouterOutlet, SetupPage, Shell],
   template: `
-    @if (onPhone && !(link.state() === 'open' && connection.ready())) {
+    @if (onPhone && (link.installing() || !(link.state() === 'open' && connection.ready()))) {
       <app-phone-gate />
     } @else if (connection.ready()) {
       <app-shell><router-outlet /></app-shell>

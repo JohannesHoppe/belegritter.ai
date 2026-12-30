@@ -7,13 +7,13 @@ export { newPair, type Pair };
 /** Was im QR-Code steht, ohne das einmalige Geheimnis. Das behält das Handy. */
 export interface Computer { room: string; shared: string }
 
-/** Liest den hinteren Teil der Adresse aus dem QR-Code. */
-export function readCode(code: string): (Computer & { secret: string }) | undefined {
-  const [, room, shared, secret] = /^#?([\w-]{43})\.([\w-]{87})\.([\w-]{43})$/.exec(code) ?? [];
-  return room && shared && secret ? { room, shared, secret } : undefined;
+/** Liest den hinteren Teil der Adresse, aus dem QR-Code oder vom Umzug auf den Startbildschirm (`moving`). */
+export function readCode(code: string): (Computer & { secret: string; moving?: true }) | undefined {
+  const [, room, shared, secret, moving] = /^#?([\w-]{43})\.([\w-]{87})\.([\w-]{43})(\.umzug)?$/.exec(code) ?? [];
+  return room && shared && secret ? { room, shared, secret, ...(moving ? { moving: true } : {}) } : undefined;
 }
 
-export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln. */ secret?: string; /** Wie der Rechner dieses Handy nennt. */ name: string; fetch?: typeof fetch; /** Nur beim Koppeln: die Zahl, die auch der Rechner zeigt. Danach wartet das Handy, bis der Nutzer dort bestätigt. */ compare?: (number: string) => void; /** Die Verbindung ist zu Ende. */ ended?: () => void }
+export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln und beim Umzug. */ secret?: string; moving?: true; /** Wie der Rechner dieses Handy nennt. */ name: string; fetch?: typeof fetch; /** Nur beim Koppeln: die Zahl, die auch der Rechner zeigt. Danach wartet das Handy, bis der Nutzer dort bestätigt. */ compare?: (number: string) => void; /** Die Verbindung ist zu Ende. */ ended?: () => void }
 
 interface Waiting { head: (head: { status: number; type?: string }) => void; body: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>; fail: (error: Error) => void }
 export const away = 'Dein Rechner ist gerade nicht erreichbar. Ist er an und der Belegritter offen, verbinde ich dich von selbst.';
@@ -46,7 +46,7 @@ export class PhoneLine {
         return ready.shift()!;
       };
       const fresh = await newPair();
-      const hello: Hello = { own: tools.own.shared, fresh: fresh.shared, ...(tools.secret ? { pairing: true } : {}) };
+      const hello: Hello = { own: tools.own.shared, fresh: fresh.shared, ...(tools.moving ? { moving: true } : tools.secret ? { pairing: true } : {}) };
       const send = (body: string) => get(address, { method: 'POST', body, signal: end.signal });
       await send(toText(new TextEncoder().encode(JSON.stringify(hello))));
       const back = JSON.parse(new TextDecoder().decode(toBytes(await packet()))) as HelloBack, theirs = back.version ?? 1;
@@ -55,7 +55,7 @@ export class PhoneLine {
       if (theirs > version) throw new Outdated('Der Belegritter auf dem Handy ist älter als der am Rechner. Schließ ihn hier bitte ganz und öffne ihn neu.');
       const channel = await Channel.open({ side: 'phone', own: tools.own, fresh, peer: { own: tools.computer.shared, fresh: back.fresh }, ...(tools.secret ? { secret: tools.secret } : {}) });
       await send(toText(await channel.seal(JSON.stringify({ name: tools.name }))));
-      if (tools.secret) {
+      if (tools.secret && !tools.moving) {
         // Der Rechner gibt vorher auf. So erfährt das Handy von ihm, wie es ausgeht.
         clearTimeout(slow);
         slow = setTimeout(() => { end.abort(); }, confirmMs + 20_000);

@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { errorMessage } from '../../data/api';
+import { PhoneLink } from '../../phone/phone-link';
 import { Push } from '../../phone/push';
 import { UiToast } from '../../ui/toast/ui-toast';
 
@@ -16,9 +17,17 @@ import { UiToast } from '../../ui/toast/ui-toast';
           @case ('home') {
             <p>
               Ich kann mich bei dir melden, wenn ich eine Frage habe. Auf dem iPhone muss ich dafür
-              auf deinem Startbildschirm liegen: Tippe in Safari auf „Teilen“ und dann auf „Zum
-              Home-Bildschirm“.
+              auf deinem Startbildschirm liegen.
             </p>
+            <button
+              type="button"
+              matButton="filled"
+              data-testid="push-install"
+              [disabled]="pending()"
+              (click)="install()"
+            >
+              Zeig mir, wie das geht
+            </button>
           }
           @case ('denied') {
             <p>
@@ -65,6 +74,7 @@ import { UiToast } from '../../ui/toast/ui-toast';
 })
 export class PushCard {
   readonly push = inject(Push);
+  private readonly link = inject(PhoneLink);
   private readonly toast = inject(UiToast);
   readonly pending = signal(false);
 
@@ -72,10 +82,18 @@ export class PushCard {
     this.push.load().catch(() => undefined);
   }
 
-  async run(on: boolean): Promise<void> {
+  run(on: boolean): Promise<void> {
+    return this.busy(() => (on ? this.push.turnOn() : this.push.turnOff()));
+  }
+
+  install(): Promise<void> {
+    return this.busy(() => this.link.install());
+  }
+
+  private async busy(work: () => Promise<void>): Promise<void> {
     this.pending.set(true);
     try {
-      await (on ? this.push.turnOn() : this.push.turnOff());
+      await work();
     } catch (error) {
       this.toast.error(
         error instanceof DOMException
