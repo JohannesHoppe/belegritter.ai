@@ -16,7 +16,7 @@ export function readCode(code: string): (Computer & { secret: string }) | undefi
 export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln. */ secret?: string; /** Wie der Rechner dieses Handy nennt. */ name: string; fetch?: typeof fetch; /** Nur beim Koppeln: die Zahl, die auch der Rechner zeigt. Danach wartet das Handy, bis der Nutzer dort bestätigt. */ compare?: (number: string) => void; /** Die Verbindung ist zu Ende. */ ended?: () => void }
 
 interface Waiting { head: (head: { status: number; type?: string }) => void; body: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>; fail: (error: Error) => void }
-const away = 'Dein Rechner ist gerade nicht erreichbar. Ist er an und der Belegritter offen, verbinde ich dich von selbst.';
+export const away = 'Dein Rechner ist gerade nicht erreichbar. Ist er an und der Belegritter offen, verbinde ich dich von selbst.';
 const refused = 'Der Rechner hat dieses Handy nicht angenommen. Versuch es noch einmal, oder kopple es am Rechner neu.';
 
 /** Handy und Rechner sprechen verschiedene Fassungen. Noch einmal versuchen hilft nicht. */

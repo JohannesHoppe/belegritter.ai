@@ -34,8 +34,14 @@ export class App {
     else {
       void this.link.begin();
       effect(() => {
-        if (this.link.state() === 'open') untracked(() => void this.connection.load());
+        if (this.link.state() === 'open') untracked(() => void this.start());
       });
     }
+  }
+
+  /** Reißt die Leitung ab, bevor der Rechner das erste Mal geantwortet hat, verbindet sich das Handy von selbst neu. Danach kümmert sich `Live` darum. */
+  private async start(): Promise<void> {
+    await this.connection.load();
+    if (this.connection.lost()) await this.link.lose();
   }
 }

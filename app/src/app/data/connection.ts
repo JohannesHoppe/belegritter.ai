@@ -1,4 +1,5 @@
 import { DOCUMENT, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, firstValueFrom } from 'rxjs';
 import type { Setup } from '@protocol';
 import { UiToast } from '../ui/toast/ui-toast';
@@ -33,6 +34,8 @@ export class Connection {
   readonly setup = signal<Setup | null>(null);
   readonly pending = signal(false);
   private readonly problem = signal('');
+  /** Die letzte Anfrage kam gar nicht an. Eine Absage des Rechners zählt nicht dazu. */
+  readonly lost = signal(false);
   private again: ReturnType<typeof setTimeout> | undefined;
   /** Zählt, was der Nutzer angestoßen hat. Eine Antwort auf eine ältere Nachfrage gilt dann nicht mehr. */
   private turn = 0;
@@ -86,9 +89,11 @@ export class Connection {
     this.turn++;
     this.pending.set(true);
     this.problem.set('');
+    this.lost.set(false);
     try {
       this.take(await firstValueFrom(call));
     } catch (error) {
+      this.lost.set(error instanceof HttpErrorResponse && error.status === 0);
       this.problem.set(errorMessage(error));
     } finally {
       this.pending.set(false);

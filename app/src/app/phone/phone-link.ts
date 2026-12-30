@@ -1,5 +1,5 @@
 import { DestroyRef, DOCUMENT, Injectable, InjectionToken, inject, signal } from '@angular/core';
-import { Outdated, PhoneLine, newPair, readCode } from '../../../../src/remote/phone';
+import { Outdated, PhoneLine, away, newPair, readCode } from '../../../../src/remote/phone';
 import { PhoneStore } from './phone-store';
 
 /** Öffnet die Leitung zum Rechner; Tests setzen hier eine Attrappe ein. */
@@ -99,6 +99,17 @@ export class PhoneLink {
     } finally {
       this.looking = false;
     }
+  }
+
+  /** Die Leitung schien offen, aber es kam keine Antwort. */
+  async lose(): Promise<void> {
+    if (this.state() !== 'open') return;
+    const dead = this.current;
+    this.message.set(away);
+    this.state.set('away');
+    await dead?.then((line) => line.close()).catch(() => undefined);
+    this.current = undefined;
+    setTimeout(() => void this.lookAgain(), 1000);
   }
 
   private async ask(code: Code): Promise<void> {
