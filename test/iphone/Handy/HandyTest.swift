@@ -109,6 +109,7 @@ final class HandyTest: XCTestCase {
     computer("write", "Wieder im Vordergrund.")
     see(home, "Wieder im Vordergrund.", 45)
     step("aus dem Hintergrund zurück, von selbst aktuell")
+    allowNotifications()
     computer("remove")
     home.terminate()
     openFromHomeScreen()
@@ -119,6 +120,27 @@ final class HandyTest: XCTestCase {
   /// Das Eingabefeld im Gespräch gibt es nur, wenn die App verbunden ist. Der Titel der Seite heißt schon vorher so.
   private var chatField: XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue)).firstMatch }
   private func seeChat() { must(home, chatField.waitForExistence(timeout: Self.patience), "Die App ist nicht verbunden") }
+
+  /// Nur eine App auf dem Startbildschirm darf danach fragen. Ob sie es darf, entscheidet das iPhone auch anhand der Angaben, mit denen sie abgelegt wurde.
+  private func allowNotifications() {
+    tap(home, "Navigation öffnen")
+    let overview = home.links.matching(NSPredicate(format: "label CONTAINS %@", "Übersicht")).firstMatch
+    must(home, overview.waitForExistence(timeout: Self.patience), "Die Übersicht fehlt im Menü")
+    sleep(1)
+    overview.tap()
+    let yes = home.buttons["Ja, bitte"].firstMatch
+    must(home, yes.waitForExistence(timeout: Self.patience), "Die Frage nach den Benachrichtigungen fehlt")
+    for _ in 1...6 where !yes.isHittable { home.swipeUp() }
+    computer("picture", "benachrichtigungen")
+    yes.tap()
+    let allow = springboard.buttons["Erlauben"].firstMatch
+    must(home, allow.waitForExistence(timeout: Self.patience), "Das iPhone fragt nicht, ob Benachrichtigungen erlaubt sind")
+    computer("picture", "erlauben")
+    allow.tap()
+    // Die Anmeldung bei Apple antwortet im Simulator nicht immer. Das Protokoll nennt es, denn dafür kann die App nichts.
+    let on = any(home, containing: "Ich melde mich auf diesem Handy").waitForExistence(timeout: 30)
+    step("Benachrichtigungen erlaubt, \(on ? "und angemeldet" : "ohne Antwort von Apple")")
+  }
 
   private func addToHomeScreen() {
     // Je nach iOS steht „Teilen“ gleich in der Leiste oder im Menü daneben.

@@ -6,6 +6,16 @@ import { PhoneLink } from './phone-link';
 const bytes = (text: string) =>
   Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
+/** Die Anmeldung geht über Apple oder Google. Antworten sie nicht, soll der Knopf nicht ewig warten. */
+const inTime = <T>(work: Promise<T>): Promise<T> =>
+  new Promise((done, failed) => {
+    const timer = setTimeout(
+      () => failed(new DOMException('Keine Antwort', 'TimeoutError')),
+      20_000,
+    );
+    work.then(done, failed).finally(() => clearTimeout(timer));
+  });
+
 /** Benachrichtigungen auf diesem Handy. Der Rechner schickt sie, hier entsteht nur die Erlaubnis dazu. */
 @Injectable({ providedIn: 'root' })
 export class Push {
@@ -28,9 +38,11 @@ export class Push {
     if (!known) return;
     this.key = known.key;
     const worker = await view.navigator.serviceWorker.register('push.js');
+    const allowed = view.Notification.permission;
+    // Ohne Erlaubnis gibt es keine Anmeldung. Danach zu fragen, hielte die Karte nur auf, wenn der Browser nicht antwortet.
+    if (allowed !== 'granted') return this.state.set(allowed === 'denied' ? 'denied' : 'off');
     const now = await worker.pushManager.getSubscription();
-    if (view.Notification.permission === 'denied') this.state.set('denied');
-    else if (now && known.endpoint) {
+    if (now && known.endpoint) {
       // Der Browser tauscht die Adresse von Zeit zu Zeit aus.
       if (now.endpoint !== known.endpoint) await this.tell(now);
       this.state.set('on');
@@ -45,12 +57,14 @@ export class Push {
     if (allowed !== 'granted') return this.state.set(allowed === 'denied' ? 'denied' : 'off');
     const { pushManager } = await view.navigator.serviceWorker.ready;
     // Gehört die alte Erlaubnis zu einem anderen Rechner, nimmt der Browser den neuen Schlüssel nicht an.
-    await (await pushManager.getSubscription())?.unsubscribe();
+    await (await inTime(pushManager.getSubscription()))?.unsubscribe();
     await this.tell(
-      await pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: bytes(this.key),
-      }),
+      await inTime(
+        pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: bytes(this.key),
+        }),
+      ),
     );
     this.state.set('on');
   }
