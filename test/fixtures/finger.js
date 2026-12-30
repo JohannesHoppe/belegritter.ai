@@ -6,10 +6,11 @@
   const numbers = new WeakMap(); let last = 0;
   const numberOf = (one) => { if (!numbers.has(one)) numbers.set(one, ++last); return numbers.get(one); };
   const at = (event) => {
-    const point = event.touches?.[0] ?? event.changedTouches?.[0] ?? event, found = document.querySelector('[data-testid="pair-accept"]'), button = found?.getBoundingClientRect();
-    return `${event.type} bei ${Math.round(point.clientX)},${Math.round(point.clientY)} auf ${event.target?.closest?.('button')?.textContent?.trim() ?? event.target?.nodeName}${button ? `, Knopf Nr. ${numberOf(found)} ${Math.round(button.left)},${Math.round(button.top)} bis ${Math.round(button.right)},${Math.round(button.bottom)}` : ''}, Fenster ${innerWidth}x${innerHeight}, sichtbar ab ${Math.round(visualViewport?.offsetTop ?? 0)}`;
+    const found = document.querySelector('[data-testid="pair-accept"]'), button = found?.getBoundingClientRect();
+    return `${event.type} bei ${Math.round(event.clientX)},${Math.round(event.clientY)} auf ${event.target?.closest?.('button')?.textContent?.trim() ?? event.target?.nodeName}${button ? `, Knopf Nr. ${numberOf(found)} ${Math.round(button.left)},${Math.round(button.top)} bis ${Math.round(button.right)},${Math.round(button.bottom)}` : ''}, Fenster ${innerWidth}x${innerHeight}, sichtbar ab ${Math.round(visualViewport?.offsetTop ?? 0)}`;
   };
-  for (const type of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'pointercancel', 'click']) addEventListener(type, (event) => { tell(at(event)); }, { capture: true, passive: true });
+  // Ohne `touchstart` und `touchend`: Hört eine Seite darauf, behandelt Safari Berührungen womöglich anders als bei der ausgelieferten App.
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) addEventListener(type, (event) => { tell(at(event)); }, { capture: true, passive: true });
   for (const type of ['pageshow', 'pagehide', 'hashchange', 'resize', 'blur', 'focus']) addEventListener(type, () => { tell(type); });
   document.addEventListener('visibilitychange', () => { tell(document.visibilityState); });
   tell('Seite beginnt');
