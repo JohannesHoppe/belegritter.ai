@@ -39,7 +39,10 @@ import { UiToast } from '../../ui/toast/ui-toast';
             </button>
           }
           @default {
-            <p>Soll ich mich auf diesem Handy melden, wenn ich eine Frage an dich habe?</p>
+            <p>
+              Soll ich mich auf diesem Handy melden, wenn ich eine Frage an dich habe?
+              (Push-Notification)
+            </p>
             <button
               type="button"
               matButton="filled"

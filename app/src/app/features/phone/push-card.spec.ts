@@ -20,7 +20,8 @@ function setUp(state: 'none' | 'home' | 'off' | 'on' | 'denied') {
 
 describe('Benachrichtigungen am Handy', () => {
   it('schaltet mit einem Tippen ein und wieder aus', async () => {
-    const { push, fixture, buttons } = setUp('off');
+    const { push, fixture, element, buttons } = setUp('off');
+    expect(element.textContent).toContain('(Push-Notification)');
     expect(push.turnOn).not.toHaveBeenCalled();
     buttons()[0]?.click();
     await fixture.whenStable();
