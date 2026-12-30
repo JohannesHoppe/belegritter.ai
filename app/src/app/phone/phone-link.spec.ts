@@ -180,6 +180,29 @@ describe('Koppeln am Handy', () => {
     expect([next.load.mock.calls.length, location.hash]).toEqual([1, '']);
   });
 
+  it('zeigt die Anleitung für den Startbildschirm auch, wenn der Rechner erst beim zweiten Mal antwortet', async () => {
+    vi.useFakeTimers();
+    try {
+      iPhone(false);
+      const first = setUp();
+      first.open.mockResolvedValue(line() as unknown as PhoneLine);
+      location.hash = code('B');
+      await first.link.begin();
+      await first.link.accept();
+
+      TestBed.resetTestingModule();
+      const { link, open } = setUp(paired('B'));
+      open.mockRejectedValueOnce(new Error('keine Antwort'));
+      open.mockResolvedValue(line() as unknown as PhoneLine);
+      await link.begin();
+      expect([link.state(), link.installing()]).toEqual(['away', false]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect([link.state(), link.installing()]).toEqual(['open', true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('bleibt gekoppelt, wenn der Rechner den Startbildschirm noch nicht kennt', async () => {
     iPhone(false);
     const { link, open, kept } = setUp();

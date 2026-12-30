@@ -149,6 +149,28 @@ test('ein QR-Code gilt einmal, ein fremdes Handy kommt nicht hinein, ein entfern
   assert.deepEqual(host.phones, []);
 });
 
+test('das Handy fragt erst nach dem Gruß des Vermittlers, und ohne Gruß nach einer Sekunde trotzdem', async (t) => {
+  const { address, host } = await setUp(t), own = await newPair(), order: string[] = [];
+  /** `greets`: Der Gruß kommt spät. Sonst kommen nur die Pakete an, nie ein Lebenszeichen. */
+  const through = (greets: boolean): typeof fetch => async (url, init) => {
+    if (init?.method === 'POST') { order.push('fragt'); return fetch(url, init); }
+    const answer = await fetch(url, init);
+    let first = true;
+    return new Response(answer.body!.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ async transform(part, to) {
+      if (greets && first) { await sleep(150); order.push('Gruß'); }
+      first = false;
+      if (greets || part.length > 3) to.enqueue(part);
+    } })));
+  };
+  for (const [greets, expected] of [[true, ['Gruß', 'fragt', 'fragt']], [false, ['fragt', 'fragt']]] as const) {
+    order.length = 0;
+    const { secret, ...computer } = readCode(host.pair())!;
+    const line = await PhoneLine.open({ relay: address, computer, own, secret, name: 'iPhone', fetch: through(greets), compare: (number) => { void until(() => !!host.asking).then(() => host.confirm(number)); } });
+    assert.deepEqual(order, expected);
+    line.close();
+  }
+});
+
 /** Ein Handy, das nach der Begrüßung wartet, ehe es seinen Namen schickt. */
 async function slowly(address: string, code: string) {
   const { secret, ...computer } = readCode(code)!;

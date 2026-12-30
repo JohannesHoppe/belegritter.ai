@@ -19,6 +19,9 @@ interface Waiting { head: (head: { status: number; type?: string }) => void; bod
 export const away = 'Dein Rechner ist gerade nicht erreichbar. Ist er an und der Belegritter offen, verbinde ich dich von selbst.';
 const refused = 'Der Rechner hat dieses Handy nicht angenommen. Versuch es noch einmal, oder kopple es am Rechner neu.';
 
+/** So lange wartet das Handy auf den Gruß des Vermittlers. */
+const greetingMs = 1000;
+
 /** Handy und Rechner sprechen verschiedene Fassungen. Noch einmal versuchen hilft nicht. */
 export class Outdated extends Error {}
 
@@ -37,14 +40,16 @@ export class PhoneLine {
       const answer = await get(address, { signal: end.signal });
       if (!answer.ok || !answer.body) throw new Error(away);
       const reader = answer.body.getReader(), events = eventReader(), text = new TextDecoder(), ready: string[] = [];
-      const packet = async (): Promise<string> => {
-        while (ready.length === 0) {
-          const { value, done } = await reader.read();
-          if (done) throw new Error(refused);
-          ready.push(...events(text.decode(value, { stream: true })));
-        }
-        return ready.shift()!;
+      const more = async () => {
+        const { value, done } = await reader.read();
+        if (done) throw new Error(refused);
+        ready.push(...events(text.decode(value, { stream: true })));
       };
+      // Der Vermittler grüßt als Erster. Fragt das Handy schon vorher, hält Safari die Antwort manchmal zurück, bis 20 Sekunden später das nächste Lebenszeichen kommt.
+      const greeting = more();
+      const packet = async (): Promise<string> => { await greeting; while (ready.length === 0) await more(); return ready.shift()!; };
+      // Bleibt der Gruß unterwegs hängen, fragt es trotzdem.
+      await Promise.race([greeting, new Promise((resolve) => { setTimeout(resolve, greetingMs); })]);
       const fresh = await newPair();
       const hello: Hello = { own: tools.own.shared, fresh: fresh.shared, ...(tools.moving ? { moving: true } : tools.secret ? { pairing: true } : {}) };
       const send = (body: string) => get(address, { method: 'POST', body, signal: end.signal });

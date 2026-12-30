@@ -133,6 +133,8 @@ export class PhoneLink {
     this.looking = true;
     try {
       await this.line();
+      // Blieb der Rechner beim Neuladen stumm, steht die Anleitung für den Startbildschirm noch aus.
+      if (this.ownMove()) this.installing.set(true);
     } catch (error) {
       if (error instanceof Outdated) await this.failed(error);
     } finally {
