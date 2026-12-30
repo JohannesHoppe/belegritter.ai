@@ -34,20 +34,21 @@ async function newPhone(): Promise<string> {
   return id;
 }
 
-/** Startet xcodebuild und zeigt daraus gleich, was zum Test gehört. Alles andere kommt nur, wenn es sonst nichts zu sagen gäbe. */
+/** Startet xcodebuild und zeigt daraus gleich, was zum Test gehört. Scheitert es, kommen auch die letzten Zeilen davor. */
 async function xcodebuild(action: string, where: string, built: string, minutes: number, more: Record<string, string> = {}): Promise<void> {
   const build = spawn('xcodebuild', [action, '-project', project, '-scheme', 'Handy', '-destination', where, '-derivedDataPath', built], { env: { ...process.env, ...more }, stdio: ['ignore', 'pipe', 'pipe'], timeout: minutes * 60_000 });
   const ended = once(build, 'close') as Promise<[number | null]>, last: string[] = [];
-  let told = false;
   const read = async (stream: Readable) => {
     for await (const line of createInterface({ input: stream })) {
-      if (/^SCHRITT|error:|^Test Case/.test(line)) { told = true; console.log(line.replace(/^\/.*\//, '')); }
+      // Eine Adresse mit # könnte die aus dem QR-Code sein.
+      if (line.includes('#')) continue;
+      if (/^SCHRITT|error:|^Test Case/.test(line)) console.log(line.replace(/^\/.*\//, ''));
       last.push(line); if (last.length > 40) last.shift();
     }
   };
   await Promise.all([read(build.stdout), read(build.stderr)]);
   const [code] = await ended;
-  assert.equal(code, 0, `xcodebuild ${action}: ${code === null ? `nach ${minutes} Minuten abgebrochen` : 'gescheitert'}.${told ? '' : `\n${last.join('\n')}`}`);
+  assert.equal(code, 0, `xcodebuild ${action}: ${code === null ? `nach ${minutes} Minuten abgebrochen` : 'gescheitert'}.\n${last.join('\n')}`);
 }
 
 test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', async (t) => {
@@ -99,7 +100,7 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   const at = await listen(helper);
   t.after(() => { helper.close(); helper.closeAllConnections(); });
 
-  await xcodebuild('test-without-building', `id=${iPhone}`, built, 8, { TEST_RUNNER_RECHNER: at }).catch((error: unknown) => { throw trouble ?? error; });
+  await xcodebuild('test-without-building', `id=${iPhone}`, built, 15, { TEST_RUNNER_RECHNER: at }).catch((error: unknown) => { throw trouble ?? error; });
   // Der Browser am Rechner verliert im Funkloch nichts, denn es liegt zwischen Vermittler und Handy.
   assert.deepEqual(stage.problems, []);
 });

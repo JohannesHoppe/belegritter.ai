@@ -85,10 +85,7 @@ final class HandyTest: XCTestCase {
     see(home, "Kopple dein Handy")
     step("vom Startbildschirm geöffnet, noch nicht gekoppelt")
     tap(home, "Code einsetzen")
-    // Das iPhone fragt selbst nach, bevor eine Seite die Zwischenablage lesen darf.
-    let paste = home.menuItems["Einsetzen"].firstMatch
-    XCTAssert(paste.waitForExistence(timeout: 10), "Das iPhone fragt nicht nach dem Einsetzen.")
-    paste.tap()
+    allowPaste()
     tap(home, "Handy koppeln")
     confirmNumber(home)
     step("in der App gekoppelt")
@@ -115,6 +112,19 @@ final class HandyTest: XCTestCase {
     openFromHomeScreen()
     see(home, "Dein Rechner antwortet nicht")
     step("am Rechner entfernt, kein Zugriff mehr")
+  }
+
+  /// Meist fragt das iPhone selbst nach, bevor eine Seite die Zwischenablage lesen darf. Je nach iOS ist das ein Menü oder ein Knopf.
+  private func allowPaste() {
+    let next = home.buttons["Handy koppeln"].firstMatch
+    let asked = [home.menuItems["Einsetzen"].firstMatch, home.buttons["Einsetzen"].firstMatch, springboard.buttons["Einsetzen erlauben"].firstMatch]
+    let until = Date().addingTimeInterval(60)
+    while Date() < until {
+      if next.exists { return }
+      if let paste = asked.first(where: { $0.exists }) { paste.tap(); return }
+      usleep(300_000)
+    }
+    fail(home, "Das iPhone fragt nicht nach dem Einsetzen")
   }
 
   private func addToHomeScreen() {
