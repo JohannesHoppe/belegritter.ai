@@ -48,12 +48,18 @@ after(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
+/** Wartet am Rechner, bis etwas ganz im Fenster steht. Playwright rollt beim Klicken selbst und merkte sonst nicht, dass der Nutzer es suchen muss. */
+const inWindow = (id: string) => computer.waitForFunction((id) => {
+  const box = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+  return box && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+}, id, { timeout: 5_000 }).catch(() => { throw new Error(`Am Rechner steht ${id} nicht ganz im Fenster.`); });
+
 test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   await phone.goto(base);
   await phone.getByRole('heading', { name: 'Kopple dein Handy' }).waitFor();
 
   const url = await pairingUrl(computer);
-  await computer.getByTestId('phone-code').waitFor();
+  await inWindow('phone-code');
 
   await openCode(phone, url);
   await phone.getByTestId('pair-accept').waitFor();
@@ -61,6 +67,7 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   await phone.getByTestId('pair-accept').click();
   const number = await phone.getByTestId('pair-number').textContent();
   assert.equal(await computer.getByTestId('phone-number').textContent(), number, 'Beide zeigen dieselbe Zahl.');
+  await inWindow('phone-accept');
   // Die Eingabetaste allein bestätigt nichts.
   await computer.keyboard.press('Enter');
   assert.equal(await computer.getByTestId('phone').count(), 0);

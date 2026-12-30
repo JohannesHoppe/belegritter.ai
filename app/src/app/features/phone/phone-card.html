@@ -6,7 +6,7 @@
       Die Verbindung läuft verschlüsselt über unseren Server.
     </p>
     @if (asking(); as a) {
-      <div class="compare" role="status" data-testid="phone-compare">
+      <div #step class="compare" role="status" data-testid="phone-compare">
         <p class="step">Zeigt dein Handy dieselbe Zahl?</p>
         <p class="number" data-testid="phone-number">{{ a.shown }}</p>
         <p>
@@ -36,7 +36,7 @@
       </div>
     }
     @if (code(); as c) {
-      <div class="pairing" data-testid="phone-code">
+      <div #step class="pairing" data-testid="phone-code">
         <svg
           class="code"
           [attr.viewBox]="c.box"

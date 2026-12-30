@@ -1,4 +1,13 @@
-import { Component, type OnDestroy, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  type OnDestroy,
+  afterRenderEffect,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
@@ -6,6 +15,7 @@ import type { PhoneRow, PhoneSetup } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { day } from '../../shared/format';
+import { scrollToView } from '../../shared/scroll';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { UiToast } from '../../ui/toast/ui-toast';
 
@@ -49,6 +59,13 @@ export class PhoneCard implements OnDestroy {
       .join('');
     return { box: `0 0 ${size} ${size}`, path };
   });
+
+  /** Der QR-Code oder die Zahl. Die Karte steht unten auf der Seite, ohne Rollen erschiene beides außerhalb des Fensters. */
+  private readonly step = viewChild<ElementRef<HTMLElement>>('step');
+
+  constructor() {
+    afterRenderEffect(() => scrollToView(this.step()?.nativeElement, 'center'));
+  }
 
   async pair(): Promise<void> {
     const setup = await this.send(() => firstValueFrom(this.api.pairPhone()));
