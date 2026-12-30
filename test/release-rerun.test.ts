@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const noMac = 'The job was not acquired by Runner of type hosted even after multiple attempts';
 
 /** Führt das Skript mit einem nachgebauten `gh` aus und liefert, was es neu gestartet hat. */
-function restarted(answers: { runs: string; compared?: string; jobs?: string; message?: string; refused?: string }): string {
+function restarted(answers: { runs: string; compared?: string; phones?: string; jobs?: string; message?: string; refused?: string }): string {
   const directory = mkdtempSync(join(tmpdir(), 'belegritter-rerun-'));
   const log = join(directory, 'log');
   try {
@@ -19,6 +19,7 @@ function restarted(answers: { runs: string; compared?: string; jobs?: string; me
 case "$*" in
   *workflows/release.yml/runs*) printf '%s' "$FAKE_RUNS" ;;
   *workflows/reproducible.yml/runs*) printf '%s' "$FAKE_COMPARED" ;;
+  *workflows/handy.yml/runs*) printf '%s' "$FAKE_PHONES" ;;
   *actions/runs/*/jobs*) printf '%s' "$FAKE_JOBS" ;;
   *annotations*) printf '%s' "$FAKE_MESSAGE" ;;
   "run rerun $FAKE_REFUSED "*) exit 1 ;;
@@ -35,6 +36,7 @@ esac
         FAKE_LOG: log,
         FAKE_RUNS: answers.runs,
         FAKE_COMPARED: answers.compared ?? '',
+        FAKE_PHONES: answers.phones ?? '',
         FAKE_JOBS: answers.jobs ?? '',
         FAKE_MESSAGE: answers.message ?? '',
         FAKE_REFUSED: answers.refused ?? 'keiner',
@@ -57,6 +59,10 @@ test('auch der Vergleichsbau startet neu, mit und ohne Bau einer Version daneben
   const compared = '21\t1\tcompleted\tfailure\tmain';
   assert.equal(restarted({ runs: '', compared, jobs: '7\t0', message: noMac }), '21');
   assert.equal(restarted({ runs: '11\t1\tcompleted\tfailure\tmain', compared, jobs: '7\t0', message: noMac }), '11\n21');
+});
+
+test('auch die Tests auf dem iPhone starten neu', () => {
+  assert.equal(restarted({ runs: '', phones: '31\t1\tcompleted\tfailure\tmain', jobs: '7\t0\n8\t0', message: noMac }), '31');
 });
 
 test('jeder Zweig und jeder Tag wird einzeln betrachtet', () => {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Starts release builds and comparison builds again that got no Mac. GitHub gives a job up when it has no
+# Starts release builds, comparison builds and iPhone tests again that got no Mac. GitHub gives a job up when it has no
 # free macOS runner for a quarter of an hour, and the run ends red although nothing
 # is wrong with the commit. A run in which anything else went wrong stays as it is.
 #
@@ -26,7 +26,7 @@ only_without_runner() {
 }
 
 runs=""
-for workflow in release.yml reproducible.yml; do
+for workflow in release.yml reproducible.yml handy.yml; do
   found=$(gh api "repos/$REPO/actions/workflows/$workflow/runs?per_page=50" \
     -q '[.workflow_runs[] | select(.created_at >= (now - 259200 | todate))] | group_by(.head_branch)[] | max_by(.created_at)
         | [.id, .run_attempt, .status, (.conclusion // "-"), .head_branch] | @tsv')
