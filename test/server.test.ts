@@ -549,7 +549,8 @@ const fromPhone: Record<string, { kind: 'changes' | 'own'; path: string; body?: 
 test('„Nur ansehen“ gilt auch vom Handy: Jeder Weg ist eingeordnet, und was etwas ändert, wird abgelehnt', async (t) => {
   assert.deepEqual(phoneRoutes.filter((r) => !r.startsWith('GET ')).sort(), Object.keys(fromPhone).sort(), 'jeder Weg vom Handy steht in der Liste');
   const { phone, stores, chat, idle, get } = await setUp(t);
-  const said = async () => { await chat.settled(); await idle(); return (await get<{ messages: { text: string; state?: string; id: number }[] }>('/api/chat')).messages.at(-1)!; };
+  // Ein Knopf meldet kein „denkt“, seine Antwort kommt aber erst nach dem Blick in den Ordner.
+  const said = async () => { for (const end = Date.now() + 3000; ; await new Promise((r) => setTimeout(r, 5))) { await chat.settled(); await idle(); const last = (await get<ChatPage>('/api/chat')).messages.at(-1)!; if (last.by === 'ritter') return last; assert.ok(Date.now() < end, `keine Antwort auf: ${last.text}`); } };
   // Diese Frage stammt noch aus der Zeit, als er arbeiten durfte.
   await phone('POST', '/api/chat', { press: 'bookReceipts' });
   const waiting = await said();

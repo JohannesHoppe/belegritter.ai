@@ -746,6 +746,7 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
   const { text, items } = chat.page().messages.findLast((m) => m.text.startsWith('2026'))!;
   assert.ok(text.includes(`${euro(income.cents)} Einnahmen und ${euro(expenses.cents)} Ausgaben, nach Belegdatum. Was noch nicht bezahlt`), text);
   assert.match(items!.join(), /noch nicht gebucht und fehlen darin/);
+  assert.match(items!.at(-1)!, /^Mitgezählt sind auch privat gebuchte Belege, .* ausgebuchte Rechnungen\./);
   assert.match(items!.join('\n'), /Am meisten kam von: \S.* 360,00.€\nAm meisten ging an: Kulturhaus Alte Mühle e\. V\. 640,00.€/);
 });
 
