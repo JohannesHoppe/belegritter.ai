@@ -21,6 +21,7 @@ import { PhoneLink } from './phone-link';
           Öffne den Belegritter an deinem Rechner. In der Übersicht findest du „Dein Handy“. Tippe
           dort auf „Handy koppeln“ und halte die Kamera auf den QR-Code.
         </p>
+        <ng-container [ngTemplateOutlet]="paste" />
       }
       @case ('confirm') {
         <h1>Dieses Handy koppeln?</h1>
@@ -47,6 +48,29 @@ import { PhoneLink } from './phone-link';
             Abbrechen
           </button>
         </div>
+        @if (link.iPhone === 'browser') {
+          <p class="home">
+            Benutzt du den Belegritter vom Startbildschirm aus? Dann nimm den Code dorthin mit.
+          </p>
+          @if (link.message()) {
+            <p class="banner-warn" role="status">{{ link.message() }}</p>
+          }
+          <button type="button" matButton="outlined" data-testid="pair-copy" (click)="link.copy()">
+            Code kopieren
+          </button>
+        }
+      }
+      @case ('copied') {
+        <h1>Der Code ist kopiert</h1>
+        <p role="status">
+          Öffne jetzt den Belegritter auf deinem Startbildschirm und tippe dort auf „Code
+          einsetzen“. Der Code gilt nur ein paar Minuten.
+        </p>
+      }
+      @case ('outdated') {
+        <h1>Handy und Rechner passen gerade nicht zusammen</h1>
+        <p role="status">{{ link.message() }}</p>
+        <button type="button" matButton="filled" (click)="again()">Noch einmal versuchen</button>
       }
       @case ('compare') {
         <h1>Vergleiche die Zahl</h1>
@@ -61,6 +85,7 @@ import { PhoneLink } from './phone-link';
         <p role="status">{{ link.message() }}</p>
         <p>Hilft das nicht, kopple dein Handy in der Übersicht am Rechner neu.</p>
         <button type="button" matButton="filled" (click)="again()">Noch einmal versuchen</button>
+        <ng-container [ngTemplateOutlet]="paste" />
       }
       @case ('open') {
         @if (connection.pending() || !(connection.setup() || connection.error())) {
@@ -79,6 +104,16 @@ import { PhoneLink } from './phone-link';
         <ng-container [ngTemplateOutlet]="connecting" />
       }
     }
+    <ng-template #paste>
+      @if (link.iPhone === 'app') {
+        <p class="home">
+          Der QR-Code öffnet sich in Safari. Tippe dort auf „Code kopieren“ und komm hierher zurück.
+        </p>
+        <button type="button" matButton="outlined" data-testid="pair-paste" (click)="link.paste()">
+          Code einsetzen
+        </button>
+      }
+    </ng-template>
     <ng-template #connecting>
       <h1>Ich verbinde dich mit deinem Rechner</h1>
       <mat-progress-bar mode="indeterminate" aria-label="Die Verbindung wird aufgebaut" />
@@ -101,6 +136,10 @@ import { PhoneLink } from './phone-link';
       margin: 0 0 16px;
       font: var(--mat-sys-display-medium);
       font-variant-numeric: tabular-nums;
+    }
+
+    .home {
+      margin-top: 32px;
     }
 
     .choice {

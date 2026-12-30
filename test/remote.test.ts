@@ -9,8 +9,8 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Channel, newPair, randomText, toBytes, toText, type Pair } from '../src/remote/channel.ts';
 import { phonePath, newPhoneAccess, PhoneHost, type HostTools, type Local, type PhoneAccess } from '../src/remote/host.ts';
-import { PhoneLine, readCode } from '../src/remote/phone.ts';
-import { eventReader } from '../src/remote/wire.ts';
+import { Outdated, PhoneLine, readCode } from '../src/remote/phone.ts';
+import { eventReader, version } from '../src/remote/wire.ts';
 import { relay } from '../vermittler/server.ts';
 
 async function until(done: () => boolean) { for (let i = 0; i < 300 && !done(); i++) await sleep(10); assert.ok(done(), 'nicht rechtzeitig'); }
@@ -69,6 +69,14 @@ test('wird das Handy entfernt, während seine Anfrage gerade aufgeht, führt der
   await until(() => removed);
   await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual([asked, host.phones], [['/api/chat'], []]);
+});
+
+test('sprechen Handy und Rechner verschiedene Fassungen, sagt das Handy, welches älter ist, und koppelt nicht', async (t) => {
+  for (const [theirs, says] of [[version - 1, /an deinem Rechner ist älter/], [version + 1, /auf dem Handy ist älter/]] as const) {
+    const { host, connect, access } = await setUp(t, undefined, { version: theirs });
+    await assert.rejects(connect(), (error) => error instanceof Outdated && says.test(error.message));
+    assert.deepEqual([host.asking, host.phones, access().phones], [undefined, [], []]);
+  }
 });
 
 test('große Inhalte kommen vollständig an, in beide Richtungen und nebeneinander', async (t) => {

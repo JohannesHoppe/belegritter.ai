@@ -52,9 +52,9 @@ const newMind = z.strictObject({ provider: z.enum([...cloudIds, 'local']), model
 const newBusiness = z.strictObject({ trades: z.array(z.enum(tradeNames)).max(tradeNames.length), text: z.string().trim().max(2000) });
 const newPrompt = z.strictObject({ text: z.string().trim().max(20_000) });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
-/** Die KI richtet der Nutzer vor der Verbindung zu Lexware ein. */
 /** Fünf Minuten Ton und etwas Luft: zwei Byte je Messwert, 16.000 in der Sekunde. */
 const maxSound = 310 * 16_000 * 2;
+/** Die KI richtet der Nutzer vor der Verbindung zu Lexware ein. */
 const beforeLexware = new Set(['setup', 'assistant', 'business', 'providers', 'signin']);
 const signIn = z.strictObject({ signIn: z.boolean() });
 const agree = z.strictObject({ agree: z.url() });

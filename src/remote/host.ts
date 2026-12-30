@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Channel, newPair, randomText, toBytes, toText, type Pair } from './channel.ts';
-import { confirmMs, eventReader, partBytes, type Hello, type HelloBack, type Name, type ToComputer, type ToPhone } from './wire.ts';
+import { confirmMs, eventReader, partBytes, version, type Hello, type HelloBack, type Name, type ToComputer, type ToPhone } from './wire.ts';
 
 export interface PairedPhone { /** Der öffentliche Schlüssel des Handys. */ shared: string; name: string; since: string }
 /** Was der Rechner für den Zugang vom Handy aufbewahrt, verschlüsselt mit den Mitteln des Betriebssystems. */
@@ -42,7 +42,7 @@ export type Local = (request: { method: string; path: string; type?: string; bod
 interface Pairing { secret: string; until: number; tries: number }
 interface Session { channel?: Channel; phone?: PairedPhone; /** Der QR-Code, mit dem es sich koppeln will. */ pairing?: Pairing; /** Läuft ab, wenn es sich nicht rechtzeitig ausweist. */ late: NodeJS.Timeout; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
 
-export interface HostTools { relay: string; access: PhoneAccess; /** Ein Handy kommt dazu. `saved` läuft, sobald `next` gespeichert ist, sonst gilt `before` weiter. */ keep: (next: () => PhoneAccess, saved: () => void, before: () => PhoneAccess) => Promise<void>; /** Ein Handy ist entfernt, `rest` liefert den Stand ohne es. */ forget: (rest: () => PhoneAccess) => void; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; nameMs?: number; confirmMs?: number }
+export interface HostTools { relay: string; access: PhoneAccess; /** Ein Handy kommt dazu. `saved` läuft, sobald `next` gespeichert ist, sonst gilt `before` weiter. */ keep: (next: () => PhoneAccess, saved: () => void, before: () => PhoneAccess) => Promise<void>; /** Ein Handy ist entfernt, `rest` liefert den Stand ohne es. */ forget: (rest: () => PhoneAccess) => void; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; version?: number; nameMs?: number; confirmMs?: number }
 
 /** Hält am Rechner die Verbindung zum Vermittler und beantwortet, was gekoppelte Handys fragen. */
 export class PhoneHost {
@@ -190,7 +190,7 @@ export class PhoneHost {
     const fresh = await newPair();
     session.channel = await Channel.open({ side: 'computer', own: await this.#own, fresh, peer: hello, ...(pairing ? { secret: pairing.secret } : {}) });
     session.claims = hello;
-    await this.#post(id, session, () => Promise.resolve(Buffer.from(JSON.stringify({ fresh: fresh.shared } satisfies HelloBack)).toString('base64url')));
+    await this.#post(id, session, () => Promise.resolve(Buffer.from(JSON.stringify({ fresh: fresh.shared, version: this.#tools.version ?? version } satisfies HelloBack)).toString('base64url')));
   }
 
   /** Das Geheimnis aus dem QR-Code, solange es gilt. */

@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Pair, PhoneLine } from '../../../../src/remote/phone';
+import { Outdated, type Pair, type PhoneLine } from '../../../../src/remote/phone';
 import { OPEN_LINE, PhoneLink } from './phone-link';
 import { PhoneStore, type Paired } from './phone-store';
 
@@ -38,6 +38,7 @@ describe('Koppeln am Handy', () => {
   afterEach(() => {
     location.hash = '';
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('geschieht nie allein durch den Link, erst nach einem Ja', async () => {
@@ -107,6 +108,67 @@ describe('Koppeln am Handy', () => {
     vi.spyOn(store, 'read').mockRejectedValue(new DOMException('Internal error.'));
     await link.begin();
     expect([link.state(), link.message()]).toEqual(['new', '']);
+  });
+
+  /** Ein iPhone: in Safari oder als App auf dem Startbildschirm. */
+  const iPhone = (standalone: boolean, held = '') => {
+    const clipboard = {
+      writeText: vi.fn((text: string) => {
+        held = text;
+        return Promise.resolve();
+      }),
+      readText: vi.fn(() => Promise.resolve(held)),
+    };
+    vi.stubGlobal(
+      'navigator',
+      Object.create(navigator, {
+        standalone: { value: standalone },
+        clipboard: { value: clipboard },
+        storage: { value: undefined },
+        userAgent: { value: 'iPhone' },
+      }),
+    );
+    return clipboard;
+  };
+
+  it('nimmt den QR-Code am iPhone mit zum Startbildschirm und koppelt im Browser nichts', async () => {
+    const clipboard = iPhone(false);
+    const { link, open } = setUp();
+    location.hash = code('B');
+    await link.begin();
+    clipboard.writeText.mockRejectedValueOnce(new DOMException('Not allowed.'));
+    await link.copy();
+    expect([link.iPhone, link.state(), !!link.message()]).toEqual(['browser', 'confirm', true]);
+    await link.copy();
+    expect([link.state(), link.offer()]).toEqual(['copied', undefined]);
+    expect(clipboard.writeText.mock.lastCall?.[0]).toBe(document.baseURI + code('B'));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('setzt ihn dort ein und fragt trotzdem erst', async () => {
+    const clipboard = iPhone(true, 'Einkaufszettel');
+    const { link, open, kept } = setUp();
+    await link.begin();
+    await link.paste();
+    expect([link.iPhone, link.state()]).toEqual(['app', 'new']);
+    expect(link.message()).toContain('Ich finde keinen Code.');
+    clipboard.readText.mockRejectedValueOnce(new DOMException('Not allowed.'));
+    await link.paste();
+    expect(link.message()).toContain('Ich durfte den Code nicht lesen.');
+
+    clipboard.readText.mockResolvedValueOnce(`https://example.com/app/${code('B')}\n`);
+    await link.paste();
+    expect([link.state(), link.message()]).toEqual(['confirm', '']);
+    expect(open).not.toHaveBeenCalled();
+    await link.accept();
+    expect([link.state(), kept()?.computer]).toEqual(['open', paired('B').computer]);
+  });
+
+  it('nennt es beim Namen, wenn Handy und Rechner nicht zusammenpassen', async () => {
+    const { link, open } = setUp(paired('A'));
+    open.mockRejectedValueOnce(new Outdated('Der Rechner ist älter.'));
+    await link.begin();
+    expect([link.state(), link.message()]).toEqual(['outdated', 'Der Rechner ist älter.']);
   });
 
   it('warnt nicht, wenn es derselbe Rechner ist', async () => {

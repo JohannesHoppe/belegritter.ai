@@ -100,7 +100,7 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
 });
 
 /** Lässt den Rechner einen QR-Code zeigen und öffnet ihn auf einem neuen Handy, bis dort gefragt wird. */
-async function scanned(prepare?: () => void) {
+async function scanned(prepare?: (() => void) | string) {
   const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   if (prepare) await fresh.addInitScript(prepare);
   const one = await fresh.newPage(), packets: string[] = [];
@@ -154,4 +154,27 @@ test('lehnt der Rechner ab, ist das Handy nicht gekoppelt, und der nächste Vers
   await computer.getByTestId('phone').waitFor();
   assert.deepEqual(await kept(), ['rechner']);
   await end();
+});
+
+test('am iPhone koppelt sich die App auf dem Startbildschirm mit dem Code aus dem Browser', async () => {
+  // So trennt das iPhone beide: jeder eigene Speicher, gemeinsam ist nur die Zwischenablage.
+  const iPhone = (standalone: boolean, held = '') => `Object.defineProperty(navigator, 'standalone', { value: ${standalone} });
+    let held = ${JSON.stringify(held)}; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { held = text; }, readText: async () => held } });`;
+  const safari = await scanned(iPhone(false));
+  await openCode(safari.one, await pairingUrl(computer));
+  await safari.one.getByTestId('pair-copy').click();
+  await safari.one.getByRole('heading', { name: 'Der Code ist kopiert' }).waitFor();
+  assert.deepEqual(safari.packets, [], 'Im Browser koppelt sich nichts.');
+
+  const home = await scanned(iPhone(true, await safari.one.evaluate(() => navigator.clipboard.readText())));
+  await home.one.goto(base);
+  await home.one.getByTestId('pair-paste').click();
+  await home.one.getByTestId('pair-accept').click();
+  const number = await home.one.getByTestId('pair-number').textContent();
+  assert.equal(await computer.getByTestId('phone-number').textContent(), number);
+  await computer.getByTestId('phone-accept').click();
+  await home.one.getByTestId('chat-text').waitFor();
+  await home.one.reload();
+  await home.one.getByTestId('chat-text').waitFor();
+  await Promise.all([safari.end(), home.end()]);
 });

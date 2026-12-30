@@ -1,6 +1,6 @@
 /** Die Seite des Handys: koppeln, verbinden, fragen. Läuft im Browser und benutzt nur, was dort vorhanden ist. */
 import { Channel, newPair, randomText, toBytes, toText, type Pair } from './channel.ts';
-import { confirmMs, eventReader, partBytes, type Hello, type HelloBack, type ToComputer, type ToPhone } from './wire.ts';
+import { confirmMs, eventReader, partBytes, version, type Hello, type HelloBack, type ToComputer, type ToPhone } from './wire.ts';
 
 export { newPair, type Pair };
 
@@ -18,6 +18,9 @@ export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** 
 interface Waiting { head: (head: { status: number; type?: string }) => void; body: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>; fail: (error: Error) => void }
 const away = 'Dein Rechner ist gerade nicht erreichbar. Er muss an sein, und der Belegritter muss laufen.';
 const refused = 'Der Rechner hat dieses Handy nicht angenommen. Versuch es noch einmal, oder kopple es am Rechner neu.';
+
+/** Handy und Rechner sprechen verschiedene Fassungen. Noch einmal versuchen hilft nicht. */
+export class Outdated extends Error {}
 
 export class PhoneLine {
   readonly #tools: PhoneTools; readonly #session: string; readonly #end: AbortController; readonly #channel: Channel;
@@ -46,7 +49,10 @@ export class PhoneLine {
       const hello: Hello = { own: tools.own.shared, fresh: fresh.shared, ...(tools.secret ? { pairing: true } : {}) };
       const send = (body: string) => get(address, { method: 'POST', body, signal: end.signal });
       await send(toText(new TextEncoder().encode(JSON.stringify(hello))));
-      const back = JSON.parse(new TextDecoder().decode(toBytes(await packet()))) as HelloBack;
+      const back = JSON.parse(new TextDecoder().decode(toBytes(await packet()))) as HelloBack, theirs = back.version ?? 1;
+      // Noch bevor der Rechner den Namen erfährt. Sonst stünde dort ein Handy, das nichts lesen kann.
+      if (theirs < version) throw new Outdated('Der Belegritter an deinem Rechner ist älter als der auf dem Handy. Bring ihn dort bitte auf den neuesten Stand.');
+      if (theirs > version) throw new Outdated('Der Belegritter auf dem Handy ist älter als der am Rechner. Schließ ihn hier bitte ganz und öffne ihn neu.');
       const channel = await Channel.open({ side: 'phone', own: tools.own, fresh, peer: { own: tools.computer.shared, fresh: back.fresh }, ...(tools.secret ? { secret: tools.secret } : {}) });
       await send(toText(await channel.seal(JSON.stringify({ name: tools.name }))));
       if (tools.secret) {
@@ -59,7 +65,7 @@ export class PhoneLine {
       const line = new PhoneLine(tools, session, end, channel);
       void line.#listen(packet);
       return line;
-    } catch (error) { end.abort(); const why = error instanceof Error ? error.message : '';
+    } catch (error) { end.abort(); if (error instanceof Outdated) throw error; const why = error instanceof Error ? error.message : '';
       throw new Error(why === away ? away : tools.secret ? 'Das Koppeln hat nicht geklappt. Lass dir am Rechner bitte einen neuen QR-Code zeigen.' : why === refused ? refused : away, { cause: error }); } finally { clearTimeout(slow); }
   }
 

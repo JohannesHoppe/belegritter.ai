@@ -15,7 +15,7 @@ electronLanguages: [de, en]
 electronFuses:
   # Beim Start entschlüsselt der Belegritter die Schlüssel des Nutzers. Ein fremdes Programm soll dabei keinen Debugger anhängen können.
   enableNodeCliInspectArguments: false
-  # Die Prozesse zum Lesen von Belegen und Sprache starten mit demselben Programm als Node.
+  # Die Prozesse zum Lesen von Belegen und Sprache starten mit demselben Programm als Node. Nur so wirkt beim Lesen fremder Belege `--permission`: Ein `utilityProcess` nimmt den Schalter an und sperrt trotzdem nichts (30.12.2026, eigener Versuch).
   runAsNode: true
 files:
   - package.json

@@ -1,5 +1,5 @@
 import { DestroyRef, DOCUMENT, Injectable, InjectionToken, inject, signal } from '@angular/core';
-import { PhoneLine, newPair, readCode } from '../../../../src/remote/phone';
+import { Outdated, PhoneLine, newPair, readCode } from '../../../../src/remote/phone';
 import { PhoneStore } from './phone-store';
 
 /** Öffnet die Leitung zum Rechner; Tests setzen hier eine Attrappe ein. */
@@ -35,10 +35,15 @@ export class PhoneLink {
   private readonly openLine = inject(OPEN_LINE);
   private current: Promise<PhoneLine> | undefined;
 
+  /** Das iPhone trennt seinen Browser von der App auf dem Startbildschirm: Sie koppelt sich eigens, und den QR-Code öffnet die Kamera immer im Browser. Von dort kommt er über die Zwischenablage herüber. Nur Apples Geräte kennen `standalone`. */
+  readonly iPhone = (
+    { true: 'app', false: 'browser' } as Partial<Record<string, 'app' | 'browser'>>
+  )[String((this.document.defaultView?.navigator as { standalone?: boolean }).standalone)];
+
   /** `new`: Dieses Handy ist noch mit keinem Rechner gekoppelt. */
-  readonly state = signal<'connecting' | 'new' | 'confirm' | 'compare' | 'open' | 'away'>(
-    'connecting',
-  );
+  readonly state = signal<
+    'connecting' | 'new' | 'confirm' | 'copied' | 'compare' | 'open' | 'away' | 'outdated'
+  >('connecting');
   readonly message = signal('');
   /** Die Zahl, die auch der Rechner zeigt, solange er auf die Bestätigung wartet. */
   readonly number = signal('');
@@ -62,20 +67,69 @@ export class PhoneLink {
     // Das Geheimnis soll weder im Verlauf noch in einem Lesezeichen stehen bleiben.
     if (code) defaultView?.history.replaceState(null, '', location.pathname);
     try {
-      const paired = await this.store.read();
-      if (code) {
-        this.offer.set({ code, replaces: !!paired && paired.computer.shared !== code.shared });
-        this.state.set('confirm');
-      } else if (paired) await this.line();
+      if (code) await this.ask(code);
+      else if (await this.store.read()) await this.line();
       else this.state.set('new');
     } catch (error) {
       await this.failed(error);
     }
   }
 
+  private async ask(code: Code): Promise<void> {
+    const paired = await this.store.read();
+    this.offer.set({ code, replaces: !!paired && paired.computer.shared !== code.shared });
+    this.state.set('confirm');
+  }
+
+  /** Nimmt den QR-Code mit zur App auf dem Startbildschirm. Hier wird dann nichts gekoppelt. */
+  async copy(): Promise<void> {
+    const code = this.offer()?.code;
+    if (!code) return;
+    try {
+      await this.clipboard().writeText(
+        `${this.document.baseURI}#${code.room}.${code.shared}.${code.secret}`,
+      );
+      this.offer.set(undefined);
+      this.state.set('copied');
+    } catch {
+      this.message.set('Das Kopieren hat nicht geklappt. Versuch es bitte noch einmal.');
+    }
+  }
+
+  /** Setzt den QR-Code in der App auf dem Startbildschirm ein. Gefragt wird danach wie beim Scannen. */
+  async paste(): Promise<void> {
+    this.message.set('');
+    let text: string;
+    try {
+      text = await this.clipboard().readText();
+    } catch {
+      this.message.set(
+        'Ich durfte den Code nicht lesen. Tippe noch einmal auf „Code einsetzen“ und dann auf „Einsetzen“.',
+      );
+      return;
+    }
+    const code = readCode(text.trim().replace(/^[^#]*#/, '#'));
+    if (!code) {
+      this.message.set('Ich finde keinen Code. Kopiere ihn bitte noch einmal in Safari.');
+      return;
+    }
+    try {
+      await this.ask(code);
+    } catch (error) {
+      await this.failed(error);
+    }
+  }
+
+  private clipboard(): Clipboard {
+    const { defaultView } = this.document;
+    if (!defaultView) throw new Error('Ohne Fenster gibt es keine Zwischenablage.');
+    return defaultView.navigator.clipboard;
+  }
+
   /** Der Nutzer hat zugestimmt. */
   async accept(): Promise<void> {
     const offer = this.offer();
+    this.message.set('');
     this.offer.set(undefined);
     try {
       if (offer) await this.pair(offer.code);
@@ -89,6 +143,7 @@ export class PhoneLink {
   /** Es bleibt, wie es war. */
   async decline(): Promise<void> {
     this.offer.set(undefined);
+    this.message.set('');
     this.state.set('connecting');
     await this.begin();
   }
@@ -98,7 +153,8 @@ export class PhoneLink {
     this.message.set(
       error instanceof Error && !(error instanceof DOMException) ? error.message : '',
     );
-    this.state.set((await this.store.read().catch(() => undefined)) ? 'away' : 'new');
+    if (error instanceof Outdated) this.state.set('outdated');
+    else this.state.set((await this.store.read().catch(() => undefined)) ? 'away' : 'new');
   }
 
   /** Die offene Leitung oder eine neue. */
