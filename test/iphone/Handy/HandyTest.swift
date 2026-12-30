@@ -134,12 +134,14 @@ final class HandyTest: XCTestCase {
     step("am Rechner entfernt, kein Zugriff mehr")
   }
 
-  /// Meist fragt das iPhone selbst nach, bevor eine Seite die Zwischenablage lesen darf. Je nach iOS ist das ein Menü oder ein Knopf.
+  /// Das iPhone fragt nach, bevor eine Seite die Zwischenablage lesen darf: unter iOS 26 das System in einem eigenen Fenster, unter iOS 27 ein kleines Menü in der App. Solange das Fenster offen ist, antwortet die App auf keine Frage, deshalb kommt sie zuletzt dran.
   private func pasteCode() {
     let next = home.buttons["Handy koppeln"].firstMatch
-    let asked = [home.menuItems["Einsetzen"].firstMatch, home.buttons["Einsetzen"].firstMatch, springboard.buttons["Einsetzen erlauben"].firstMatch]
+    let allow = springboard.buttons["Einsetzen erlauben"].firstMatch
+    let asked = [home.menuItems["Einsetzen"].firstMatch, home.buttons["Einsetzen"].firstMatch]
     for _ in 1...3 {
       tap(home, "Code einsetzen")
+      if allow.waitForExistence(timeout: 12) { allow.tap(); if next.waitForExistence(timeout: Self.patience) { return } }
       let until = Date().addingTimeInterval(25)
       while Date() < until {
         if next.exists { return }

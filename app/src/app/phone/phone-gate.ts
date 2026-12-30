@@ -108,6 +108,7 @@ import { PhoneLink } from './phone-link';
       @if (link.iPhone === 'app') {
         <p class="home">
           Der QR-Code öffnet sich in Safari. Tippe dort auf „Code kopieren“ und komm hierher zurück.
+          Fragt dein iPhone nach dem Einsetzen, erlaube es bitte.
         </p>
         <button type="button" matButton="outlined" data-testid="pair-paste" (click)="link.paste()">
           Code einsetzen

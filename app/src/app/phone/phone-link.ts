@@ -141,7 +141,7 @@ export class PhoneLink {
       text = await this.clipboard().readText();
     } catch {
       this.message.set(
-        'Ich durfte den Code nicht lesen. Tippe noch einmal auf „Code einsetzen“ und dann auf „Einsetzen“.',
+        'Ich durfte den Code nicht lesen. Tippe noch einmal auf „Code einsetzen“ und erlaube deinem iPhone das Einsetzen.',
       );
       return;
     }
