@@ -15,6 +15,9 @@ const base = '/app/';
 /** GitHub Pages lässt keine eigenen Kopfzeilen zu, deshalb steht die Erlaubnisliste in der Seite: Skripte nur von hier, Verbindungen nur zum Vermittler. */
 const policy = (relay: string) => `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' ${new URL(relay).origin}; base-uri 'self'; form-action 'none'`;
 
+/** Steht da, bis die Oberfläche geladen ist, denn auf einem langsamen Handy dauert das. Angular ersetzt es beim Start. */
+const starting = '<div style="display:grid;place-content:center;justify-items:center;gap:16px;min-height:90vh;font:500 18px system-ui,sans-serif;color:#17161c"><img src="handy/symbol-192.png" alt="" width="96" height="96"/><p role="status">Ich bin gleich da.</p></div>';
+
 const manifest = {
   id: base, name: 'belegritter.ai', short_name: 'Belegritter', lang: 'de', start_url: base, scope: base, display: 'standalone', background_color: '#ffffff', theme_color: '#ffffff',
   icons: [192, 512].map((size) => ({ src: `handy/symbol-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' })),
@@ -26,8 +29,9 @@ export async function buildPhoneApp(to: string, { relay }: { relay: string }): P
   const page = (await readFile(join(to, 'index.html'), 'utf8'))
     .replace('<html ', `<html data-handy="${new URL(relay).href}" `)
     .replace(/<meta charset="utf-8"\s*\/?>/, (charset) => `${charset}\n    <meta http-equiv="Content-Security-Policy" content="${policy(relay)}"/>\n    <meta name="referrer" content="no-referrer"/>\n    <meta name="robots" content="noindex"/>\n    <link rel="manifest" href="app.webmanifest"/>\n    <link rel="apple-touch-icon" href="handy/symbol-192.png"/>`)
-    .replace(/<base href="\/"\s*\/?>/, `<base href="${base}"/>`);
-  if (!page.includes('data-handy=') || !page.includes('Content-Security-Policy') || !page.includes(`<base href="${base}"`)) throw new Error('Die gebaute Seite sieht anders aus als erwartet.');
+    .replace(/<base href="\/"\s*\/?>/, `<base href="${base}"/>`)
+    .replace('<app-root></app-root>', `<app-root>${starting}</app-root>`);
+  if (!page.includes(starting) || !page.includes('data-handy=') || !page.includes('Content-Security-Policy') || !page.includes(`<base href="${base}"`)) throw new Error('Die gebaute Seite sieht anders aus als erwartet.');
   await writeFile(join(to, 'index.html'), page);
   // GitHub Pages liefert für /app/belege die Datei belege.html. So lässt sich jede Seite neu laden.
   const routes = [...(await readFile(join(app, 'src/app/app.routes.ts'), 'utf8')).matchAll(/path: '([a-z]+)'/g)].map(([, name]) => name!);
