@@ -10,6 +10,7 @@ import { PhoneLine, readCode } from '../src/remote/phone.ts';
 import { phoneAddresses, Phones } from '../src/server/phones.ts';
 import { memoryPhones, NoSafeStore, type PhoneStore } from '../src/server/phoneStore.ts';
 import { relay } from '../vermittler/server.ts';
+import { pushService } from './fixtures/pushService.ts';
 
 test('koppeln, merken, nach dem Neustart wieder da sein, entfernen und vergessen', async (t) => {
   const server = relay().listen(0, '127.0.0.1');
@@ -297,4 +298,55 @@ test('mit nur einer eigenen Adresse gibt es den Zugang nicht', async () => {
   const phones = new Phones({ addresses: phoneAddresses({ BELEGRITTER_VERMITTLER: 'https://vermittler.example' }), store: { read: () => assert.fail('liest nichts'), write: () => assert.fail('schreibt nichts'), clear: () => assert.fail('löscht nichts') }, changed: () => undefined });
   await phones.open(() => assert.fail('fragt nichts'));
   assert.deepEqual([phones.setup, await phones.pair()], [{ state: 'unavailable' }, { state: 'unavailable' }]);
+});
+
+test('Benachrichtigungen: vom Handy eingeschaltet, nur wenn es ihn nicht zeigt, und wieder aus', async (t) => {
+  const server = relay().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, service = pushService(), store = memoryPhones();
+  const phones = new Phones({ addresses: { relay: address, app: 'https://app.example' }, store, changed: () => undefined, retryMs: 20, push: service });
+  t.after(() => { phones.close(); server.close(); server.closeAllConnections(); });
+  await phones.open(() => Promise.resolve(new Response('Server')));
+  const setup = await phones.pair();
+  assert.ok('code' in setup && setup.code);
+  for (let i = 0; i < 200 && !('online' in phones.setup && phones.setup.online); i++) await sleep(10);
+  const { secret, ...computer } = readCode(new URL(setup.code.url).hash)!, own = await newPair();
+  const line = await PhoneLine.open({ relay: address, computer, own, secret, name: 'Pixel', compare: (n) => void (async () => { while (!('asking' in phones.setup)) await sleep(5); await phones.confirm(n); })() });
+  const send = (method: string, path: string, body?: string) => line.request(path, { method, ...(body === undefined ? {} : { body: new TextEncoder().encode(body) }) });
+  const { address: { endpoint, p256dh, auth } } = service, said = JSON.stringify({ endpoint, p256dh, auth });
+
+  const { key } = await (await send('GET', '/api/push')).json() as { key: string };
+  assert.match(key, /^[\w-]{87}$/);
+  assert.equal(await phones.notify('zu früh'), true);
+  assert.equal((await send('POST', '/api/push', said.replace('web.push.apple.com', 'boese.example'))).status, 400);
+  assert.equal((await send('POST', '/api/push', said)).status, 204);
+  assert.deepEqual(await (await send('GET', '/api/push')).json(), { key, endpoint });
+  assert.equal((await store.read())?.phones[0]?.push?.endpoint, endpoint, 'Gilt auch nach einem Neustart.');
+
+  await phones.notify('Er sieht ihn gerade.');
+  assert.deepEqual(service.shown, []);
+  await send('POST', '/api/visible', 'false');
+  service.answer(503);
+  assert.equal(await phones.notify('Ich habe eine Frage an dich.'), false, 'Kam nicht an.');
+  service.answer(201);
+  assert.equal(await phones.notify('Ich habe eine Frage an dich.'), true);
+  assert.deepEqual([service.shown, service.refused], [['Ich habe eine Frage an dich.'], []]);
+  await send('POST', '/api/visible', 'true');
+  await phones.notify('Er ist wieder da.');
+  assert.equal(service.shown.length, 1);
+
+  await send('POST', '/api/visible', 'false');
+  service.answer(410);
+  await phones.notify('Erlaubnis zurückgenommen');
+  assert.equal((await store.read())?.phones[0]?.push, undefined);
+  await send('POST', '/api/push', said);
+  assert.equal((await send('DELETE', '/api/push')).status, 204);
+  service.answer(201);
+  await phones.notify('Ausgeschaltet');
+  assert.equal(service.shown.length, 1);
+  assert.equal(await (await send('GET', '/api/chat')).text(), 'Server', 'Alles andere geht weiter an den Server.');
+  phones.reconnect();
+  for (let i = 0; i < 200 && 'online' in phones.setup && phones.setup.online; i++) await sleep(5);
+  for (let i = 0; i < 200 && !('online' in phones.setup && phones.setup.online); i++) await sleep(5);
+  assert.ok('online' in phones.setup && phones.setup.online, 'Nach dem Aufwachen gleich wieder verbunden.');
 });

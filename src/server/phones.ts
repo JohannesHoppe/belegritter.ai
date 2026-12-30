@@ -1,6 +1,6 @@
 import { dayOf } from '../core/day.ts';
 import { qrCode } from '../core/qr.ts';
-import { newPhoneAccess, PhoneHost, type Local, type PhoneAccess } from '../remote/host.ts';
+import { newPhoneAccess, PhoneHost, type HostTools, type Local, type PhoneAccess } from '../remote/host.ts';
 import { NoSafeStore, PhoneKeeper, type PhoneStore } from './phoneStore.ts';
 import type { PhoneSetup } from './protocol.ts';
 import { Refused } from './workbench.ts';
@@ -11,7 +11,7 @@ export const ourAddresses: PhoneAddresses = { relay: 'https://relay.belegritter.
 /** Wer einen eigenen Vermittler betreibt, nennt beide Adressen. Eine allein wäre ein Versehen: Dann gibt es den Zugang nicht, statt über einen Vermittler zu laufen, den keiner gemeint hat. */
 export const phoneAddresses = ({ BELEGRITTER_VERMITTLER: relay, BELEGRITTER_HANDY: app }: NodeJS.ProcessEnv): PhoneAddresses | undefined => relay && app ? { relay, app } : relay || app ? undefined : ourAddresses;
 
-interface PhoneTools { addresses: PhoneAddresses | undefined; store: PhoneStore; changed: () => void; today?: () => string; retryMs?: number; limitMs?: number }
+interface PhoneTools { addresses: PhoneAddresses | undefined; store: PhoneStore; changed: () => void; today?: () => string; retryMs?: number; limitMs?: number; push?: HostTools['push'] }
 
 /** Der Zugang vom Handy. Aus, bis der Nutzer ein Handy koppelt; bis dahin spricht Belegritter nicht mit dem Vermittler. */
 export class Phones {
@@ -73,6 +73,12 @@ export class Phones {
     return this.setup;
   }
 
+  /** Benachrichtigt die Handys. `false`: Es kam nicht an. */
+  async notify(message: string): Promise<boolean> { return await this.#host?.notify(message) ?? true; }
+
+  /** Der Rechner war im Ruhezustand. */
+  reconnect(): void { this.#host?.reconnect(); }
+
   close(): void { this.#host?.close(); this.#host = undefined; }
 
   /** Vor dem Beenden: trennen und Entferntes sicher vergessen. Die Liste bleibt, denn solange die Oberfläche noch antwortet, kann der Nutzer ein Handy entfernen. Danach braucht es einen zweiten Aufruf. */
@@ -80,7 +86,7 @@ export class Phones {
 
   #start(relay: string, access: PhoneAccess): PhoneHost {
     const host = this.#host = new PhoneHost({
-      relay, access, today: this.#tools.today ?? (() => dayOf()), ...(this.#tools.retryMs === undefined ? {} : { retryMs: this.#tools.retryMs }),
+      relay, access, ...(this.#tools.push ? { push: this.#tools.push } : {}), today: this.#tools.today ?? (() => dayOf()), ...(this.#tools.retryMs === undefined ? {} : { retryMs: this.#tools.retryMs }),
       local: (request) => this.#local!(request),
       keep: (next, saved, before) => this.#keeper.save(next, saved, before), forget: (rest) => { this.#keeper.forget(rest); },
       changed: this.#tools.changed,

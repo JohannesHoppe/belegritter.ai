@@ -57,7 +57,13 @@ export class PhoneLink {
       if (readCode(this.document.location.hash)) this.document.location.reload();
     };
     view?.addEventListener('hashchange', scanned);
-    inject(DestroyRef).onDestroy(() => view?.removeEventListener('hashchange', scanned));
+    // Solange der Nutzer den Belegritter vor sich hat, braucht er keine Benachrichtigung.
+    const seen = () => void this.current?.then((line) => this.visible(line)).catch(() => undefined);
+    this.document.addEventListener('visibilitychange', seen);
+    inject(DestroyRef).onDestroy(() => {
+      view?.removeEventListener('hashchange', scanned);
+      this.document.removeEventListener('visibilitychange', seen);
+    });
   }
 
   /** Beim Öffnen der Seite. Steht ein QR-Code in der Adresse, fragt er erst: Den Link könnte auch ein Fremder geschickt haben, dann läge alles, was hier jemand eingibt, auf dessen Rechner. */
@@ -124,6 +130,11 @@ export class PhoneLink {
     const { defaultView } = this.document;
     if (!defaultView) throw new Error('Ohne Fenster gibt es keine Zwischenablage.');
     return defaultView.navigator.clipboard;
+  }
+
+  private async visible(line: PhoneLine): Promise<void> {
+    const body = new TextEncoder().encode(String(this.document.visibilityState === 'visible'));
+    await line.request('/api/visible', { method: 'POST', body });
   }
 
   /** Der Nutzer hat zugestimmt. */

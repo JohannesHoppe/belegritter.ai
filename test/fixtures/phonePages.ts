@@ -18,8 +18,8 @@ export const phonePages = (directory: string, seen: (url: string) => void = () =
 });
 
 /** Öffnet einen Server nur für diesen Rechner und nennt seine Adresse. */
-export async function listen(one: Server): Promise<string> {
-  one.listen(0, '127.0.0.1');
+export async function listen(one: Server, port = 0): Promise<string> {
+  one.listen(port, '127.0.0.1');
   await once(one, 'listening');
   return `http://127.0.0.1:${(one.address() as AddressInfo).port}/`;
 }

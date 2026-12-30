@@ -43,6 +43,7 @@ import { Connection } from './connection.ts';
 import { Speech } from '../speech/speech.ts';
 import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
+import { Knock } from './knock.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, practiceBusiness, type Practice } from './practice.ts';
 import { phoneAddresses, Phones } from './phones.ts';
@@ -165,13 +166,21 @@ try {
     seen: (seen) => { const nr = recording.ui({ ...seen }); if (seen.did === 'text') shell?.postMessage({ picture: nr }); },
   } : {}) });
   void phones.open(ask);
+  const knock = new Knock({ notify: (message) => phones.notify(message), open: () => {
+    const now = practice ?? { chat, workbench };
+    // Ohne Lexware-Konto gibt es noch nichts zu fragen.
+    if (!practice && !connection.ready) return { where: 'nichts', ids: [] };
+    return { where: practice ? 'übung' : 'echt', ids: [...now.chat.page({}).waiting.map(({ id }) => `gespräch ${id}`), ...now.workbench.questions().map(({ id }) => `beleg ${id}`)] };
+  } });
+  const knocking = setInterval(() => { knock.tick().catch((error: unknown) => { console.error('Keine Benachrichtigung:', error instanceof Error ? error.message : ''); }); }, 30_000);
   ports.own = String(port);
-  if (recording) shell?.on('message', ({ data }) => { if (data !== 'end' && 'jpeg' in data) recording.picture(data.picture, data.jpeg); });
+  if (recording) shell?.on('message', ({ data }) => { if (typeof data !== 'string' && 'jpeg' in data) recording.picture(data.picture, data.jpeg); });
   if (recording) console.log(`Mitschnitt für die Entwicklung läuft, mit allen Daten im Klartext: ${recording.folder}`);
   if (shell) shell.postMessage({ url });
   else console.log(`Der Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
     rhythm.stop();
+    clearInterval(knocking);
     // Vor allem anderen, damit ein entferntes Handy auch dann draußen bleibt, wenn der Rest noch dauert.
     await phones.end();
     speech.close();
@@ -201,7 +210,7 @@ try {
   };
   process.once('SIGINT', () => { void end(); });
   process.once('SIGTERM', () => { void end(); });
-  shell?.on('message', ({ data }) => { if (data === 'end') void end(); });
+  shell?.on('message', ({ data }) => { if (data === 'end') void end(); else if (data === 'awake') phones.reconnect(); });
 } catch (error) {
   if (shell) {
     // Die Anwendung wartet beim Beenden auf das Ende dieses Prozesses.

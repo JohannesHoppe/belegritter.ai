@@ -1,52 +1,18 @@
 /** Der Zugang vom Handy über die ganze Strecke: Vermittler, Rechner im Übungsbetrieb und ein Handy im Browser. `npm run test:handy` baut vorher die Oberfläche. Braucht kein Testkonto und keine KI. */
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
-import type { Server } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { chromium, type Browser, type Page } from 'playwright-core';
-import { buildPhoneApp } from '../../scripts/phoneApp.ts';
-import { relay } from '../../vermittler/server.ts';
-import { listen, openCode, pairingUrl, phonePages } from '../fixtures/phonePages.ts';
+import { devices, type Browser, type BrowserContextOptions, type Page } from 'playwright-core';
+import { openCode, pairingUrl } from '../fixtures/phonePages.ts';
+import { phoneStage, type PhoneStage } from '../fixtures/phoneStage.ts';
 
-const root = join(import.meta.dirname, '..', '..');
-const seen: string[] = [];
-const problems: string[] = [];
-let pages: Server, middle: Server, base: string, relayAt: string, directory: string, server: ChildProcess, browser: Browser, computer: Page, phone: Page;
-
-const watch = (page: Page) => { page.setDefaultTimeout(15_000); page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); }); page.on('pageerror', (e) => problems.push(e.message)); return page; };
+let stage: PhoneStage, base: string, relayAt: string, browser: Browser, computer: Page, phone: Page;
 
 before(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'belegritter-handy-'));
-  pages = phonePages(directory, (url) => seen.push(url));
-  base = `${await listen(pages)}app/`;
-  middle = relay({ origin: new URL(base).origin });
-  relayAt = await listen(middle);
-  await buildPhoneApp(join(directory, 'app'), { relay: relayAt });
-  server = spawn(process.execPath, [join(root, 'src/server/main.ts'), '--unsichtbar'], {
-    stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, BELEGRITTER_VERMITTLER: relayAt, BELEGRITTER_HANDY: base, BELEGRITTER_KI: 'anthropic', BELEGRITTER_KI_MODELL: 'claude-haiku-5-5', BELEGRITTER_KI_SCHLUESSEL: 'kein-echter', BELEGRITTER_DATENBANK: join(directory, 'belegritter.db'), BELEGRITTER_LOGBUCH: join(directory, 'logbuch.db'), BELEGRITTER_ORDNER: join(directory, 'ordner'), BELEGRITTER_TAKT_MINUTEN: '0', BELEGRITTER_MODELLE: process.env.BELEGRITTER_MODELLE ?? join(root, 'data/modelle') },
-  });
-  const url = await new Promise<string>((resolve, reject) => {
-    server.stdout!.on('data', (text: Buffer) => { const found = /http:\S+/.exec(text.toString()); if (found) resolve(found[0]); });
-    server.once('exit', () => reject(new Error('Der Server ist nicht gestartet.')));
-  });
-  browser = await chromium.launch({ channel: 'chrome' });
-  computer = watch(await browser.newPage());
-  await computer.goto(url);
-  await computer.evaluate(() => fetch('/api/setup', { method: 'POST', body: '{"practice":true}' }));
-  await computer.goto(new URL('/uebersicht', url).href);
-  phone = watch(await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage());
+  stage = await phoneStage();
+  ({ base, relayAt, browser, computer } = stage);
+  phone = stage.watch(await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage());
 });
-after(async () => {
-  if (server?.exitCode === null) { server.kill('SIGTERM'); await once(server, 'exit'); }
-  await browser?.close();
-  for (const one of [middle, pages]) { one?.close(); one?.closeAllConnections(); }
-  if (directory) await rm(directory, { recursive: true, force: true });
-});
+after(() => stage?.close());
 
 /** Wartet am Rechner, bis etwas ganz im Fenster steht. Playwright rollt beim Klicken selbst und merkte sonst nicht, dass der Nutzer es suchen muss. */
 const inWindow = (id: string) => computer.waitForFunction((id) => {
@@ -88,9 +54,9 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
 
   await phone.goto(base);
   await phone.getByTestId('chat-text').waitFor();
-  assert.deepEqual(problems, []);
+  assert.deepEqual(stage.problems, []);
   const secret = url.split('.').at(-1)!;
-  assert.ok(seen.length > 0 && !seen.some((url) => url.includes(secret)), 'Das Geheimnis geht nie an den, der die Seite ausliefert.');
+  assert.ok(stage.seen.length > 0 && !stage.seen.some((url) => url.includes(secret)), 'Das Geheimnis geht nie an den, der die Seite ausliefert.');
 
   // Eine fremde Seite, die ihn einbettet, bekommt nichts zu sehen.
   const foreign = await phone.context().newPage();
@@ -107,8 +73,8 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
 });
 
 /** Lässt den Rechner einen QR-Code zeigen und öffnet ihn auf einem neuen Handy, bis dort gefragt wird. */
-async function scanned(prepare?: (() => void) | string) {
-  const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+async function scanned(prepare?: (() => void) | string, device: BrowserContextOptions = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) {
+  const fresh = await browser.newContext(device);
   if (prepare) await fresh.addInitScript(prepare);
   const one = await fresh.newPage(), packets: string[] = [];
   one.setDefaultTimeout(15_000);
@@ -184,4 +150,63 @@ test('am iPhone koppelt sich die App auf dem Startbildschirm mit dem Code aus de
   await home.one.reload();
   await home.one.getByTestId('chat-text').waitFor();
   await Promise.all([safari.end(), home.end()]);
+});
+
+test('Benachrichtigungen lassen sich einschalten, erscheinen auf dem Handy und lassen sich ausschalten', async () => {
+  // Den Push-Dienst gibt es hier nicht. Erlaubnis und Empfänger sind echt, nur die Adresse ist erfunden.
+  const { one, scan, end } = await scanned(() => {
+    const address = { endpoint: 'https://web.push.apple.com/probe', keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } };
+    let now: object | null = null;
+    PushManager.prototype.subscribe = () => { now = { ...address, toJSON: () => address, unsubscribe: async () => { now = null; return true; } }; return Promise.resolve(now as PushSubscription); };
+    PushManager.prototype.getSubscription = () => Promise.resolve(now as PushSubscription | null);
+  });
+  await one.context().grantPermissions(['notifications'], { origin: new URL(base).origin });
+  await scan();
+  await one.getByTestId('pair-number').waitFor();
+  await computer.getByTestId('phone-accept').click();
+  await one.getByTestId('chat-text').waitFor();
+  await one.goto(new URL('uebersicht', base).href);
+  await one.getByTestId('push-on').click();
+  await one.getByTestId('push-off').waitFor();
+
+  const devtools = await one.context().newCDPSession(one), origin = new URL(base).origin;
+  const worker = new Promise<string>((resolve) => { devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => { const [found] = registrations; if (found) resolve(found.registrationId); }); });
+  await devtools.send('ServiceWorker.enable');
+  await devtools.send('ServiceWorker.deliverPushMessage', { origin, registrationId: await worker, data: 'Ich habe 2 Fragen an dich.' });
+  const shown = () => one.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title));
+  for (let i = 0; i < 50 && (await shown()).length === 0; i++) await one.waitForTimeout(100);
+  assert.deepEqual(await shown(), ['Ich habe 2 Fragen an dich.']);
+
+  await one.getByTestId('push-off').click();
+  await one.getByTestId('push-on').waitFor();
+  await end();
+});
+
+// Nachgestellt sind Größe, Bildpunkte, Finger und Kennung. Das echte Safari prüft `iphone.e2e.ts`.
+for (const name of ['Galaxy S9+', 'Pixel 7', 'Pixel 7 landscape', 'Galaxy Tab S4', 'iPhone SE', 'iPhone 15 Pro Max', 'iPad Mini']) test(`${name}: jede Seite passt, und alles Wichtige ist erreichbar`, async () => {
+  const device = devices[name];
+  assert.ok(device, name);
+  const { one, scan, end } = await scanned(undefined, device);
+  await scan();
+  await one.getByTestId('pair-number').waitFor();
+  await computer.getByTestId('phone-accept').click();
+  await one.getByTestId('chat-text').waitFor();
+  // Solange das Gespräch lädt, rutscht das Feld noch.
+  const at = () => one.getByTestId('chat-text').boundingBox();
+  let field = await at();
+  for (let still = 0; still < 5; still++) { await one.waitForTimeout(60); const next = await at(); if (next?.y !== field?.y) still = -1; field = next; }
+  const { height } = one.viewportSize()!;
+  assert.ok(field && field.y >= 0 && field.y + field.height <= height, 'Das Eingabefeld steht im Bild.');
+  // Ein Finger tippt auf die Beschriftung, die im leeren Feld steht. Auch dann muss es losgehen.
+  await one.touchscreen.tap(field.x + field.width / 2, field.y + field.height / 2);
+  await one.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'chat-text', undefined, { timeout: 3_000 });
+  for (const page of ['', 'uebersicht', 'rueckfragen', 'belege', 'umsaetze', 'berichte', 'regeln', 'logbuch']) {
+    await one.goto(new URL(page, base).href);
+    await one.locator('main h1').first().waitFor();
+    // Die Inhalte kommen nach der Überschrift vom Rechner.
+    await one.waitForTimeout(250);
+    const wide = await one.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.cdk-visually-hidden') && !(function rolls(p: Element | null): boolean { return !!p && (['auto', 'scroll', 'hidden'].includes(getComputedStyle(p).overflowX) || rolls(p.parentElement)); })(e.parentElement)).map((e) => `${e.tagName}.${e.className}`).slice(0, 3));
+    assert.deepEqual([wide, await one.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [[], true], `/${page} ragt über den Rand.`);
+  }
+  await end();
 });

@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Channel, newPair, randomText, toBytes, toText, type Pair } from './channel.ts';
+import { isPushService, newPushKey, sendPush, type PushAddress, type PushKey } from './push.ts';
 import { confirmMs, eventReader, partBytes, version, type Hello, type HelloBack, type Name, type ToComputer, type ToPhone } from './wire.ts';
 
-export interface PairedPhone { /** Der öffentliche Schlüssel des Handys. */ shared: string; name: string; since: string }
+export interface PairedPhone { /** Der öffentliche Schlüssel des Handys. */ shared: string; name: string; since: string; /** Dorthin gehen Benachrichtigungen, solange der Nutzer sie am Handy eingeschaltet hat. */ push?: PushAddress }
 /** Was der Rechner für den Zugang vom Handy aufbewahrt, verschlüsselt mit den Mitteln des Betriebssystems. */
-export interface PhoneAccess { /** Weist den Rechner beim Vermittler aus. */ token: string; /** Sein dauerhafter Schlüssel, geheimer und öffentlicher Teil. */ secret: string; shared: string; phones: PairedPhone[] }
+export interface PhoneAccess { /** Weist den Rechner beim Vermittler aus. */ token: string; /** Sein dauerhafter Schlüssel, geheimer und öffentlicher Teil. */ secret: string; shared: string; phones: PairedPhone[]; /** Der Ausweis beim Push-Dienst. Entsteht, wenn ein Handy zum ersten Mal danach fragt. */ push?: PushKey }
 
 export async function newPhoneAccess(): Promise<PhoneAccess> {
   const pair = await newPair(true);
@@ -40,9 +41,9 @@ export function phonePath(method: string, path: string): string | undefined {
 export type Local = (request: { method: string; path: string; type?: string; body?: Uint8Array<ArrayBuffer>; signal: AbortSignal }) => Promise<Response>;
 
 interface Pairing { secret: string; until: number; tries: number }
-interface Session { channel?: Channel; phone?: PairedPhone; /** Der QR-Code, mit dem es sich koppeln will. */ pairing?: Pairing; /** Läuft ab, wenn es sich nicht rechtzeitig ausweist. */ late: NodeJS.Timeout; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
+interface Session { /** Das Handy zeigt den Belegritter gerade nicht an, etwa weil es gesperrt ist. */ hidden?: boolean; channel?: Channel; phone?: PairedPhone; /** Der QR-Code, mit dem es sich koppeln will. */ pairing?: Pairing; /** Läuft ab, wenn es sich nicht rechtzeitig ausweist. */ late: NodeJS.Timeout; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
 
-export interface HostTools { relay: string; access: PhoneAccess; /** Ein Handy kommt dazu. `saved` läuft, sobald `next` gespeichert ist, sonst gilt `before` weiter. */ keep: (next: () => PhoneAccess, saved: () => void, before: () => PhoneAccess) => Promise<void>; /** Ein Handy ist entfernt, `rest` liefert den Stand ohne es. */ forget: (rest: () => PhoneAccess) => void; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; version?: number; nameMs?: number; confirmMs?: number }
+export interface HostTools { relay: string; /** Nur Tests stellen hier einen Push-Dienst nach. */ push?: { fetch: typeof fetch }; access: PhoneAccess; /** Ein Handy kommt dazu. `saved` läuft, sobald `next` gespeichert ist, sonst gilt `before` weiter. */ keep: (next: () => PhoneAccess, saved: () => void, before: () => PhoneAccess) => Promise<void>; /** Ein Handy ist entfernt, `rest` liefert den Stand ohne es. */ forget: (rest: () => PhoneAccess) => void; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; version?: number; nameMs?: number; confirmMs?: number }
 
 /** Hält am Rechner die Verbindung zum Vermittler und beantwortet, was gekoppelte Handys fragen. */
 export class PhoneHost {
@@ -55,6 +56,7 @@ export class PhoneHost {
   #joining = 0;
   #sessions = new Map<string, Session>();
   #online = false;
+  #again = new AbortController();
 
   constructor(tools: HostTools) {
     this.#tools = tools; this.#access = tools.access; this.#room = roomOf(tools.access.token);
@@ -106,19 +108,64 @@ export class PhoneHost {
     this.#tools.changed?.();
   }
 
+  /** Benachrichtigt jedes Handy, das es will und den Belegritter gerade nicht zeigt. `false`: Bei keinem kam es an, obwohl es sollte. */
+  async notify(message: string): Promise<boolean> {
+    const { push: key, phones } = this.#access;
+    if (!key) return true;
+    const how = await Promise.all(phones.map(async ({ shared, push }) => {
+      if (!push || [...this.#sessions.values()].some((s) => s.phone?.shared === shared && !s.hidden)) return undefined;
+      const how = await sendPush(message, push, key, this.#tools.push);
+      if (how === 'gone') await this.#setPush(shared, undefined, push);
+      return how;
+    }));
+    return how.includes('sent') || !how.includes('failed');
+  }
+
+  /** `only`: Hat das Handy inzwischen eine neue Adresse genannt, bleibt sie. */
+  #setPush(shared: string, push: PushAddress | undefined, only?: PushAddress): Promise<void> {
+    const next = () => ({ ...this.#access, phones: this.#access.phones.map((phone) => {
+      if (phone.shared !== shared || (only && phone.push?.endpoint !== only.endpoint)) return phone;
+      const { push: _, ...rest } = phone;
+      return push ? { ...rest, push } : rest;
+    }) });
+    return this.#keep(next);
+  }
+
+  #keep(next: () => PhoneAccess): Promise<void> { return this.#tools.keep(next, () => { this.#access = next(); }, () => this.#access); }
+
+  /** Was nur zwischen diesem Handy und der Leitung zu klären ist und den Server nichts angeht. */
+  async #settle(session: Session, method: string, path: string, body: Uint8Array<ArrayBuffer>): Promise<{ status: number; body?: object } | undefined> {
+    const shared = session.phone!.shared;
+    if (path === '/api/visible' && method === 'POST') { session.hidden = new TextDecoder().decode(body) === 'false'; return { status: 204 }; }
+    if (path !== '/api/push') return undefined;
+    if (method === 'GET') {
+      if (!this.#access.push) { const push = await newPushKey(); await this.#keep(() => ({ ...this.#access, push: this.#access.push ?? push })); }
+      return { status: 200, body: { key: this.#access.push!.shared, endpoint: this.#access.phones.find((p) => p.shared === shared)?.push?.endpoint } };
+    }
+    if (method === 'DELETE') { await this.#setPush(shared, undefined); return { status: 204 }; }
+    const { endpoint, p256dh, auth } = JSON.parse(new TextDecoder().decode(body)) as Partial<PushAddress>;
+    if (method !== 'POST' || typeof endpoint !== 'string' || endpoint.length > 2000 || !isPushService(endpoint) || !/^[\w-]{87}$/.test(p256dh ?? '') || !/^[\w-]{22}$/.test(auth ?? '')) return { status: 400, body: { code: 'push', message: 'Über diesen Browser kann ich dich nicht benachrichtigen.' } };
+    await this.#setPush(shared, { endpoint, p256dh: p256dh!, auth: auth! });
+    return { status: 204 };
+  }
+
   /** Bleibt verbunden, bis `close` kommt. */
   async run(): Promise<void> {
     const { signal } = this.#end;
     for (let wait = this.#tools.retryMs ?? 1000; !signal.aborted;) {
-      const since = Date.now();
-      await this.#listen(signal).catch(() => undefined);
+      const since = Date.now(), again = this.#again = new AbortController(), either = AbortSignal.any([signal, again.signal]);
+      await this.#listen(either).catch(() => undefined);
       this.#show(false);
       for (const id of this.#sessions.keys()) this.#drop(id);
       if (Date.now() - since > 60_000) wait = this.#tools.retryMs ?? 1000;
-      await sleep(wait, undefined, { signal }).catch(() => undefined);
+      await sleep(wait, undefined, { signal: either }).catch(() => undefined);
+      if (again.signal.aborted) { wait = this.#tools.retryMs ?? 1000; continue; }
       wait = Math.min(wait * 2, 60_000);
     }
   }
+
+  /** Verbindet sofort neu, statt auf das Ende der alten Verbindung zu warten. */
+  reconnect(): void { this.#again.abort(); }
 
   close(): void {
     this.#end.abort();
@@ -254,6 +301,14 @@ export class PhoneHost {
 
   async #answer(id: string, session: Session, nr: number, { method, path, type }: Extract<ToComputer, { method: string }>, body: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<void> {
     const say = (message: ToPhone) => this.#say(id, session, message);
+    try {
+      const settled = await this.#settle(session, method, path, body);
+      if (settled) {
+        await say({ id: nr, status: settled.status, ...(settled.body ? { type: 'application/json' } : {}) });
+        if (settled.body) await say({ id: nr, body: toText(new TextEncoder().encode(JSON.stringify(settled.body))) });
+        return await say({ id: nr, end: true });
+      }
+    } catch { return this.#refuse(id, session, nr, 500, 'Das hat nicht geklappt. Versuch es bitte noch einmal.'); }
     const checked = phonePath(method, path);
     if (!checked) return this.#refuse(id, session, nr, 403, 'Das geht nur am Rechner.');
     try {

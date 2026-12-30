@@ -1,0 +1,68 @@
+# Prüft den Zugang vom Handy auf nachgestellten Geräten: Androids und Tablets im Chrome des Runners,
+# iPhones im Simulator von Apple mit echtem Safari und als App auf dem Startbildschirm.
+# Nichts wird nachgeladen, Chrome und die Simulatoren bringt der Runner mit.
+name: Handy
+
+on:
+  push:
+    branches: [main, 'ci/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: handy-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  geraete:
+    name: Androids, Tablets und Größen
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix app
+      - run: npm run test:handy
+
+  iphone:
+    name: ${{ matrix.iphone }} (${{ matrix.runner }})
+    # Nur auf main und ci/**: Ein Pull Request führte hier fremden Code aus, und Macs sind auf GitHub knapp.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, iphone: iPhone 16e }
+          - { runner: macos-26, iphone: iPhone 17 Pro Max }
+          - { runner: xcode-27, iphone: iPhone 17 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix app
+      - run: npm run test:iphone
+        env:
+          BELEGRITTER_IPHONE: ${{ matrix.iphone }}
+          BELEGRITTER_BILDER: ${{ runner.temp }}/bilder
+      # Nur Bilder nach dem Koppeln und von Fehlern, mit den erfundenen Daten des Übungsbetriebs. Protokolle von Xcode bleiben hier: Darin könnte der QR-Code stehen.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: bilder-${{ matrix.runner }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/bilder
+          if-no-files-found: ignore
+          retention-days: 14

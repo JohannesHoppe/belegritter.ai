@@ -15,6 +15,7 @@ import { UiPage } from '../../ui/page/ui-page';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { AssistantCard } from '../assistant/assistant-card';
 import { PhoneCard } from '../phone/phone-card';
+import { PushCard } from '../phone/push-card';
 import { ChatInput } from '../shared/chat-input';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
@@ -26,6 +27,7 @@ import { Monster, monsterMood } from './monster';
   imports: [
     AssistantCard,
     PhoneCard,
+    PushCard,
     ChatInput,
     RouterLink,
     MatButtonModule,

@@ -1,0 +1,71 @@
+import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { PhoneLink } from './phone-link';
+
+const bytes = (text: string) =>
+  Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+/** Benachrichtigungen auf diesem Handy. Der Rechner schickt sie, hier entsteht nur die Erlaubnis dazu. */
+@Injectable({ providedIn: 'root' })
+export class Push {
+  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly http = inject(HttpClient);
+  private readonly iPhone = inject(PhoneLink).iPhone;
+  private key = '';
+
+  /** `home`: Das iPhone erlaubt es nur der App auf dem Startbildschirm. `denied`: Der Nutzer hat es dem Handy verboten. `none`: Hier geht es nicht. */
+  readonly state = signal<'none' | 'home' | 'off' | 'on' | 'denied'>('none');
+
+  async load(): Promise<void> {
+    if (this.iPhone === 'browser') return this.state.set('home');
+    const view = this.view;
+    if (!view || !('serviceWorker' in view.navigator) || !('PushManager' in view)) return;
+    // Ein älterer Belegritter am Rechner kennt das noch nicht. Dann fehlt die Karte.
+    const known = await firstValueFrom(
+      this.http.get<{ key: string; endpoint?: string }>('/api/push'),
+    ).catch(() => undefined);
+    if (!known) return;
+    this.key = known.key;
+    const worker = await view.navigator.serviceWorker.register('push.js');
+    const now = await worker.pushManager.getSubscription();
+    if (view.Notification.permission === 'denied') this.state.set('denied');
+    else if (now && known.endpoint) {
+      // Der Browser tauscht die Adresse von Zeit zu Zeit aus.
+      if (now.endpoint !== known.endpoint) await this.tell(now);
+      this.state.set('on');
+    } else this.state.set('off');
+  }
+
+  /** Nur nach einem Tippen: Sonst fragt das iPhone den Nutzer gar nicht erst. */
+  async turnOn(): Promise<void> {
+    const view = this.view;
+    if (!view) return;
+    const allowed = await view.Notification.requestPermission();
+    if (allowed !== 'granted') return this.state.set(allowed === 'denied' ? 'denied' : 'off');
+    const { pushManager } = await view.navigator.serviceWorker.ready;
+    // Gehört die alte Erlaubnis zu einem anderen Rechner, nimmt der Browser den neuen Schlüssel nicht an.
+    await (await pushManager.getSubscription())?.unsubscribe();
+    await this.tell(
+      await pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: bytes(this.key),
+      }),
+    );
+    this.state.set('on');
+  }
+
+  async turnOff(): Promise<void> {
+    await firstValueFrom(this.http.delete('/api/push'));
+    const worker = await this.view?.navigator.serviceWorker.ready;
+    await (await worker?.pushManager.getSubscription())?.unsubscribe();
+    this.state.set('off');
+  }
+
+  private async tell(subscription: PushSubscription): Promise<void> {
+    const { endpoint, keys } = subscription.toJSON();
+    await firstValueFrom(
+      this.http.post('/api/push', { endpoint, p256dh: keys?.['p256dh'], auth: keys?.['auth'] }),
+    );
+  }
+}

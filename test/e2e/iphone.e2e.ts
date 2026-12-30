@@ -1,0 +1,99 @@
+/**
+ * Die Handy-App auf einem simulierten iPhone, bedient über Apples eigenes Testwerkzeug: echtes Safari, echtes „Zum Home-Bildschirm“, echte Rückfrage beim Einsetzen.
+ * Der Rechner daneben läuft im Übungsbetrieb. Was am iPhone geschieht, steht in `test/iphone/Handy/HandyTest.swift`; braucht es dort den Rechner, bittet es hier darum.
+ * Jeder Lauf legt sich ein frisches iPhone an und löscht es danach. Auf einem benutzten lägen noch Symbole früherer Läufe auf dem Startbildschirm.
+ * Nur auf dem Mac mit Xcode. `BELEGRITTER_IPHONE` wählt das Modell, ohne Angabe ein iPhone 17. Mit `BELEGRITTER_BILDER=<Ordner>` bleiben Bildschirmfotos.
+ */
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
+import { json } from 'node:stream/consumers';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { listen, pairingUrl } from '../fixtures/phonePages.ts';
+import { phoneStage } from '../fixtures/phoneStage.ts';
+
+const project = join(import.meta.dirname, '..', 'iphone', 'Handy.xcodeproj');
+const { BELEGRITTER_IPHONE: model = 'iPhone 17', BELEGRITTER_BILDER: pictures } = process.env;
+const run = promisify(execFile), simctl = async (...args: string[]) => (await run('xcrun', ['simctl', ...args])).stdout;
+
+/** Legt ein iPhone mit dem neuesten iOS dieses Xcode an und startet es auf Deutsch. */
+async function newPhone(): Promise<string> {
+  const id = (await simctl('create', 'belegritter-test', model)).trim();
+  const settings = join(homedir(), 'Library/Developer/CoreSimulator/Devices', id, 'data/Library/Preferences');
+  await mkdir(settings, { recursive: true });
+  // Vor dem ersten Start geschrieben, spart es einen Neustart.
+  await writeFile(join(settings, '.GlobalPreferences.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>AppleLanguages</key><array><string>de-DE</string></array><key>AppleLocale</key><string>de_DE</string></dict></plist>');
+  await simctl('bootstatus', id, '-b');
+  return id;
+}
+
+/** Startet xcodebuild und zeigt daraus gleich, was zum Test gehört. Alles andere kommt nur, wenn es sonst nichts zu sagen gäbe. */
+async function xcodebuild(action: string, where: string, built: string, minutes: number, more: Record<string, string> = {}): Promise<void> {
+  const build = spawn('xcodebuild', [action, '-project', project, '-scheme', 'Handy', '-destination', where, '-derivedDataPath', built], { env: { ...process.env, ...more }, stdio: ['ignore', 'pipe', 'pipe'], timeout: minutes * 60_000 });
+  const ended = once(build, 'close') as Promise<[number | null]>, last: string[] = [];
+  let told = false;
+  const read = async (stream: Readable) => {
+    for await (const line of createInterface({ input: stream })) {
+      if (/^SCHRITT|error:|^Test Case/.test(line)) { told = true; console.log(line.replace(/^\/.*\//, '')); }
+      last.push(line); if (last.length > 40) last.shift();
+    }
+  };
+  await Promise.all([read(build.stdout), read(build.stderr)]);
+  const [code] = await ended;
+  assert.equal(code, 0, `xcodebuild ${action}: ${code === null ? `nach ${minutes} Minuten abgebrochen` : 'gescheitert'}.${told ? '' : `\n${last.join('\n')}`}`);
+}
+
+test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', async (t) => {
+  const built = await mkdtemp(join(tmpdir(), 'belegritter-iphone-'));
+  t.after(() => rm(built, { recursive: true, force: true }));
+  if (pictures) await mkdir(pictures, { recursive: true });
+  const [stage, iPhone] = await Promise.all([phoneStage(), newPhone(), xcodebuild('build-for-testing', 'generic/platform=iOS Simulator', built, 5)]);
+  t.after(() => simctl('delete', iPhone));
+  t.after(() => stage.close());
+  const { computer, base } = stage;
+
+  const acts: Record<string, (given: { text?: string }) => Promise<unknown>> = {
+    open: () => simctl('openurl', iPhone, base),
+    // Wie die Kamera: Sie öffnet die Adresse aus dem QR-Code in Safari. Die Adresse selbst bleibt hier und steht in keinem Protokoll.
+    scan: async () => { await simctl('openurl', iPhone, await pairingUrl(computer)).catch(() => { throw new Error('Das iPhone öffnet die Adresse aus dem QR-Code nicht.'); }); },
+    accept: async ({ text }) => {
+      assert.equal((await computer.getByTestId('phone-number').textContent())?.trim(), text, 'Beide zeigen dieselbe Zahl.');
+      await computer.getByTestId('phone-accept').click();
+      await computer.getByTestId('phone').waitFor();
+    },
+    remove: async () => {
+      await computer.getByTestId('phone-remove').click();
+      await computer.getByTestId('confirm-ok').click();
+      await computer.getByTestId('phone').waitFor({ state: 'detached' });
+    },
+    disconnect: async () => { stage.disconnect(); },
+    reconnect: () => stage.reconnect(),
+    /** Der Nutzer schreibt am Rechner. Das Handy muss es von selbst zeigen. */
+    write: async ({ text }) => {
+      await computer.goto(new URL('/', computer.url()).href);
+      await computer.getByTestId('chat-text').fill(text!);
+      await computer.getByTestId('chat-send').click();
+      await computer.goto(new URL('/uebersicht', computer.url()).href);
+    },
+    picture: async ({ text }) => { if (pictures) await simctl('io', iPhone, 'screenshot', join(pictures, `${text!.replace(/[^\w-]/g, '')}.png`)); },
+  };
+  let trouble: unknown;
+  const helper = createServer((req, res) => {
+    const act = acts[req.url!.slice(1)];
+    void (async () => { if (!act) throw new Error(`Unbekannt: ${req.url}`); await act(await json(req) as { text?: string }); })()
+      .then(() => res.end(), (error: unknown) => { trouble ??= error; res.writeHead(500).end(); });
+  });
+  const at = await listen(helper);
+  t.after(() => { helper.close(); helper.closeAllConnections(); });
+
+  await xcodebuild('test-without-building', `id=${iPhone}`, built, 8, { TEST_RUNNER_RECHNER: at }).catch((error: unknown) => { throw trouble ?? error; });
+  // Der Browser am Rechner verliert im Funkloch nichts, denn es liegt zwischen Vermittler und Handy.
+  assert.deepEqual(stage.problems, []);
+});

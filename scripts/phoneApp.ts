@@ -13,7 +13,7 @@ const app = join(import.meta.dirname, '..', 'app'), built = join(app, 'dist', 'b
 const base = '/app/';
 
 /** GitHub Pages lässt keine eigenen Kopfzeilen zu, deshalb steht die Erlaubnisliste in der Seite: Skripte nur von hier, Verbindungen nur zum Vermittler. */
-const policy = (relay: string) => `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src 'self' ${new URL(relay).origin}; base-uri 'self'; form-action 'none'`;
+const policy = (relay: string) => `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' ${new URL(relay).origin}; base-uri 'self'; form-action 'none'`;
 
 const manifest = {
   id: base, name: 'belegritter.ai', short_name: 'Belegritter', lang: 'de', start_url: base, scope: base, display: 'standalone', background_color: '#ffffff', theme_color: '#ffffff',
@@ -34,6 +34,7 @@ export async function buildPhoneApp(to: string, { relay }: { relay: string }): P
   if (!routes.length) throw new Error('Die Seiten der App sind nicht zu finden.');
   for (const route of routes) await writeFile(join(to, `${route}.html`), page);
   await writeFile(join(to, 'app.webmanifest'), JSON.stringify(manifest));
+  await cp(join(import.meta.dirname, 'phonePush.js'), join(to, 'push.js'));
 }
 
 if (import.meta.main) {

@@ -6,7 +6,7 @@ import { NoSafeStore, type PhoneStore } from './phoneStore.ts';
 type Question = { access: 'read' } | { access: 'write'; value: Access } | { phones: 'read' | 'clear' } | { phones: 'write'; value: PhoneAccess };
 /** Nachrichten an die Desktop-Hülle und ihre Antwort. Nur sie kommt an die Verschlüsselung des Betriebssystems. */
 export type ToShell = { url: string } | /** Das eigene Fenster nach vorn holen, weil der Nutzer dort etwas entscheiden soll. */ { front: true } | { problem: string } | /** Die Zugänge und, getrennt davon, die gekoppelten Handys. */ (Question & { id: number }) | /** Der Nutzer soll einen Ordner aussuchen. Vorgeschlagen ist dieser. */ { choose: string } | /** Nur beim Mitschnitt: bitte ein Bild der Oberfläche unter dieser Nummer. */ { picture: number };
-export type FromShell = 'end' | /** Die Antwort auf die Anfrage mit dieser Nummer. */ { id: number; access?: Access; phones?: PhoneAccess; problem?: string; /** Einen sicheren Speicher gibt es hier nicht. */ noSafeStore?: true } | /** Der ausgesuchte Ordner. Leer, wenn der Nutzer keinen wollte. */ { chosen: string } | { picture: number; jpeg: Uint8Array };
+export type FromShell = 'end' | /** Der Rechner ist aus dem Ruhezustand zurück. */ 'awake' | /** Die Antwort auf die Anfrage mit dieser Nummer. */ { id: number; access?: Access; phones?: PhoneAccess; problem?: string; /** Einen sicheren Speicher gibt es hier nicht. */ noSafeStore?: true } | /** Der ausgesuchte Ordner. Leer, wenn der Nutzer keinen wollte. */ { chosen: string } | { picture: number; jpeg: Uint8Array };
 
 export interface Shell {
   postMessage(message: ToShell): void;
@@ -18,7 +18,7 @@ let asked = 0;
 const ask = (shell: Shell, question: Question) => new Promise<{ access?: Access; phones?: PhoneAccess }>((resolve, reject) => {
   const id = ++asked;
   const answered = ({ data }: { data: FromShell }) => {
-    if (data === 'end' || !('id' in data) || data.id !== id) return;
+    if (typeof data === 'string' || !('id' in data) || data.id !== id) return;
     shell.off('message', answered);
     if (data.problem !== undefined) reject(data.noSafeStore ? new NoSafeStore(data.problem) : new Error(data.problem));
     else resolve(data);
@@ -41,7 +41,7 @@ export const shellPhones = (shell: Shell): PhoneStore => ({
 export function askForFolder(shell: Shell, now: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     const answered = ({ data }: { data: FromShell }) => {
-      if (data === 'end' || !('chosen' in data)) return;
+      if (typeof data === 'string' || !('chosen' in data)) return;
       shell.off('message', answered);
       resolve(data.chosen || undefined);
     };

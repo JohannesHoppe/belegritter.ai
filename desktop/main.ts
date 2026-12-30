@@ -1,12 +1,23 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
-import { app, BrowserWindow, dialog, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, powerMonitor, powerSaveBlocker, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
 import { clearPhones, noSafeStore, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
+import { Reachable } from './reachable.ts';
 
 let server: UtilityProcess | undefined;
 let window: BrowserWindow | undefined;
 let ending = false;
+
+/** So startet ihn das Betriebssystem beim Anmelden: ohne Fenster. */
+const quietly = '--ohne-fenster';
+const reachable = new Reachable({
+  stayAwake: () => { const id = powerSaveBlocker.start('prevent-app-suspension'); return () => { powerSaveBlocker.stop(id); }; },
+  onBattery: () => powerMonitor.isOnBatteryPower(),
+  // Unter Linux kennt Electron keinen Autostart. Aus dem Quelltext gestartet, trüge sich nur Electron selbst ein.
+  startWithComputer: (on) => { if (app.isPackaged && process.platform !== 'linux') app.setLoginItemSettings({ openAtLogin: on, args: [quietly] }); },
+});
+const startedByComputer = () => process.argv.includes(quietly) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
 /** Das Testkonto hat einen eigenen Schlüssel, damit er nie mit dem echten verwechselt wird. */
 const accessPath = () => join(app.getPath('userData'), process.argv.includes('--testkonto') ? 'zugang-testkonto' : 'zugang');
@@ -19,9 +30,9 @@ async function answerAccess(child: UtilityProcess, message: Extract<ToShell, { i
   let answer: FromShell;
   try {
     if ('phones' in message) {
-      if (message.phones === 'clear') { clearPhones(phonesPath()); answer = { id }; }
-      else if (message.phones === 'write') { await writePhones(phonesPath(), message.value); answer = { id }; }
-      else { const phones = await readPhones(phonesPath()); answer = phones ? { id, phones } : { id }; }
+      if (message.phones === 'clear') { clearPhones(phonesPath()); reachable.now(0); answer = { id }; }
+      else if (message.phones === 'write') { await writePhones(phonesPath(), message.value); reachable.now(message.value.phones.length); answer = { id }; }
+      else { const phones = await readPhones(phonesPath()); reachable.found(phones?.phones.length ?? 0); answer = phones ? { id, phones } : { id }; }
     } else if (message.access === 'write') { await writeAccess(accessPath(), message.value); answer = { id }; }
     else { const access = await readAccess(accessPath()); answer = access ? { id, access } : { id }; }
   } catch (error) {
@@ -72,7 +83,7 @@ function startServer(): Promise<string> {
   });
 }
 
-async function open(): Promise<void> {
+async function open(quiet = false): Promise<void> {
   try {
     const url = await startServer();
     const { origin } = new URL(url);
@@ -82,7 +93,8 @@ async function open(): Promise<void> {
         webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false },
       });
       window.once('closed', () => { window = undefined; });
-      window.once('ready-to-show', () => window?.show());
+      window.on('close', (event) => { if (reachable.needed && !ending) { event.preventDefault(); window?.hide(); } });
+      window.once('ready-to-show', () => { if (!quiet) window?.show(); });
       const { webContents } = window;
       // Im Fenster erscheint nur die eigene Oberfläche. Andere Seiten öffnen sich im Browser des Nutzers.
       const outside = (target: string) => { if (new URL(target).protocol === 'https:') void shell.openExternal(target); };
@@ -131,5 +143,11 @@ else {
     server.postMessage('end' satisfies FromShell);
   });
   // Die Rechtschreibprüfung lüde ihr Wörterbuch bei Google.
-  void app.whenReady().then(() => { session.defaultSession.setSpellCheckerEnabled(false); return open(); });
+  void app.whenReady().then(() => { session.defaultSession.setSpellCheckerEnabled(false);
+    powerMonitor.on('on-ac', () => { reachable.power(); });
+    powerMonitor.on('on-battery', () => { reachable.power(); });
+    // Die alte Verbindung ist nach dem Schlaf tot, sieht aber noch eine Weile offen aus.
+    powerMonitor.on('resume', () => server?.postMessage('awake' satisfies FromShell));
+    return open(startedByComputer());
+  });
 }
