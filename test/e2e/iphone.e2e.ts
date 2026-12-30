@@ -74,8 +74,9 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   console.log(`SCHRITT ${model} läuft`);
   // Nach dem Hochfahren richtet iOS noch minutenlang im Hintergrund ein. Vorher zu tippen, prüfte nur die Geduld.
   const busy = () => loadavg()[0]! / availableParallelism();
-  for (const until = Date.now() + 5 * 60_000; busy() > 1.5 && Date.now() < until;) await sleep(5000);
+  for (const until = Date.now() + 10 * 60_000; busy() > 3 && Date.now() < until;) await sleep(5000);
   console.log(`SCHRITT der Rechner ist zu ${Math.round(busy() * 100)} % ausgelastet`);
+  if (busy() > 3) console.log((await run('ps', ['-Aro', 'pcpu,ucomm'])).stdout.split('\n').slice(0, 9).join('\n'));
   // Beim allerersten Mal braucht Safari auf einem neuen iPhone minutenlang. Das soll nicht als Fehler unserer Seite zählen.
   const picture = async (name: string) => { if (pictures) await simctl('io', iPhone, 'screenshot', join(pictures, `${name.replace(/[^\w-]/g, '')}.png`)); };
   const loaded = () => stage.seen.some((url) => /main-\w+\.js/.test(url));
@@ -87,6 +88,7 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   }
   console.log('SCHRITT Safari ist bereit');
 
+  let before = 0;
   const acts: Record<string, (given: { text?: string }) => Promise<unknown>> = {
     open: () => simctl('openurl', iPhone, base),
     // Wie die Kamera: Sie öffnet die Adresse aus dem QR-Code in Safari. Die Adresse selbst bleibt hier und steht in keinem Protokoll.
@@ -111,13 +113,16 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
       await computer.goto(new URL('/uebersicht', computer.url()).href);
     },
     picture: ({ text }) => picture(text!),
-    /** Bleibt der Bildschirm nach dem Öffnen leer, zeigt das, ob das iPhone die Seite überhaupt schon abgerufen hat. */
-    opened: async () => {
-      const before = stage.seen.length, start = Date.now(), after = () => `nach ${Math.round((Date.now() - start) / 1000)} s`;
-      void (async () => {
-        while (stage.seen.length === before && Date.now() - start < 90_000) await sleep(250);
-        console.log(stage.seen.length > before ? `SCHRITT das iPhone ruft die Seite der App ${after()} ab` : `SCHRITT das iPhone ruft die Seite der App auch ${after()} nicht ab`);
-      })();
+    /** Ab jetzt zählt, was das iPhone abruft. */
+    listen: async () => { before = stage.seen.length; },
+    /** Wartet, bis die App ihre Seite abgerufen hat und danach drei Sekunden lang nichts mehr. War sie noch offen, ruft sie nichts ab. */
+    loaded: async () => {
+      const start = Date.now();
+      while (stage.seen.length === before && Date.now() - start < 20_000) await sleep(250);
+      const first = Date.now() - start;
+      if (stage.seen.length === before) return;
+      for (let last = -1; last !== stage.seen.length;) { last = stage.seen.length; await sleep(3000); }
+      console.log(`SCHRITT die App hat ihre Seite nach ${Math.round(first / 1000)} s abgerufen und nach ${Math.round((Date.now() - start) / 1000)} s geladen`);
     },
     /** Bilder, während der Test selbst schon weitermacht oder gerade hängt. */
     watch: async ({ text }) => { void (async () => { for (const s of [2, 10, 30]) { await sleep(s * 1000); await picture(`${text!}-${s}`); } })().catch(() => undefined); },

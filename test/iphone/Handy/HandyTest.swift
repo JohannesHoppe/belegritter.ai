@@ -51,17 +51,21 @@ final class HandyTest: XCTestCase {
   private func tap(_ app: XCUIApplication, _ name: String, _ timeout: TimeInterval = patience) {
     let button = app.buttons[name].firstMatch
     if !button.waitForExistence(timeout: timeout) { fail(app, "Diesen Knopf gibt es nicht: \(name)") }
+    // Rutscht die Seite beim Laden noch, träfe der Finger daneben.
+    for _ in 1...10 { let before = button.frame; usleep(400_000); if button.frame == before { break } }
     button.tap()
   }
 
-  /// Steht die Frage nach acht Sekunden unverändert da, kam der Fingertipp nicht an. Dann tippt auch ein Mensch noch einmal, und das Protokoll nennt es.
-  private func agree(_ app: XCUIApplication) {
-    tap(app, "Handy koppeln")
-    if !app.buttons["Handy koppeln"].firstMatch.waitForNonExistence(timeout: 8) {
+  /// Tippt, bis die Seite reagiert. Kam ein Fingertipp nicht an, tippt auch ein Mensch noch einmal, und das Protokoll nennt es.
+  private func press(_ app: XCUIApplication, _ name: String) {
+    let button = app.buttons[name].firstMatch
+    for _ in 1...3 {
+      tap(app, name)
+      if button.waitForNonExistence(timeout: 15) { return }
       computer("picture", "tipp-ohne-wirkung")
-      step("der erste Fingertipp auf „Handy koppeln“ blieb ohne Wirkung")
-      tap(app, "Handy koppeln")
+      step("ein Fingertipp auf „\(name)“ blieb ohne Wirkung")
     }
+    fail(app, "Der Knopf reagiert nicht: \(name)")
   }
 
   /// Liest die sechsstellige Zahl und lässt sie am Rechner vergleichen und bestätigen.
@@ -78,7 +82,7 @@ final class HandyTest: XCTestCase {
     must(safari, safari.wait(for: .runningForeground, timeout: Self.patience), "Safari öffnet sich nicht")
     see(safari, "Kopple dein Handy")
     computer("scan")
-    agree(safari)
+    press(safari, "Handy koppeln")
     confirmNumber(safari)
     step("in Safari gekoppelt")
     computer("remove")
@@ -95,16 +99,14 @@ final class HandyTest: XCTestCase {
 
     // Safari und die App teilen keinen Speicher, nur die Zwischenablage.
     computer("scan")
-    tap(safari, "Code kopieren")
+    press(safari, "Code kopieren")
     see(safari, "Der Code ist kopiert")
-    computer("opened")
     openFromHomeScreen()
     see(home, "Kopple dein Handy")
     step("vom Startbildschirm geöffnet, noch nicht gekoppelt")
     computer("watch", "einsetzen")
-    tap(home, "Code einsetzen")
-    allowPaste()
-    agree(home)
+    pasteCode()
+    press(home, "Handy koppeln")
     confirmNumber(home)
     step("in der App gekoppelt")
     computer("picture", "gespraech")
@@ -133,14 +135,18 @@ final class HandyTest: XCTestCase {
   }
 
   /// Meist fragt das iPhone selbst nach, bevor eine Seite die Zwischenablage lesen darf. Je nach iOS ist das ein Menü oder ein Knopf.
-  private func allowPaste() {
+  private func pasteCode() {
     let next = home.buttons["Handy koppeln"].firstMatch
     let asked = [home.menuItems["Einsetzen"].firstMatch, home.buttons["Einsetzen"].firstMatch, springboard.buttons["Einsetzen erlauben"].firstMatch]
-    let until = Date().addingTimeInterval(60)
-    while Date() < until {
-      if next.exists { return }
-      if let paste = asked.first(where: { $0.exists }) { paste.tap(); return }
-      usleep(300_000)
+    for _ in 1...3 {
+      tap(home, "Code einsetzen")
+      let until = Date().addingTimeInterval(25)
+      while Date() < until {
+        if next.exists { return }
+        if let paste = asked.first(where: { $0.exists }) { paste.tap(); if next.waitForExistence(timeout: 25) { return } }
+        usleep(300_000)
+      }
+      step("ein Fingertipp auf „Code einsetzen“ blieb ohne Wirkung")
     }
     fail(home, "Das iPhone fragt nicht nach dem Einsetzen")
   }
@@ -166,8 +172,11 @@ final class HandyTest: XCTestCase {
     let icon = springboard.icons["Belegritter"].firstMatch
     must(home, icon.waitForExistence(timeout: Self.patience), "Das Symbol fehlt auf dem Startbildschirm")
     for _ in 1...3 where !icon.isHittable { springboard.swipeLeft() }
+    computer("listen")
     icon.tap()
     must(home, home.wait(for: .runningForeground, timeout: Self.patience), "Die App öffnet sich nicht als eigene App")
+    // Fragt man die App, während sie lädt, hängt Apples Werkzeug auf einem langsamen Rechner minutenlang.
+    computer("loaded")
   }
 
 }
