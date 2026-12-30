@@ -1,4 +1,4 @@
-import type { Contact, Entry, Taxed } from '../core/books.ts';
+import { isAside, type Contact, type Entry, type Taxed } from '../core/books.ts';
 import { german } from '../core/day.ts';
 import type { PublicApi } from './publicApi.ts';
 
@@ -110,11 +110,14 @@ interface Priced { totalPrice: { totalTaxAmount?: number }; closingInvoice?: boo
 /** Die Belegliste nennt keine Steuer. Jeder Beleg kostet deshalb eine Anfrage, rund zwei je Sekunde. */
 export async function readTaxCents(api: Reader, entries: Entry[]): Promise<Map<string, Taxed>> {
   const result = new Map<string, Taxed>();
+  const recorded = entries.some((e) => !documents[e.type]);
+  const aside = new Set(recorded ? (await api.get<{ id: string; name: string }[]>('/posting-categories')).filter((c) => isAside(c.name)).map((c) => c.id) : []);
   for (const { id, type, grossCents } of entries) {
     const resource = documents[type];
     if (!resource) {
-      const { totalTaxAmount } = await api.get<{ totalTaxAmount?: number }>(`/vouchers/${id}`);
-      if (typeof totalTaxAmount === 'number') result.set(id, { taxCents: cents(totalTaxAmount) });
+      const { totalTaxAmount, taxType, voucherItems = [] } = await api.get<{ totalTaxAmount?: number; taxType?: string; voucherItems?: { amount: number; taxAmount?: number; categoryId: string }[] }>(`/vouchers/${id}`);
+      const asideCents = voucherItems.filter((i) => aside.has(i.categoryId)).reduce((sum, i) => sum + cents(i.amount) + (taxType === 'net' ? cents(i.taxAmount ?? 0) : 0), 0);
+      if (typeof totalTaxAmount === 'number') result.set(id, { taxCents: cents(totalTaxAmount), ...(asideCents !== 0 ? { asideCents } : {}) });
       continue;
     }
     const { totalPrice, closingInvoice, claimedGrossAmount, downPaymentDeductions } = await api.get<Priced>(`/${resource}/${id}`);

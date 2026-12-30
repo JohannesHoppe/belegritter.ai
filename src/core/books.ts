@@ -2,8 +2,8 @@ import { isTripDeposit } from './trip.ts';
 import { german } from './day.ts';
 import { shiftMonth, type Period } from './period.ts';
 import { euro } from './decide.ts';
-import { companyKey, plain } from './rules.ts';
-import { isTakings } from './takings.ts';
+import { companyKey, isPrivate, plain } from './rules.ts';
+import { isTakings, tipsCategory } from './takings.ts';
 import { count } from './words.ts';
 
 /** Ein Eintrag der Belegliste. Beträge sind immer positiv, auch bei Gutschriften; die Richtung ergibt sich aus der Art. */
@@ -107,7 +107,9 @@ export function openInvoices(entries: Entry[], today: string): Debtor[] {
 }
 
 /** Die Umsatzsteuer eines Belegs. `advanceCents`: was davor schon als Abschlag berechnet ist und in der Schlussrechnung noch einmal steht. */
-export interface Taxed { taxCents: number; advanceCents?: number }
+export interface Taxed { taxCents: number; advanceCents?: number; /** Der Teil, der nach `isAside` weder Einnahme noch Ausgabe ist. */ asideCents?: number }
+/** Kategorien, die nur Geld weiterreichen oder den Nutzer selbst betreffen, etwa Trinkgeld für Mitarbeitende in den Tageseinnahmen oder ein privater Einkauf. */
+export const isAside = (category: string): boolean => isPrivate(category) || [tipsCategory, 'Geldtransit', 'Einkommensteuer', 'Versicherungen (privat)', 'Krankheitskosten'].some((c) => plain(c) === plain(category));
 export interface Totals { count: number; grossCents: number; taxCents: number }
 export interface MonthReport { month: string; income: Totals; expenses: Totals; vatCents: number; profitCents: number; reserveCents?: number; ignored: { unchecked: number; draft: number; voided: number } }
 
@@ -121,7 +123,7 @@ export function monthReport(entries: Entry[], month: string, taxes: Map<string, 
   const total = (plus: string[], minus: string[]): Totals => {
     const signed = counted.flatMap((e) => (plus.includes(e.type) ? [{ e, sign: 1 }] : minus.includes(e.type) ? [{ e, sign: -1 }] : []));
     const tax = (e: Entry) => taxes.get(e.id) ?? (() => { throw new Error(`Für ${e.number ?? 'einen Beleg ohne Nummer'} fehlt die Steuer.`); })();
-    return { count: signed.length, grossCents: sum(signed.map(({ e, sign }) => sign * (e.grossCents - (tax(e).advanceCents ?? 0)))), taxCents: sum(signed.map(({ e, sign }) => sign * tax(e).taxCents)) };
+    return { count: signed.length, grossCents: sum(signed.map(({ e, sign }) => sign * (e.grossCents - (tax(e).advanceCents ?? 0) - (tax(e).asideCents ?? 0)))), taxCents: sum(signed.map(({ e, sign }) => sign * tax(e).taxCents)) };
   };
   const income = total(sales, salesCredits);
   const expenses = total(purchases, purchaseCredits);

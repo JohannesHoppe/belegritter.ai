@@ -85,6 +85,7 @@ test('Auskunft liest alle Seiten und holt die Steuer am richtigen Ort', async ()
     asked.push(path);
     if (path.startsWith('/voucherlist')) return (path.endsWith('page=0') ? { content: [listed('RE1', 'invoice', 119)], last: false } : { content: [listed('RE1', 'invoice', 119), listed('E1', 'purchaseinvoice', 11.9)], last: true }) as T;
     if (path === '/invoices/RE1') return { totalPrice: { totalTaxAmount: 19 } } as T;
+    if (path === '/posting-categories') return [] as T;
     if (path === '/vouchers/E1') return { totalTaxAmount: 1.9 } as T;
     throw new Error(path);
   } };
@@ -113,6 +114,18 @@ test('die Schlussrechnung zählt nur, was die Abschläge noch nicht enthalten', 
   assert.deepEqual([income.grossCents, income.taxCents], [595000, 95000]);
   // Nennt die Belegliste schon den Rest, zieht er nichts mehr ab.
   assert.deepEqual((await readTaxCents(api, [{ ...final!, grossCents: 357000 }])).get(final!.id), { taxCents: 57000, advanceCents: 0 });
+});
+
+test('Trinkgeld für Mitarbeitende und Privates zählen im Monatsüberblick nicht mit', async () => {
+  const [day, shop, cinema] = [entry('salesinvoice', 'paid', 21900, { number: 'KASSE-2026-11-05' }), entry('purchaseinvoice', 'paid', 6950), entry('purchaseinvoice', 'paid', 2400)];
+  const items: Record<string, object> = {
+    [day!.id]: { totalTaxAmount: 19, taxType: 'gross', voucherItems: [{ amount: 119, taxAmount: 19, categoryId: 'k1' }, { amount: 100, taxAmount: 0, categoryId: 'k2' }] },
+    [shop!.id]: { totalTaxAmount: 9.5, taxType: 'net', voucherItems: [{ amount: 50, taxAmount: 9.5, categoryId: 'k3' }, { amount: 10, taxAmount: 0, categoryId: 'k4' }] },
+    [cinema!.id]: { totalTaxAmount: 0, taxType: 'gross', voucherItems: [{ amount: 24, taxAmount: 0, categoryId: 'k4' }] },
+  };
+  const api = { get: async <T>(path: string) => (path === '/posting-categories' ? [['k1', 'Einnahmen'], ['k2', 'Durchlaufende Posten'], ['k3', 'Bürobedarf'], ['k4', 'Privatentnahmen']].map(([id, name]) => ({ id, name })) : items[path.slice('/vouchers/'.length)]) as T };
+  const all = [day!, shop!, cinema!], { income, expenses, profitCents, reserveCents } = monthReport(all, '2026-11', await readTaxCents(api, all), 30);
+  assert.deepEqual([income.grossCents, expenses.grossCents, profitCents, reserveCents], [11900, 5950, 5000, 950 + 1500]);
 });
 
 test('liest auch mehr als 10.000 Belege, obwohl jede Suche dort endet', async () => {
