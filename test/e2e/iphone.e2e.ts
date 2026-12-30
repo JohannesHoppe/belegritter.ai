@@ -54,9 +54,15 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   const built = await mkdtemp(join(tmpdir(), 'belegritter-iphone-'));
   t.after(() => rm(built, { recursive: true, force: true }));
   if (pictures) await mkdir(pictures, { recursive: true });
-  const [stage, iPhone] = await Promise.all([phoneStage(), newPhone(), xcodebuild('build-for-testing', 'generic/platform=iOS Simulator', built, 5)]);
-  t.after(() => simctl('delete', iPhone));
+  // Nacheinander: Fährt daneben ein iPhone hoch, startet Chrome auf den kleinen Macs von GitHub minutenlang nicht.
+  const stage = await phoneStage();
   t.after(() => stage.close());
+  console.log('SCHRITT der Rechner läuft');
+  await xcodebuild('build-for-testing', 'generic/platform=iOS Simulator', built, 5);
+  console.log('SCHRITT der Test ist gebaut');
+  const iPhone = await newPhone();
+  t.after(() => simctl('delete', iPhone));
+  console.log(`SCHRITT ${model} läuft`);
   const { computer, base } = stage;
 
   const acts: Record<string, (given: { text?: string }) => Promise<unknown>> = {
