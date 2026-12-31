@@ -19,10 +19,37 @@ describe('Übersicht', () => {
     const fixture = TestBed.createComponent(OverviewPage);
     document.body.append(fixture.nativeElement);
     await settle(fixture);
-    expect(get('missing').textContent).toContain('Keine Zahlung an Finanzamt gefunden.');
+    expect(get('late').textContent).toContain('Keine Zahlung an Finanzamt gefunden.');
+    expect(find('missing')).toBeNull();
+    answer([{ id: 3, overdue: false, message: 'Fällig ist sie am 10.1.' }]);
+    await settle(fixture);
+    expect(get('missing').textContent).toContain('Fällig ist sie am 10.1.');
+    expect(find('late')).toBeNull();
     answer([]);
     await settle(fixture);
     expect(find('missing')).toBeNull();
+  });
+
+  it('zeigt überfällige Rechnungen und Steuern ganz oben', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const { http, events } = connect('read');
+    events.send({ type: 'changed', what: ['overview'] });
+    http.expectOne('/api/overview').flush({
+      ...overviewOf('read'),
+      late: {
+        rows: [{ id: 'b1', tax: true, text: 'Finanzamt Musterstadt: 412,00 €' }],
+        more: { count: 857, cents: 100_000 },
+      },
+    });
+    const fixture = TestBed.createComponent(OverviewPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(get('late').textContent).toContain('Finanzamt Musterstadt: 412,00 €');
+    expect(get('late-more').textContent).toMatch(
+      /Dazu kommen 857 weitere Rechnungen über zusammen 1\.000,00\s€\./,
+    );
+    const after = get('late').compareDocumentPosition(get('arena'));
+    expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('meldet nicht alles als gebucht, solange noch ein Beleg beim Nutzer liegt', async () => {

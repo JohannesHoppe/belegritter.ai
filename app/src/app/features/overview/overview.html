@@ -10,6 +10,32 @@
   <app-load-error page-banner [source]="books.overview" what="Die Zahlen für die Übersicht" />
 
   @if (overview(); as o) {
+    @if (o.late.rows.length || overdue().length) {
+      <section class="missing" aria-labelledby="late-title" data-testid="late">
+        <h2 id="late-title" class="box-title">Überfällig</h2>
+        <ul class="plain-list">
+          @for (l of o.late.rows; track l.id) {
+            <li class="banner-error">
+              <span>{{ l.text }}</span>
+            </li>
+          }
+          @for (m of overdue(); track m.id) {
+            <li class="banner-error">
+              <span>{{ m.message }}</span>
+            </li>
+          }
+        </ul>
+        <p class="late-more">
+          @if (moreLate(); as text) {
+            <span data-testid="late-more">{{ text }}</span>
+          }
+          Schon bezahlt? Dann ordne die Zahlung bitte dem Beleg zu.
+        </p>
+        <a matButton="outlined" class="way" routerLink="/umsaetze"
+          >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
+        /></a>
+      </section>
+    }
     <section class="arena" data-testid="arena">
       <img class="knight" src="figuren/ritter.webp" alt="" />
       <div class="grow">
@@ -30,17 +56,17 @@
 
     <app-chat-input class="ask" (sent)="openChat()" />
 
-    @if (o.missing.length) {
+    @if (soon().length) {
       <section class="missing" aria-labelledby="missing-title" data-testid="missing">
         <h2 id="missing-title" class="box-title">Fehlt hier eine Zahlung?</h2>
         <ul class="plain-list">
-          @for (m of o.missing; track m.id) {
+          @for (m of soon(); track m.id) {
             <li class="banner-warn">
               <span>{{ m.message }}</span>
             </li>
           }
         </ul>
-        @if (!o.paidTwice.length) {
+        @if (!o.paidTwice.length && !o.late.rows.length && !overdue().length) {
           <a matButton="outlined" class="way" routerLink="/umsaetze"
             >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
           /></a>
@@ -58,9 +84,11 @@
             </li>
           }
         </ul>
-        <a matButton="outlined" class="way" routerLink="/umsaetze"
-          >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
-        /></a>
+        @if (!o.late.rows.length && !overdue().length) {
+          <a matButton="outlined" class="way" routerLink="/umsaetze"
+            >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
+          /></a>
+        }
       </section>
     }
 

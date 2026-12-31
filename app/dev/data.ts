@@ -506,6 +506,21 @@ export function overviewOf(w: World): Overview {
       receipts: count(w.receipts, (r) => r.state === 'booked'),
       transactions: count(w.transactions, (t) => t.state === 'assigned'),
     },
+    late: {
+      rows: [
+        {
+          id: 'l1',
+          tax: true,
+          text: 'Finanzamt Musterstadt, 4. Quartal: 1.840,00 €, fällig war der 10.12.2026',
+        },
+        {
+          id: 'l2',
+          tax: false,
+          text: 'Holzhandel Beispiel, R-1042: 312,40 €, fällig war der 28.11.2026',
+        },
+      ],
+      more: { count: 4, cents: 96_250 },
+    },
     paidTwice: [],
     missing: w.transactions.length
       ? [

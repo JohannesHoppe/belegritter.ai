@@ -41,6 +41,7 @@ import type { Meal } from '../core/businessMeal.ts';
 import { cashSideOf, findTransit, near, otherSide, type Transit, transitAccount } from '../core/transit.ts';
 import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
+import { lateBills } from '../core/late.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
@@ -408,7 +409,7 @@ export class Workbench {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}), ...(this.#tools.subscription?.notice ? { subscription: this.#tools.subscription.notice } : {}),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: asks.length, ...(fraud > 0 ? { fraud } : {}), transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
-      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
+      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, late: lateBills(whole, this.#tools.today()), missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
     };
   }
 

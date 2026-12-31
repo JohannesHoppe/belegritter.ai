@@ -14,6 +14,9 @@ export interface Suggestion {
 export const minEvidence = 3;
 const minShare = 0.8;
 
+/** Ans Finanzamt gehen mehrere Steuern unter demselben Namen, und ihre Kategorien stehen fest (`taxes`). Alte Fehler würden sonst zur Regel. */
+const taxOffice = /(?<!\p{L})(?:finanzamt|finanzkasse)(?!\p{L})/iu;
+
 /** Sucht im Bestand Lieferanten, die immer gleich gebucht wurden. Vorschläge buchen nie selbstständig, das entscheidet der Nutzer. */
 export function suggestRules(booked: Booked[], rules: Rule[]): Suggestion[] {
   const bookRules = rules.filter((r): r is BookRule => r.type === 'book');
@@ -27,6 +30,7 @@ export function suggestRules(booked: Booked[], rules: Rule[]): Suggestion[] {
   for (const b of booked) {
     // Eigenbelege über Fahrten schreibt Belegritter selbst, dafür braucht es keine Regel.
     if (b.categories.includes(tripCategory)) continue;
+    if (b.supplier && taxOffice.test(b.supplier)) continue;
     if (!b.supplier || b.kind !== 'invoice' || b.grossCents === undefined || b.categories.length === 0) continue;
     if (covered(b)) known.add(b.id);
     const key = plain(b.supplier);

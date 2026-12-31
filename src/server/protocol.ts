@@ -91,11 +91,15 @@ export interface Overview {
   done: { receipts: number; transactions: number };
   /** Gebuchte Rechnungen von Lieferanten, die noch zu bezahlen sind, mit je einer Zeile in `names`. In `rests` steht, was nach einer Teilzahlung übrig ist: Oft ist das Skonto oder ein Guthaben, deshalb zählt es nicht mit. In `untraced` steht je Lieferant, was laut Beleg bezahlt ist, ohne dass eine Zahlung dazu bekannt ist. */
   toPay: { count: number; cents: number; names: string[]; rests: string[]; untraced: string[] };
+  /** Was laut Lexware schon bezahlt sein müsste: jede Steuer und die ältesten Rechnungen. `more` fasst die übrigen zusammen. */
+  late: { rows: LateRow[]; more?: { count: number; cents: number } };
   /** Zahlungen, die nach einer Regel des Nutzers fällig sind und fehlen. */
   missing: MissingRow[];
   /** Abbuchungen, von denen eine zu viel sein könnte, je ein Satz. */
   paidTwice: string[];
 }
+/** `id` ist die Kennung des Belegs in Lexware, `text` nennt Empfänger, Betrag und Tag. */
+export interface LateRow { id: string; text: string; tax: boolean }
 /** `id` ist die Nummer der Regel. */
 export interface MissingRow { id: number; overdue: boolean; message: string }
 

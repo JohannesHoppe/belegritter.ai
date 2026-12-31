@@ -144,6 +144,7 @@ export function overviewOf(stage: Overview['stage'], questions = 0): Overview {
     open: { receipts: 1, questions, transactions: 2, left: 0 },
     done: { receipts: 0, transactions: 0 },
     missing: [],
+    late: { rows: [] },
     paidTwice: [],
   };
 }

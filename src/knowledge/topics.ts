@@ -442,6 +442,12 @@ export const topics = {
     sources: ['estg/__37', 'estg/__32a', 'https://finanzen.hessen.de/sites/finanzen.hessen.de/files/2026-04/steuerwegweiser_fuer_existenzgruender-stand_april_2026.pdf', 'https://www.lexware.de/wissen/buchhaltung-finanzen/nachtraegliche-steuervorauszahlung/', 'https://www.lexware.de/wissen/gruendung/steuerfehler-diese-fehler-kommen-dich-teuer-zu-stehen/'],
     words: 'Rücklage sparen Steuerbescheid Finanzamt vierteljährlich Quartal Steuernachzahlung Gründer erste drei Jahre viel verdient Gewinn',
   },
+  steuern_buchen: {
+    title: 'Umsatzsteuer, Einkommensteuer und Gewerbesteuer buchen: welche Kategorie',
+    text: 'Umsatzsteuer: Wer die Voranmeldung über Lexware abgibt, bekommt den Beleg von selbst, in der Kategorie „Umsatzsteuer-Vorauszahlungen“. Gibt sie die Kanzlei ab, gehört die Zahlung in dieselbe Kategorie, mit der Voranmeldung als Beleg. Einkommensteuer samt Soli und Kirchensteuer: Kategorie „Einkommensteuer“ unter „Privat“, am Bankumsatz heißt sie „Privatsteuern“. Sie mindert den Gewinn nicht. Gewerbesteuer: Kategorie „Gewerbesteuer“. In der BWA steht sie als Ausgabe, in der amtlichen EÜR nicht mehr. Beleg ist jeweils der Bescheid. Zur Umsatzsteuer gibt es eine Anleitung von Lexware, bei den anderen beiden folgt es aus den Kategorien dort und dem Gesetz. Wer es bisher anders gebucht hat, ändert Altes erst nach Rücksprache mit dem Steuerberater.',
+    sources: ['626227-wo-finde-ich-meine-umsatzsteuerzahlungen-und-erstattungen-in-der-einnahmenuberschussrechnung-eur', '548001-die-bwa-fur-eur-ler', 'estg/__12', 'estg/__4'],
+    words: 'Vorauszahlung ans Finanzamt verbuchen Gemeinde Einkommensteuervorauszahlung Gewerbesteuervorauszahlung Privatsteuern bisher anders gebucht falsch',
+  },
   papierbelege: {
     title: 'Papierbelege nach dem Scannen wegwerfen',
     words: 'Papier Kassenzettel Quittung Original vernichten schreddern einscannen fotografieren Foto Scan aufheben Ordner Karton Verfahrensdokumentation GoBD',

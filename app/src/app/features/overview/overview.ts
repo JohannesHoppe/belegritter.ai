@@ -77,6 +77,17 @@ export class OverviewPage {
     return new Intl.ListFormat('de').format(things);
   }
 
+  /** Was schon vorbei ist, steht rot ganz oben, was bald fällig ist, weiter unten. */
+  readonly overdue = computed(() => this.overview()?.missing.filter((m) => m.overdue) ?? []);
+  readonly soon = computed(() => this.overview()?.missing.filter((m) => !m.overdue) ?? []);
+
+  readonly moreLate = computed(() => {
+    const more = this.overview()?.late.more;
+    return more
+      ? `Dazu ${more.count === 1 ? 'kommt' : 'kommen'} ${plural(more.count, 'weitere Rechnung', 'weitere Rechnungen')} über ${more.count === 1 ? '' : 'zusammen '}${euro(more.cents)}.`
+      : undefined;
+  });
+
   readonly toPay = computed(() => {
     const pay = this.overview()?.toPay;
     if (!pay?.count) return undefined;

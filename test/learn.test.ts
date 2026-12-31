@@ -50,3 +50,8 @@ test('auch was schon eine Regel hat, zählt beim Anteil mit', () => {
   const rule = checkRule({ type: 'book', name: 'Aral', text: 'Aral ist Kraftstoff', when: { suppliers: ['Aral'] }, category: 'Kraftstoff', autonomous: false }) as Parameters<typeof suggestRules>[1][number];
   assert.deepEqual(summary([...fuel, ...snacks], [rule]).filter(([text]) => String(text).includes('immer Privatentnahmen.') && !String(text).includes(' ab ')), []);
 });
+
+test('aus Zahlungen ans Finanzamt lernt er nichts, denn dort zählt die feste Kategorie jeder Steuer', () => {
+  assert.deepEqual(summary([...booked('Finanzamt Musterstadt', 'Sonstige Ausgaben', 500, 500, 500), ...booked('Finanzkasse Musterstadt', 'Beratung', 90, 90, 90)]), []);
+  assert.equal(summary(booked('Finanzamtliche Fachbücher', 'Fachliteratur', 20, 20, 20)).length, 1);
+});

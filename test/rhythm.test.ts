@@ -17,7 +17,7 @@ function setUp(at: string) {
   const workbench = {
     get stage() { return state.stage; }, sources: () => [], pitfalls: async () => state.pitfalls,
     round: async () => { state.rounds++; await state.work(); return state.result; },
-    overview: () => ({ open: { questions: state.questions, receipts: 0, transactions: 0, left: 0 }, missing: [], paidTwice: [] }),
+    overview: () => ({ open: { questions: state.questions, receipts: 0, transactions: 0, left: 0 }, missing: [], late: { rows: [] }, paidTwice: [] }),
     transactions: () => state.transactions,
     questions: () => [{ id: 1, receipt: 'b1', supplier: 'Drahtwerk Klinke' }, { id: 2, receipt: 'b2', supplier: 'Turmfunk', grossCents: 3990 }],
     reports: () => ({ invoices: Array.from({ length: state.overdue }, (_, i) => ({ id: `r${i}`, reminder: 'possible', daysOverdue: state.daysOverdue, openCents: 11900 + i })) }),
