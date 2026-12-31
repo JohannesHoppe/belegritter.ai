@@ -559,7 +559,7 @@ export const topics = {
   },
   sondervorauszahlung: {
     title: 'Dauerfristverlängerung und Sondervorauszahlung zur Umsatzsteuer',
-    words: 'ein Elftel 1/11 Dezember Voranmeldung verrechnen abziehen vergessen einen Monat länger Zeit Frist verlängern',
+    words: 'ein Elftel 1/11 Februar Dezember Voranmeldung Vorauszahlung Finanzamt vorausgezahlt zurückbekommen verrechnen abziehen vergessen einen Monat länger Zeit Frist verlängern',
     text: 'Mit einer Dauerfristverlängerung hast du für jede Voranmeldung einen Monat mehr Zeit. Den Antrag stellst du einmal bei ELSTER, er gilt dann weiter. Wer monatlich abgibt, zahlt dafür jedes Jahr bis zum 10. Februar ein Elftel der Vorauszahlungen des Vorjahres im Voraus und meldet das bei ELSTER an. Vierteljährlich kostet es nichts. Das Geld ist nicht weg: In der Voranmeldung für Dezember wird es abgezogen. Lexware macht das von selbst, wenn unter Buchhaltung, Steuerliche Meldungen, Einstellungen die Dauerfristverlängerung eingeschaltet ist und die Zahlung vom Februar die Kategorie „Sondervorauszahlung 1/11“ hat. Sieh vor dem Abschicken nach: Der Betrag steht in Zeile 49. Fehlt er, prüf beides. Bei Fragen hilft dein Steuerberater.',
     sources: ['548026-dauerfristverlangerung-und-sondervorauszahlung', 'ustdv_1980/__46', 'ustdv_1980/__47', 'ustdv_1980/__48'],
   },

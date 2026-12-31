@@ -173,6 +173,15 @@ test('auf diesem Rechner stehen nur Modelle zur Wahl, die Werkzeuge benutzen kö
   assert.equal(await withRoom(choices[1]!, load), 'openai/gpt-oss-20b', 'LM Studio stellt der Nutzer selbst ein');
 });
 
+test('ändert sich eine frühere Meldung, lässt Anthropic die Gedanken danach weg, statt die Frage abzulehnen', async (t) => {
+  for (const { id } of providers.anthropic.models) {
+    let body = '', headers = new Headers();
+    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); headers = new Headers(init.headers); return reply(wrapped.anthropic({ text: 'Gern.' })); });
+    await generateText({ model: thinkingWith({ provider: 'anthropic', model: id, key: 'k' }), prompt: 'Hallo', maxRetries: 0 });
+    assert.deepEqual((JSON.parse(body) as { thinking?: unknown }).thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, id);
+    assert.match(headers.get('anthropic-beta') ?? '', /thinking-binding-controls/, id);
+  }
+});
 test('wer mitten im Gespräch zu Mistral wechselt, bringt Aufrufe mit Kennungen mit, die Mistral annimmt', async (t) => {
   let body = '';
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); return reply(wrapped.mistral({ text: 'Gern.' })); });

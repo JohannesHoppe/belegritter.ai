@@ -423,6 +423,8 @@ export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), ov
         const stops = [given.abortSignal, ledger?.signal].filter((s) => s !== undefined), params = stops.length > 0 ? { ...given, abortSignal: AbortSignal.any(stops) } : given;
         // OpenAI bewahrt Antworten sonst zum späteren Abruf auf.
         if (mind.provider === 'openai' || mind.provider === 'chatgpt') return { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } };
+        // Anthropic nimmt frühere Gedanken nur an, solange davor alles gleich geblieben ist. Eine laufende Meldung wird aber später durch ihr Ergebnis ersetzt. Dann lässt Anthropic diese Gedanken weg, statt die Frage abzulehnen.
+        if (mind.provider === 'anthropic') return { ...params, providerOptions: { ...params.providerOptions, anthropic: { ...params.providerOptions?.anthropic, thinking: { type: 'adaptive', blockBinding: { prefixMismatchBehavior: 'drop_block' } } } } };
         return mind.provider === 'mistral' ? { ...params, prompt: asMistralLikes(params.prompt) } : params;
       },
       wrapGenerate: async ({ doGenerate, params }) => {

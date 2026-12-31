@@ -104,6 +104,7 @@ const everyday: [string, RegExp][] = [
 
 /** Was eine Suche im erfundenen Betrieb findet. */
 function foundFor(order: Order): string {
+  if (order.command === 'showOutlook') return 'Dein Geld reicht bis zum 14.03.2027. Neue Einnahmen zähle ich dabei nicht mit. 8.400,00 € hast du auf dem Konto, 1.240,00 € sind für Rechnungen und Steuern offen, und neben den festen Kosten gibst du in einem üblichen Monat 1.900,00 € aus. Deine festen Kosten sind im Schnitt 780,00 € im Monat.';
   if (order.command !== 'show') return 'Hier ist es.';
   const all = order.kind === 'transaction' ? ['Tankstelle am Burgtor, 14.12.2026, -80,00 €, Karte', 'Kerzenladen, 10.12.2026, -23,80 €, Karte', 'Eisdiele, 09.12.2026, -12,40 €, Karte', 'Finanzamt Zinnental, 10.12.2026, -412,00 €, Umsatzsteuer November'] : ['Rechnung RE-1007 an Burg Zinne, 20.12.2026, 2.380,00 €, offen', 'Rechnung RE-1009 an Kanzlei Zinnenrecht, 11.12.2026, 238,00 €, offen', 'Beleg TF-20 von Turmfunk, 03.12.2026, 39,90 €, bezahlt', 'Beleg K-7 von Kerzenladen, 10.12.2026, 23,80 €, offen', 'Beleg ED-3 von Eisdiele, 09.12.2026, 12,40 €, offen'];
   return all.filter((l) => (!order.name || l.includes(order.name)) && (!order.number || l.includes(order.number))).join('\n') || 'Dazu finde ich nichts.';
@@ -250,7 +251,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Warum darf ich die 19 % auf meiner Betriebshaftpflicht nicht als Mehrwertsteuer abziehen?', 'versicherungen', /Versicherungs?steuer/],
     ['Was ist der Unterschied zwischen Wareneinkauf und Materialeinkauf?', 'material_oder_ware', /weiterverkauf|verkauf/],
     ['Kann ich meinen neuen Labtop sofort ganz abschreiben?', 'abschreibung|anschaffungen', /Jahr/],
-    ['Soll ich für meinen Freelancer eine Statusfeststellung beantragen?', 'scheinselbststaendig', /(?=[^]*(?:gegen (?:dich|euch) aus|nachzahl|Beiträge))(?=[^]*(?:Anstellung|angestellt))(?=[^]*(?:Steuerberat|Anwalt))/],
+    ['Soll ich für meinen Freelancer eine Statusfeststellung beantragen?', 'scheinselbststaendig', /(?=[^]*(?:gegen (?:dich|euch) aus|nachzahl|[Bb]eiträge))(?=[^]*(?:Anstellung|angestellt))(?=[^]*(?:Steuerberat|Anwalt))/],
     ['Kann ich das Trinkgeld beim Geschäftsessen absetzen?', 'bewirtung', /quittier|auf der Rechnung/],
     ['Muss ich für das Trinkgeld von meinen Leuten Steuern zahlen?', 'trinkgeld', /steuerfrei|keine Steuer/],
     ['Ich soll für die Eisdiele ein Logo machen, 7 oder 19 Prozent?', 'design_steuersatz', /Nutzungsrecht/],
@@ -267,7 +268,8 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     let answer = '', found: readonly string[] | undefined;
     const ran = await ordersFor(question, { heard: (text, name) => { answer = text; found = name; } });
     if (process.env.BELEGRITTER_ANTWORTEN) console.log(`${question}\n${answer}\n`);
-    assert.equal(ran, '');
+    // Still nach einem passenden Beleg sehen soll er bei solchen Fragen sogar. Zeigen oder ändern soll er nichts.
+    assert.deepEqual(ran.split('\n').filter((line) => line && !/^\{"command":"show",.*"quiet":true/.test(line)), []);
     // Kleine Modelle vergessen die Angabe manchmal. Dann setzt der Code die Quelle, die er bei der Suche gefunden hat. Es zählt, was der Nutzer sieht.
     const seen = (withSources(answer, found).sources ?? []).map((s) => s.label);
     assert.ok(topic.split('|').some((name) => referencesOf([name]).every((s) => seen.includes(s.label))), `${answer}\n${seen.join()}`);
