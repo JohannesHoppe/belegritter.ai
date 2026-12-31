@@ -200,5 +200,10 @@ test('bis zum 10. Februar erinnert er an die Sondervorauszahlung, wenn letztes J
   const at = (more: Partial<PitfallFacts> = {}) => pitfallsFor({ today: '2027-01-08', entries: [], transactions: [deposit], smallBusiness: false, taxFree: false, company: false, ...more }).find((p) => p.topic === 'sondervorauszahlung');
   assert.match(at()!.text.replace(/\s/g, ' '), /1\.250,00 € als Sondervorauszahlung.*Dezember.*Bis zum 10\.02\.2027.*für 2027.*Steuerberater/);
   assert.ok(at({ today: '2027-02-10', transactions: [{ ...deposit, purpose: 'USt 1/11 2026' }] }));
+  const rate = paid('Leasing Beispiel GmbH', 'Leasing Rate 1/11', 400, '2026-02-10');
+  assert.equal(at({ transactions: [rate] }), undefined, 'eine fremde Rate');
+  assert.match(at({ transactions: [rate, deposit] })!.text, /1\.250,00/, 'die fremde Rate zählt nicht mit');
+  for (const purpose of ['1/11 2026', 'Sondervorauszahlung']) assert.ok(at({ transactions: [{ ...deposit, purpose }] }), purpose);
+  for (const purpose of ['UST 1/11', 'Umsatzsteuer 1/11 2026', 'UMS.ST 1/11']) assert.ok(at({ transactions: [paid('Landeskasse Beispiel', purpose, 1250, '2026-02-10')] }), purpose);
   for (const quiet of [{ today: '2027-02-11' }, { taxFree: true }, { transactions: [paid('Finanzkasse Beispielstadt', 'Umsatzsteuer 11/2026', 900, '2026-12-10')] }, { transactions: [{ ...deposit, date: '2025-02-10' }] }]) assert.equal(at(quiet), undefined, JSON.stringify(quiet));
 });

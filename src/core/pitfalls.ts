@@ -43,7 +43,9 @@ const healthShare = 0.1, healthCapCents = 580_000;
 const oneCustomer = 5 / 6;
 
 /** So nennt der Verwendungszweck ein Elftel der Umsatzsteuer, das für die Dauerfristverlängerung im Voraus fällig ist. */
-const vatDeposit = /sondervorausz|(?<!\d)1\s?\/\s?11(?!\d)/i;
+const isVatDeposit = ({ name, purpose }: { name: string; purpose: string }) => /sondervorausz/i.test(purpose)
+  // „1/11“ allein ist auch die erste von elf Raten bei irgendwem.
+  || /(?<!\d)1\s?\/\s?11(?!\d)/.test(purpose) && (/finanzamt|finanzkasse/i.test(name) || /umsatzst|\bu(?:ms?\.?)?[\s-]?st\b/i.test(purpose));
 const healthFund = /\b(aok|barmer|techniker krankenkasse|tk|dak|ikk|bkk|kkh|hkk|hek|knappschaft|sbk|krankenkasse)\b/i;
 const advice = 'Sprich das bitte bald mit deinem Steuerberater an.';
 const about = (cents: number) => `rund ${(Math.round(cents / 10_000) * 100).toLocaleString('de-DE')} €`;
@@ -136,7 +138,7 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
   if (wages && today.slice(5) >= '11-01' && today.slice(5) < '12-24') add('feier', 'betriebsfeier', 'Feierst du mit deinen Leuten Weihnachten? Für bis zu zwei Feiern im Jahr bleiben je Mitarbeiter und Feier 110 € steuerfrei, wenn alle kommen dürfen. Schreib auf, wer da war, denn die Kosten werden durch alle geteilt, die gekommen sind. Wie der Rest versteuert wird, besprich mit deinem Steuerberater.');
   if (wages && month === '12') add('zuschlaege', 'zuschlaege', 'Arbeitet bei dir jemand an den Feiertagen? Zuschläge für Angestellte sind dann bis zu bestimmten Grenzen steuerfrei, an Weihnachten und an Heiligabend ab 14 Uhr bis 150 % des Stundenlohns, an Silvester ab 14 Uhr und an Neujahr bis 125 %. Schreib die Stunden auf und besprich mit deinem Steuerberater, wie sie in die Lohnabrechnung kommen.');
   // Verrechnet Lexware sie im Dezember nicht, bleibt das Geld beim Finanzamt liegen, § 48 Abs. 4 UStDV.
-  const deposit = sum(last.paid.filter((t) => vatDeposit.test(t.purpose)).map((t) => -t.cents)), dueDay = filingDay(`${before}-12`, true);
+  const deposit = sum(last.paid.filter(isVatDeposit).map((t) => -t.cents)), dueDay = filingDay(`${before}-12`, true);
   if (deposit > 0 && !taxFree && today <= dueDay) add('elftel', 'sondervorauszahlung', `Letztes Jahr hast du dem Finanzamt ${euro(deposit)} als Sondervorauszahlung zur Umsatzsteuer gezahlt. Achte darauf, dass sie in deiner Voranmeldung für Dezember abgezogen ist, sonst zahlst du zu viel. Bis zum ${german(dueDay)} ist auch die neue Sondervorauszahlung für ${year} fällig. Sie meldest du bei ELSTER an. Fehlt der Abzug oder bist du unsicher, frag deinen Steuerberater.`);
   if (wages && month <= '03') add('krank', 'krank_erstattung', 'War in deinem Team jemand krank? Mit höchstens 30 Angestellten bekommst du einen großen Teil des weitergezahlten Lohns von der Krankenkasse zurück, auch bei Minijobs. Das gibt es nur auf Antrag. Frag deinen Steuerberater oder wer deine Löhne abrechnet, ob die Anträge gestellt sind.');
   if (wages && month >= '05' && month <= '07') add('urlaub', 'extras_angestellte', 'Bald ist Urlaubszeit. Du kannst deinen Angestellten einen Zuschuss zum Urlaub zahlen, bis zu 156 € im Jahr und etwas mehr für Ehepartner und Kinder. Dafür übernimmst du pauschal 25 % Lohnsteuer. Den Kindergarten darfst du sogar steuerfrei bezahlen, zusätzlich zum Lohn. Besprich mit deinem Steuerberater, was sich für euch lohnt.');
