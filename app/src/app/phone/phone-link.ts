@@ -1,7 +1,14 @@
 import { DestroyRef, DOCUMENT, Injectable, InjectionToken, inject, signal } from '@angular/core';
-import { Outdated, PhoneLine, away, newPair, readCode } from '../../../../src/remote/phone';
+import {
+  Outdated,
+  PhoneLine,
+  away,
+  newPair,
+  readCode,
+  refused,
+} from '../../../../src/remote/phone';
 import { Backoff, steadyMs } from '../shared/backoff';
-import { PhoneStore } from './phone-store';
+import { PhoneStore, type Move } from './phone-store';
 
 /** Öffnet die Leitung zum Rechner; Tests setzen hier eine Attrappe ein. */
 export const OPEN_LINE = new InjectionToken<typeof PhoneLine.open>('OPEN_LINE', {
@@ -23,7 +30,8 @@ export const LOAD_PAGE = new InjectionToken<(address: string) => void>('LOAD_PAG
 
 type Code = NonNullable<ReturnType<typeof readCode>>;
 
-interface Move {
+/** Was der Browser sich merkt, während er die Anleitung für den Startbildschirm zeigt. */
+interface Leaving {
   code: string;
   /** Die Seite, von der aus der Nutzer die Anleitung geöffnet hat. */
   before: string;
@@ -31,6 +39,12 @@ interface Move {
 }
 /** Der Rechner nimmt den Code eine halbe Stunde lang an. Eine Seite, die länger offen lag, zeigt die Anleitung nicht mehr. */
 const freshMs = 25 * 60_000;
+/** So lange kann ein Code höchstens noch gelten, den die App gerade erst zu sehen bekommt. */
+const movingMs = 30 * 60_000;
+/** So oft darf der Rechner beim Umzug auflegen, bis die App aufgibt. Nach fünf Versuchen nimmt er den Code nicht mehr an. */
+const maxRefusals = 5;
+const newCode =
+  'Das Koppeln hat nicht geklappt. Lass dir am Rechner bitte einen neuen QR-Code zeigen.';
 
 /** Was der Browser zu seinem Speicher meldet, ist englisch und hilft niemandem. */
 const notKept = (error: unknown): never => {
@@ -58,6 +72,8 @@ export class PhoneLink {
   private readonly load = inject(LOAD_PAGE);
   private current: Promise<PhoneLine> | undefined;
   private looking = false;
+  /** Der Umzug, solange die App die Kopplung noch nicht sicher übernommen hat. `tried`: Der Rechner kann den Schlüssel schon kennen. */
+  private moving: (Move & { tried: boolean; refusals: number }) | undefined;
 
   /** Das iPhone trennt seinen Browser von der App auf dem Startbildschirm: Sie koppelt sich eigens, und den QR-Code öffnet die Kamera immer im Browser. Die App startet mit der Adresse, die beim Ablegen im Browser stand, und bringt so einen Code mit, mit dem sie dessen Kopplung übernimmt. Nur Apples Geräte kennen `standalone`. */
   readonly iPhone = (
@@ -124,8 +140,7 @@ export class PhoneLink {
       // Der Code vom Umzug kommt bei jedem Öffnen der App wieder mit, gebraucht wird er nur beim ersten Mal.
       else if (await this.store.read()) await this.line();
       // Nur dem Symbol, das der Nutzer selbst abgelegt hat, glaubt er ohne Nachfrage. Einen Link könnte auch ein Fremder schicken.
-      else if (code) await this.pair(code);
-      else this.state.set('new');
+      else if (!(await this.beginMove(code))) this.state.set('new');
     } catch (error) {
       await this.failed(error);
     }
@@ -144,6 +159,7 @@ export class PhoneLink {
       return;
     this.looking = true;
     try {
+      if (this.moving) return await this.move(this.moving);
       await this.line();
       // Blieb der Rechner beim Neuladen stumm, steht die Anleitung für den Startbildschirm noch aus.
       if (this.ownMove()) this.installing.set(true);
@@ -178,7 +194,7 @@ export class PhoneLink {
     if (!answer.ok) throw new Error('Das hat nicht geklappt. Versuch es bitte noch einmal.');
     const { code } = (await answer.json()) as { code: string };
     const { baseURI, location, defaultView } = this.document;
-    const move: Move = { code: `#${code}`, before: location.pathname, at: Date.now() };
+    const move: Leaving = { code: `#${code}`, before: location.pathname, at: Date.now() };
     defaultView?.sessionStorage.setItem('umzug', JSON.stringify(move));
     this.load(`${new URL(baseURI).pathname}#${code}`);
   }
@@ -192,7 +208,7 @@ export class PhoneLink {
   private ownMove(): boolean {
     const kept = this.document.defaultView?.sessionStorage.getItem('umzug');
     if (!kept) return false;
-    const { code, at } = JSON.parse(kept) as Move;
+    const { code, at } = JSON.parse(kept) as Leaving;
     return code === this.document.location.hash && Date.now() - at < freshMs;
   }
 
@@ -201,7 +217,7 @@ export class PhoneLink {
     const { defaultView, location } = this.document;
     const kept = defaultView?.sessionStorage.getItem('umzug');
     defaultView?.sessionStorage.removeItem('umzug');
-    return kept ? (JSON.parse(kept) as Move).before : location.pathname;
+    return kept ? (JSON.parse(kept) as Leaving).before : location.pathname;
   }
 
   private async visible(line: PhoneLine): Promise<void> {
@@ -264,11 +280,79 @@ export class PhoneLink {
     return this.current;
   }
 
-  private async pair({ secret, moving, ...computer }: Code): Promise<void> {
+  /** Übernimmt in der App auf dem Startbildschirm die Kopplung des Browsers. Der Schlüssel liegt vor dem ersten Versuch im Speicher und bleibt für alle weiteren derselbe: Geht nur die letzte Antwort des Rechners verloren, kennt er ihn schon, und mit einem anderen käme die App nie mehr hinein. */
+  private async beginMove(code: Code | undefined): Promise<boolean> {
+    let move = await this.store.readMove();
+    const tried = !!move && (!code || move.secret === code.secret);
+    if (!tried) {
+      if (!code) return false;
+      const own = await newPair();
+      const { room, shared, secret } = code;
+      move = { computer: { room, shared }, own, secret, until: Date.now() + movingMs };
+      await this.store.tryOut(own).catch(notKept);
+      await this.store.writeMove(move).catch(notKept);
+    }
+    if (!move) return false;
+    this.moving = { ...move, tried, refusals: 0 };
+    await this.move(this.moving);
+    return true;
+  }
+
+  /** Ein Versuch. Bei schlechtem Empfang folgen weitere, bis der Code nicht mehr gelten kann. */
+  private async move(move: NonNullable<typeof this.moving>): Promise<void> {
+    const { computer, own } = move;
+    try {
+      const line = await this.takeOver(move);
+      this.current = Promise.resolve(line);
+      await this.store.write({ computer, own }).catch((error: unknown) => {
+        line.close();
+        notKept(error);
+      });
+      this.moving = undefined;
+      await this.document.defaultView?.navigator.storage?.persist?.().catch(() => false);
+    } catch (error) {
+      if (error instanceof Error && error.message === away) {
+        this.message.set(away);
+        this.state.set('away');
+        return this.retry();
+      }
+      this.moving = undefined;
+      await this.failed(error);
+    }
+  }
+
+  private async takeOver(move: NonNullable<typeof this.moving>): Promise<PhoneLine> {
+    const { computer, own, secret } = move;
+    const over = Date.now() > move.until;
+    if (move.tried) {
+      // Zuerst ohne Code: Vielleicht gehört die App schon dazu. Der Code gilt nur für wenige Versuche.
+      try {
+        return await this.open({ computer, own });
+      } catch (error) {
+        if (error instanceof Outdated) throw error;
+        if (!over && !(error instanceof Error && error.message === refused)) throw new Error(away);
+      }
+    }
+    if (!over) {
+      move.tried = true;
+      try {
+        return await this.open({ computer, own }, { secret, moving: true });
+      } catch (error) {
+        if (error instanceof Outdated) throw error;
+        if (error instanceof Error && error.message === refused) move.refusals++;
+        if (move.refusals < maxRefusals) throw new Error(away);
+      }
+    }
+    await this.store.dropMove().catch(() => undefined);
+    throw new Error(newCode);
+  }
+
+  private async pair({ secret, room, shared }: Code): Promise<void> {
+    const computer = { room, shared };
     this.state.set('connecting');
     const own = await newPair();
     await this.store.tryOut(own).catch(notKept);
-    const line = await this.open({ computer, own }, { secret, ...(moving ? { moving } : {}) });
+    const line = await this.open({ computer, own }, { secret });
     this.current = Promise.resolve(line);
     await this.store.write({ computer, own }).catch((error: unknown) => {
       line.close();

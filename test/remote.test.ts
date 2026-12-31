@@ -9,7 +9,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Channel, newPair, randomText, toBytes, toText, type Pair } from '../src/remote/channel.ts';
 import { phonePath, newPhoneAccess, PhoneHost, type HostTools, type Local, type PhoneAccess } from '../src/remote/host.ts';
-import { Outdated, PhoneLine, readCode } from '../src/remote/phone.ts';
+import { Outdated, PhoneLine, away, readCode, refused } from '../src/remote/phone.ts';
 import { eventReader, version } from '../src/remote/wire.ts';
 import { relay } from '../vermittler/server.ts';
 
@@ -111,6 +111,47 @@ test('die App auf dem Startbildschirm übernimmt die Kopplung des Browsers, ohne
   await assert.rejects(again());
   await assert.rejects(connect(code, await newPair()), 'Der Code gilt einmal.');
   await again(app);
+});
+
+test('geht beim Umzug die letzte Antwort verloren, kommt dieselbe App mit ihrem Schlüssel ohne Code herein, eine andere nicht', async (t) => {
+  const { host, address, connect, again } = await setUp(t), browser = await connect(), app = await newPair();
+  const { code } = await (await browser.request('/api/move', { method: 'POST' })).json() as { code: string }, { secret, room, shared } = readCode(code)!;
+  let posts = 0;
+  /** Lässt den Gruß durch und verschluckt alles, was der Rechner nach dem Namen schickt. */
+  const cut: typeof fetch = async (url, init) => {
+    if (init?.method === 'POST') { posts++; return fetch(url, init); }
+    const answer = await fetch(url, init);
+    return new Response(answer.body!.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (part, to) => { if (posts < 2) to.enqueue(part); } })), { status: answer.status });
+  };
+  await assert.rejects(PhoneLine.open({ relay: address, computer: { room, shared }, own: app, secret, moving: true, name: 'egal', fetch: cut, patience: { connect: 400 } }), { message: away });
+  assert.deepEqual(host.phones.map((p) => p.shared), [app.shared], 'Der Rechner kennt schon die App.');
+  await assert.rejects(connect(code, app), { message: refused }, 'Der Code ist verbraucht.');
+  await assert.rejects(again(await newPair()), { message: refused });
+  assert.equal((await (await again(app)).request('/api/chat')).status, 200);
+});
+
+test('ein Umzug verträgt drei vergebliche Grüße, nach dem vierten ist der Code verbraucht, und Verbinden ohne Code zählt nicht mit', async (t) => {
+  for (const greetings of [3, 4]) {
+    const { address, connect, again } = await setUp(t), browser = await connect(), app = await newPair();
+    const { code } = await (await browser.request('/api/move', { method: 'POST' })).json() as { code: string }, { room, shared } = readCode(code)!;
+    const wrong = { relay: address, computer: { room, shared }, own: app, secret: 'A'.repeat(43), moving: true as const, name: 'egal' };
+    for (let i = 0; i < greetings; i++) {
+      await assert.rejects(again(app), { message: refused });
+      await assert.rejects(PhoneLine.open(wrong), { message: refused });
+    }
+    if (greetings === 3) assert.equal((await (await connect(code, app)).request('/api/chat')).status, 200);
+    else await assert.rejects(connect(code, app), { message: refused });
+  }
+});
+
+test('kommt beim Umzug kein Gruß an, gilt derselbe Code danach noch, aber nur für ein Handy', async (t) => {
+  const { address, connect } = await setUp(t), browser = await connect(), app = await newPair();
+  const { code } = await (await browser.request('/api/move', { method: 'POST' })).json() as { code: string }, { secret, room, shared } = readCode(code)!;
+  const open = (get: typeof fetch) => PhoneLine.open({ relay: address, computer: { room, shared }, own: app, secret, moving: true, name: 'egal', fetch: get, patience: { connect: 300 } });
+  await assert.rejects(open(async (url, init) => init?.method === 'POST' ? new Response(null, { status: 204 }) : fetch(url, init)), { message: away });
+  await assert.rejects(open(() => Promise.reject(new TypeError('Load failed'))), { message: away });
+  assert.equal((await (await open(fetch)).request('/api/chat')).status, 200);
+  await assert.rejects(connect(code, await newPair()), { message: refused });
 });
 
 test('ist das Handy inzwischen entfernt, nützt ihm der Code für den Startbildschirm nichts', async (t) => {

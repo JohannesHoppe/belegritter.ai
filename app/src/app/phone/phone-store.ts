@@ -6,6 +6,13 @@ export interface Paired {
   own: Pair;
 }
 
+/** Ein begonnener Umzug in die App auf dem Startbildschirm. Der Rechner kann den Schlüssel schon angenommen haben, auch wenn seine Antwort nie ankam. */
+export interface Move extends Paired {
+  secret: string;
+  /** Danach nimmt der Rechner den Code sicher nicht mehr an. */
+  until: number;
+}
+
 const promised = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -19,8 +26,23 @@ export class PhoneStore {
     return this.use('readonly', (store) => promised<Paired | undefined>(store.get('rechner')));
   }
 
+  /** Mit der Kopplung ist auch ein begonnener Umzug erledigt, beides in einem Zug. */
   async write(paired: Paired): Promise<void> {
-    await this.use('readwrite', (store) => promised(store.put(paired, 'rechner')));
+    await this.use('readwrite', async (store) => {
+      await Promise.all([promised(store.put(paired, 'rechner')), promised(store.delete('umzug'))]);
+    });
+  }
+
+  async readMove(): Promise<Move | undefined> {
+    return this.use('readonly', (store) => promised<Move | undefined>(store.get('umzug')));
+  }
+
+  async writeMove(move: Move): Promise<void> {
+    await this.use('readwrite', (store) => promised(store.put(move, 'umzug')));
+  }
+
+  async dropMove(): Promise<void> {
+    await this.use('readwrite', (store) => promised(store.delete('umzug')));
   }
 
   /** Speichert das Schlüsselpaar zur Probe und liest es zurück. Geht das nicht, soll der Rechner von diesem Handy gar nicht erst erfahren. Gekoppelt ist ein Handy nur mit dem Eintrag `rechner`. */

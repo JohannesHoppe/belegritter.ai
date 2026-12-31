@@ -17,7 +17,8 @@ export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** 
 
 interface Waiting { head: (head: { status: number; type?: string }) => void; body: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>; fail: (error: Error) => void }
 export const away = 'Dein Rechner ist gerade nicht erreichbar. Ist er an und der Belegritter offen, verbinde ich dich von selbst.';
-const refused = 'Der Rechner hat dieses Handy nicht angenommen. Versuch es noch einmal, oder kopple es am Rechner neu.';
+/** Der Rechner hat aufgelegt, bevor er das Handy hereinließ. Ein Vermittler, der neu startet, sieht genauso aus. */
+export const refused = 'Der Rechner hat dieses Handy nicht angenommen. Versuch es noch einmal, oder kopple es am Rechner neu.';
 
 /** So lange wartet das Handy auf den Gruß des Vermittlers. */
 const greetingMs = 1000;
@@ -25,8 +26,9 @@ const greetingMs = 1000;
 /**
  * Ein iPhone hält Verbindungen an, während die App im Hintergrund liegt. Danach sehen sie offen aus, aber nichts kommt mehr durch, und einen Fehler meldet niemand.
  * `silent`: So lange darf vom Vermittler nichts kommen. Er gibt alle 20 Sekunden ein Lebenszeichen. `send`: So lange darf ein Paket brauchen. `check`: So lange wartet `check` auf ein Zeichen.
+ * `connect`: So lange darf das Verbinden dauern.
  */
-const patience = { silent: 50_000, send: 30_000, check: 5_000 };
+const patience = { silent: 50_000, send: 30_000, check: 5_000, connect: 20_000 };
 /** Zusätzliche Zeit für ein großes Paket: So viele Bytes schafft auch schlechter Mobilfunk je Millisekunde. */
 const slowest = 4;
 
@@ -46,7 +48,7 @@ export class PhoneLine {
   /** Verbindet und weist sich aus. Erst wenn der Rechner das bestätigt, kommt die Leitung zurück. */
   static async open(tools: PhoneTools): Promise<PhoneLine> {
     const get = tools.fetch ?? fetch, session = randomText(16), end = new AbortController(), address = new URL(`r/${tools.computer.room}/${session}`, tools.relay);
-    let slow = setTimeout(() => { end.abort(); }, 20_000);
+    let slow = setTimeout(() => { end.abort(); }, tools.patience?.connect ?? patience.connect);
     try {
       const answer = await get(address, { signal: end.signal });
       if (!answer.ok || !answer.body) throw new Error(away);
@@ -85,7 +87,7 @@ export class PhoneLine {
       void line.#listen(packet);
       return line;
     } catch (error) { end.abort(); if (error instanceof Outdated) throw error; const why = error instanceof Error ? error.message : '';
-      throw new Error(why === away ? away : tools.secret ? 'Das Koppeln hat nicht geklappt. Lass dir am Rechner bitte einen neuen QR-Code zeigen.' : why === refused ? refused : away, { cause: error }); } finally { clearTimeout(slow); }
+      throw new Error(why === away ? away : tools.secret && !tools.moving ? 'Das Koppeln hat nicht geklappt. Lass dir am Rechner bitte einen neuen QR-Code zeigen.' : why === refused ? refused : away, { cause: error }); } finally { clearTimeout(slow); }
   }
 
   /** Wie `fetch`, nur dass der eigene Rechner antwortet. */

@@ -84,7 +84,12 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   console.log(`SCHRITT der Rechner ist zu ${Math.round(busy() * 100)} % ausgelastet`);
   if (busy() > 3) console.log((await run('ps', ['-Aro', 'pcpu,ucomm'])).stdout.split('\n').slice(0, 9).join('\n'));
   // Beim allerersten Mal braucht Safari auf einem neuen iPhone minutenlang. Das soll nicht als Fehler unserer Seite zählen.
-  const picture = async (name: string) => { if (pictures) await simctl('io', iPhone, 'screenshot', join(pictures, `${name.replace(/[^\w-]/g, '')}.png`)); };
+  // Die Bilder sind zum Nachsehen da und prüfen nichts. Hängt Apples Werkzeug auf einem überlasteten Mac, fehlt nur das Bild.
+  const picture = async (name: string) => {
+    if (!pictures) return;
+    const file = join(pictures, `${name.replace(/[^\w-]/g, '')}.png`);
+    await run('xcrun', ['simctl', 'io', iPhone, 'screenshot', file], { timeout: 40_000, killSignal: 'SIGKILL' }).catch(() => { console.log(`SCHRITT Bild „${name}“ fehlt`); });
+  };
   const loaded = () => stage.seen.some((url) => /main-\w+\.js/.test(url));
   for (let n = 1; !loaded(); n++) {
     await picture(`safari-${n}`);

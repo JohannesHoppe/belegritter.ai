@@ -1,9 +1,9 @@
 import { DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Outdated, type Pair, type PhoneLine } from '../../../../src/remote/phone';
+import { Outdated, away, refused, type Pair, type PhoneLine } from '../../../../src/remote/phone';
 import { LOAD_PAGE, OPEN_LINE, PhoneLink } from './phone-link';
-import { PhoneStore, type Paired } from './phone-store';
+import { PhoneStore, type Move, type Paired } from './phone-store';
 
 const code = (sign: string) => `#${sign.repeat(43)}.${sign.repeat(87)}.${sign.repeat(43)}`;
 const paired = (sign: string): Paired => ({
@@ -11,8 +11,9 @@ const paired = (sign: string): Paired => ({
   own: {} as Pair,
 });
 
-function setUp(before?: Paired) {
+function setUp(before?: Paired, begun?: Move) {
   let kept = before;
+  let move = begun;
   const open = vi.fn<typeof PhoneLine.open>(() => Promise.resolve({} as PhoneLine));
   /** Lädt nicht wirklich neu, stellt aber die Adresse um. */
   const load = vi.fn((address: string) => history.replaceState(null, '', address));
@@ -21,6 +22,16 @@ function setUp(before?: Paired) {
     read: () => Promise.resolve(kept),
     write: (next: Paired) => {
       kept = next;
+      move = undefined;
+      return Promise.resolve();
+    },
+    readMove: () => Promise.resolve(move),
+    writeMove: (next: Move) => {
+      move = next;
+      return Promise.resolve();
+    },
+    dropMove: () => {
+      move = undefined;
       return Promise.resolve();
     },
   };
@@ -34,7 +45,7 @@ function setUp(before?: Paired) {
   // Der Testlauf selbst steckt in einem Rahmen.
   const view = TestBed.inject(DOCUMENT).defaultView;
   vi.spyOn(view as Window, 'top', 'get').mockReturnValue(view as WindowProxy);
-  return { link: TestBed.inject(PhoneLink), open, load, store, kept: () => kept };
+  return { link: TestBed.inject(PhoneLink), open, load, store, kept: () => kept, move: () => move };
 }
 
 describe('Koppeln am Handy', () => {
@@ -272,6 +283,143 @@ describe('Koppeln am Handy', () => {
     await next.link.begin();
     expect([next.link.state(), next.open.mock.lastCall?.[0].secret]).toEqual(['open', undefined]);
   });
+
+  /** Der Rechner beim Umzug: nimmt mit dem Code einen Schlüssel an und kennt danach nur den. `lost`: So viele seiner Zusagen gehen unterwegs verloren. */
+  const computer = (lost = 0) => {
+    const known: string[] = [];
+    const calls: string[] = [];
+    let used = false;
+    const open: typeof PhoneLine.open = ({ own, secret }) => {
+      calls.push(secret ? 'mit Code' : 'ohne Code');
+      if (secret && !used) {
+        used = true;
+        known.push(own.shared);
+        if (lost-- > 0) return Promise.reject(new Error(away));
+      } else if (secret || !known.includes(own.shared)) return Promise.reject(new Error(refused));
+      return Promise.resolve({} as PhoneLine);
+    };
+    return { open, calls, known };
+  };
+
+  const timed = (work: () => Promise<void>) => async () => {
+    vi.useFakeTimers();
+    try {
+      await work();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it(
+    'kommt beim Umzug auch herein, wenn die letzte Antwort des Rechners verloren geht',
+    timed(async () => {
+      iPhone(true);
+      const { link, open, kept, move } = setUp();
+      const { open: answer, calls, known } = computer(1);
+      open.mockImplementation(answer);
+      location.hash = moving;
+      await link.begin();
+      expect([link.state(), link.message(), kept()]).toEqual(['away', away, undefined]);
+      expect(move()?.own.shared).toBe(known[0]);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect([link.state(), calls, kept()?.own.shared, move()]).toEqual([
+        'open',
+        ['mit Code', 'ohne Code'],
+        known[0],
+        undefined,
+      ]);
+    }),
+  );
+
+  it(
+    'macht nach dem Schließen der App mit demselben Schlüssel weiter',
+    timed(async () => {
+      iPhone(true);
+      const first = setUp();
+      const { open: answer, calls, known } = computer(1);
+      first.open.mockImplementation(answer);
+      location.hash = moving;
+      await first.link.begin();
+      const begun = first.move();
+
+      TestBed.resetTestingModule();
+      const { link, open, kept } = setUp(undefined, begun);
+      open.mockImplementation(answer);
+      location.hash = moving;
+      await link.begin();
+      expect([link.state(), calls, kept()?.own.shared]).toEqual([
+        'open',
+        ['mit Code', 'ohne Code'],
+        known[0],
+      ]);
+    }),
+  );
+
+  it(
+    'braucht den Code nur, wenn der Rechner den Schlüssel noch nicht kennt',
+    timed(async () => {
+      iPhone(true);
+      const { link, open } = setUp();
+      const { open: answer, calls } = computer();
+      open.mockImplementationOnce(() => Promise.reject(new Error(away)));
+      open.mockImplementationOnce(() => Promise.reject(new Error(away)));
+      open.mockImplementation(answer);
+      location.hash = moving;
+      await link.begin();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect([link.state(), calls]).toEqual(['open', ['ohne Code', 'mit Code']]);
+      expect(open).toHaveBeenCalledTimes(4);
+      expect(new Set(open.mock.calls.map(([tools]) => tools.own.shared)).size).toBe(1);
+    }),
+  );
+
+  it(
+    'gibt den Umzug auf, wenn der Rechner fünfmal auflegt, und löscht den Schlüssel',
+    timed(async () => {
+      iPhone(true);
+      const { link, open, move } = setUp();
+      open.mockRejectedValue(new Error(refused));
+      location.hash = moving;
+      await link.begin();
+      expect(link.state()).toBe('away');
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect([link.state(), move()]).toEqual(['new', undefined]);
+      expect(link.message()).toContain('neuen QR-Code');
+      expect(open.mock.calls.filter(([tools]) => tools.secret)).toHaveLength(5);
+    }),
+  );
+
+  it(
+    'hört auf, wenn der Code nicht mehr gelten kann, und sieht vorher noch einmal ohne ihn nach',
+    timed(async () => {
+      iPhone(true);
+      const { link, open, move } = setUp();
+      open.mockRejectedValue(new Error(away));
+      location.hash = moving;
+      await link.begin();
+      await vi.advanceTimersByTimeAsync(29 * 60_000);
+      expect([link.state(), !!move()]).toEqual(['away', true]);
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect([link.state(), move()]).toEqual(['new', undefined]);
+      expect(open.mock.lastCall?.[0].secret).toBeUndefined();
+      const tried = open.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(open).toHaveBeenCalledTimes(tried);
+    }),
+  );
+
+  it(
+    'wiederholt die erste Kopplung mit QR-Code nie von selbst',
+    timed(async () => {
+      const { link, open } = setUp();
+      open.mockRejectedValue(new Error(away));
+      location.hash = code('B');
+      await link.begin();
+      await link.accept();
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect([link.state(), open.mock.calls.length]).toEqual(['new', 1]);
+    }),
+  );
 
   it('koppelt sich im Browser nie mit einem Umzugscode, denn den Link könnte ein Fremder schicken', async () => {
     for (const standalone of [false, undefined]) {
