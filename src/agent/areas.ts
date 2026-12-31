@@ -7,7 +7,7 @@ import { tools } from './tools.ts';
  * Dort geht nur der Grundstock mit. Was sonst gebraucht wird, öffnet sich die KI bereichsweise.
  */
 export const always = [
-  'vorschlaege_abstellen', 'voranmeldung_merken', 'zeigen', 'beleg_zeigen', 'umsatz_zeigen', 'offene_rechnungen', 'starten', 'zahlungen_bestaetigen', 'zeitraum_auswerten', 'steuerbuchungen_pruefen', 'rueckfragen', 'kategorien', 'merken', 'wiedervorlage', 'wiedervorlagen', 'nachschlagen', 'rechnen', 'datum',
+  'vorschlaege_abstellen', 'voranmeldung_merken', 'zeigen', 'beleg_zeigen', 'umsatz_zeigen', 'offene_rechnungen', 'starten', 'zahlungen_bestaetigen', 'zeitraum_auswerten', 'steuerbuchungen_pruefen', 'geld_vorschau', 'rueckfragen', 'kategorien', 'merken', 'wiedervorlage', 'wiedervorlagen', 'nachschlagen', 'rechnen', 'datum',
   'plan_festhalten', 'schritt_erledigt', 'ergebnis_abholen', 'offen', 'frage_bejahen', 'zuruecknehmen', 'weitermachen',
 ];
 export const areas = {

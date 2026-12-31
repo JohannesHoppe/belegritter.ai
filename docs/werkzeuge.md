@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 90 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 91 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -173,6 +173,16 @@ Sieht nach, ob gebuchte Umsatzsteuer, Einkommensteuer, Gewerbesteuer und Kfz-Ste
 | Feld | Art | Bedeutung |
 |---|---|---|
 | `jahr` | ganze Zahl, ab 2000, bis 2100 | JJJJ |
+| `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
+
+## geld_vorschau
+
+Rechnet aus, bis wann das Geld auf den Bankkonten reicht, wenn nichts Neues hereinkommt, und nennt die festen Kosten mit Betrag und nächstem Termin: Miete, Versicherungen, Telefon und alles, was sonst regelmäßig abgeht. Auch für Fragen nach laufenden Kosten oder Abos.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
 | `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
 
 ## umsatzsteuer_vorbereiten

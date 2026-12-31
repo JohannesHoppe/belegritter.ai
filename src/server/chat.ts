@@ -838,6 +838,7 @@ export class Chat {
         return this.#begin({ job: 'readMonth', month }, `Ich zähle ${monthLabel(month)} zusammen.`);
       }
       case 'reviewTaxes': return this.#reviewTaxes(order);
+      case 'showOutlook': return this.#outlook();
       case 'sumPeriod': return this.#sumPeriod(order);
       case 'exportMonth': return this.#handOver(order.period);
       case 'prepareVat': return this.#vat(order.period);
@@ -1537,6 +1538,20 @@ export class Chat {
       items: cut(odd.map(({ entry: { name, number, date, grossCents }, categories, tax, expected }) => `${[name, number, date && german(date), euro(grossCents)].filter(Boolean).join(', ')}: steht unter „${categories.join('“ und „')}“, ${tax ? `${taxes[tax].name} gehört zu „${expected}“` : 'welche Steuer es ist, steht nicht dabei'}`)),
       sources,
     });
+  }
+
+  async #outlook(): Promise<void> {
+    const { workbench } = this.#tools, practice = workbench.stage === 'practice';
+    const known = await this.#knowPayments();
+    // Den Kontostand liest er mit den Umsätzen. Der von gestern hilft heute nicht mehr.
+    if (known && !practice && workbench.outlook().money?.day !== this.#tools.today()) await workbench.begin({ job: 'readTransactions' }).catch((error: unknown) => { if (!(error instanceof Busy)) throw error; });
+    const { read, money, until, beyond, next, paid, costs, monthlyCents, otherCents, dueCents } = workbench.outlook();
+    if (!read) return this.#lack('missing', { text: 'Dafür brauche ich deine Umsätze, und an die komme ich gerade nicht heran. Frag mich bitte gleich noch einmal.' });
+    const often = { 1: 'jeden Monat', 3: 'alle drei Monate', 6: 'alle sechs Monate', 12: 'einmal im Jahr' } as const;
+    const fixed = costs.length === 0 ? 'Feste Kosten erkenne ich in deinen Umsätzen noch nicht. Dafür muss dieselbe Abbuchung ein paarmal gekommen sein.' : `Deine festen Kosten sind im Schnitt ${euro(monthlyCents)} im Monat.`;
+    const text = money && otherCents === undefined ? `Wie lange dein Geld reicht, kann ich noch nicht sagen. Dafür brauche ich deine Umsätze aus mindestens einem ganzen Monat. ${fixed}` : !money ? `${practice ? 'Einen Kontostand gibt es im Übungsbetrieb nicht' : 'In Lexware sehe ich keinen aktuellen Kontostand'}, deshalb kann ich nicht sagen, wie lange dein Geld reicht. ${fixed}`
+      : `${beyond ? 'Dein Geld reicht länger als ein Jahr' : until! < this.#tools.today() ? `Dein Geld reicht gerade nicht für alles, was fällig ist${next ? `. Der größte Posten heute: ${next}` : ''}` : `Dein Geld reicht bis zum ${german(until!)}${next ? `. Danach steht an: ${next}` : ''}`}. Neue Einnahmen zähle ich dabei nicht mit. ${euro(money.cents)} hast du auf dem Konto, ${euro(dueCents)} sind für Rechnungen und Steuern offen, und neben den festen Kosten gibst du in einem üblichen Monat ${euro(otherCents ?? 0)} aus. ${paid ? `Zahlen deine Kunden pünktlich, kommen noch ${euro(paid.cents)} dazu, und es reicht ${paid.until ? `bis zum ${german(paid.until)}` : 'länger als ein Jahr'}. ` : ''}${fixed}`;
+    this.#say({ text, ...(costs.length > 0 ? { items: cut(costs.map((c) => `${c.name}: ${c.varies ? 'bis zu ' : ''}${euro(c.cents)} ${often[c.every]}, wieder um den ${german(c.next)}`)) } : {}), page: 'reports' });
   }
 
   async #sumPeriod({ period, name, category }: OrderOf<'sumPeriod'>): Promise<void> {

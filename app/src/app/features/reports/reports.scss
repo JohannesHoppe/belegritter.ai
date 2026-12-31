@@ -5,3 +5,20 @@
   margin-block: 0.5rem;
   padding: 0.25rem 0.75rem;
 }
+
+/* Am Handy passen nur drei Berichte nebeneinander. */
+@media (max-width: 767.98px) {
+  .views {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+
+    .ui-seg-btn:nth-child(3n) {
+      border-right: 0;
+    }
+
+    .ui-seg-btn:nth-child(-n + 3) {
+      border-bottom: 1px solid var(--mat-sys-outline);
+    }
+  }
+}

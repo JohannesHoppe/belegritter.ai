@@ -392,6 +392,7 @@ test('jedes Werkzeug mit denselben Angaben ergibt denselben Auftrag, und Unmögl
     ['privat_aufteilen', { name: 'Tankstelle', tag: '2026-12-14', privat: 15 }, { command: 'splitPrivate', name: 'Tankstelle', day: '2026-12-14', cents: [1500] }],
     ['umsatzsteuer_vorbereiten', { nurNachsehen: false, vonMonat: '2026-10', bisMonat: '2026-12' }, { command: 'prepareVat', period: { from: '2026-10', to: '2026-12' } }],
     ['monat_auswerten', { nurNachsehen: false, monat: '' }, { command: 'readMonth' }],
+    ['geld_vorschau', { nurNachsehen: false }, { command: 'showOutlook' }],
     ['steuerbuchungen_pruefen', { nurNachsehen: false, jahr: 2026 }, { command: 'reviewTaxes', period: { from: '2026-01', to: '2026-12' } }],
     ['zeitraum_auswerten', { nurNachsehen: false, vonMonat: '2026-07', bisMonat: '2026-12', name: '', kategorie: '' }, { command: 'sumPeriod', period: { from: '2026-07', to: '2026-12' } }],
     ['zeitraum_auswerten', { nurNachsehen: false, vonMonat: '2026-01', bisMonat: '2026-12', name: '', kategorie: 'Miete' }, { command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, category: 'Miete' }],

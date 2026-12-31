@@ -10,6 +10,16 @@
     border-bottom: 1px solid var(--mat-sys-outline-variant);
   }
 
+  /* Endet die Liste mit der Karte, braucht sie keinen Strich mehr. */
+  &:last-child {
+    margin-bottom: 0;
+
+    > div:last-child {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+  }
+
   dt .small {
     display: block;
   }

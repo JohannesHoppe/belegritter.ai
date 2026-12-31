@@ -243,7 +243,17 @@ export interface Settled { happened: boolean }
 export interface LogRow { id: number; at: string; subject: string; change: string; /** Dasselbe ohne Anlass und Gäste, Verwendungszweck und Mailadresse. Nur das erfährt der Assistent. */ told?: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; /** Eine Änderung an einem Beleg. */ receipt?: true; /** Diese Buchung gilt noch. Der Beleg lässt sich auf Zuruf umbuchen. */ current?: true; /** Ein Eintrag im Kassenbuch, der noch gilt. Er lässt sich stornieren. */ cash?: true; /** Eine Datei, die nach Lexware ging. */ uploaded?: true; /** Nur der Nutzer kann sagen, wie es ausging. Den Rest klärt Belegritter beim nächsten Nachsehen selbst. */ ask?: true; /** `match`: Belegritter allein, weil alles eindeutig passte. */ by: 'rule' | 'match' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
-export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow }
+export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow; outlook: OutlookRow }
+/** Eine Abbuchung, die immer wiederkommt. `every` ist der Abstand in Monaten. */
+export interface CostRow { name: string; cents: number; /** Der Betrag schwankt, das ist der höchste der letzten drei. */ varies?: true; every: 1 | 3 | 6 | 12; next: string }
+/** Wie lange das Geld reicht und was regelmäßig abgeht. `until` ist der letzte Tag, an dem es reicht, `beyond` heißt: länger als ein Jahr. Beides fehlt, solange der Kontostand oder `otherCents` fehlt. */
+export interface OutlookRow {
+  /** Ob die Umsätze seit dem Start gelesen sind. Ohne sie gibt es weder Kosten noch Vorschau. */ read: boolean;
+  /** Alles auf den verbundenen Bankkonten zusammen und der Tag, an dem Lexware das gezeigt hat. */ money?: { cents: number; day: string };
+  until?: string; beyond?: true; /** Was am Tag danach nicht mehr bezahlt werden könnte. */ next?: string;
+  /** Wenn alle offenen Rechnungen pünktlich bezahlt werden. */ paid?: { cents: number; until?: string };
+  costs: CostRow[]; /** Die festen Kosten auf den Monat umgelegt. */ monthlyCents: number; /** Was sonst in einem üblichen Monat abgeht. Fehlt, solange kein ganzer Monat in den Umsätzen steht. Dann gibt es auch keine Vorschau. */ otherCents?: number; /** Rechnungen und Steuern, die noch zu bezahlen sind. */ dueCents: number;
+}
 /** Die Datei für die Steuerkanzlei. `expected` zählt die gebuchten Belege des Monats. */
 export interface ExportRow { month: string; files: string[]; count: number; expected: number }
 export interface InvoiceRow { id: string; customer: string; number?: string; due?: string; openCents: number; grossCents: number; daysOverdue: number; /** Schon auf dem Konto, der Rechnung in Lexware aber noch nicht zugeordnet. */ receivedCents?: number; /** Der Kunde hat wegen einer Rückgabe weniger gezahlt. Dann fehlt eine Gutschrift und keine Zahlung. */ creditMissing?: true; /** `possible`: Belegritter kann eine Zahlungserinnerung anlegen. `done`: Er hat schon eine angelegt. */ reminder?: 'possible' | 'done' }

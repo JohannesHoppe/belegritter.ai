@@ -364,7 +364,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 };
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
-  'pitfalls', 'look', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'limitNotice', 'taxFree', 'spent', 'reviewTaxes', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
+  'pitfalls', 'look', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'limitNotice', 'taxFree', 'spent', 'reviewTaxes', 'outlook', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
   'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'taxes', 'setTaxes', 'readTaxNotice', 'missingTaxReceipts', 'setFiler', 'taxNotices', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
@@ -593,7 +593,7 @@ test('Berichte: offene Rechnungen sofort, Monat und Bestand auf Wunsch, auch wen
   const listed = (id: string, voucherType: string, voucherStatus: string, totalAmount: number, openAmount: number, day: string) => ({ id, voucherType, voucherStatus, voucherNumber: id, voucherDate: day, createdDate: day, dueDate: '2026-12-14', contactName: 'Zugbrücke', totalAmount, openAmount, archived: false });
   const { call, get, idle } = await setUp(t, { mode: 'read', more: [listed('r1', 'invoice', 'overdue', 119, 100, '2026-11-30'), listed('m1', 'purchaseinvoice', 'paid', 23.8, 0, '2026-11-02')] });
   const start = await get<Reports>('/api/reports');
-  assert.deepEqual(start, { invoices: [{ id: 'r1', customer: 'Zugbrücke', number: 'r1', due: '2026-12-14', openCents: 10000, grossCents: 11900, daysOverdue: 10 }], months: ['2026-11'] });
+  assert.deepEqual(start, { invoices: [{ id: 'r1', customer: 'Zugbrücke', number: 'r1', due: '2026-12-14', openCents: 10000, grossCents: 11900, daysOverdue: 10 }], months: ['2026-11'], outlook: { read: false, costs: [], monthlyCents: 0, dueCents: 0 } });
   assert.equal((await (await call('/api/reminders/r1', { method: 'POST', body: {} })).json() as ApiError).code, 'readOnly');
   for (const wrong of [{ job: 'readMonth' }, { job: 'readMonth', month: '2026-13' }, { job: 'checkBooks', month: '2026-11' }, { job: 'collectBinder' }, { job: 'collectBinder', binder: { from: '2026-11', to: '2026-10' } }]) assert.equal((await call('/api/jobs', { method: 'POST', body: wrong })).status, 400);
 

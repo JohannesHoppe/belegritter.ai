@@ -13,6 +13,7 @@ const base: Reports = {
     { id: 'r2', customer: 'Mühle', openCents: 5000, grossCents: 5000, daysOverdue: 0 },
   ],
   months: ['2026-11', '2026-10'],
+  outlook: { read: false, costs: [], monthlyCents: 0, otherCents: 0, dueCents: 0 },
 };
 
 describe('Berichte', () => {

@@ -57,7 +57,7 @@ interface Fields {
   bookTrip: { facts: TripFacts; /** Warum es keine solche Fahrt ist. */ no?: string };
   ownReceipt: { own: OwnReceipt; category: string };
   taxReceipt: Nothing;
-  reviewTaxes: { period: Period };
+  reviewTaxes: { period: Period }; showOutlook: Nothing;
   bookTakings: { takings: Takings };
   /** `why` geht als Grund an Lexware. */
   cancelCash: Which & { on?: string; why?: string };

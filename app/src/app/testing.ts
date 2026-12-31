@@ -39,6 +39,7 @@ export const RUNNING: NonNullable<Activity['running']> = {
   stopping: false,
 };
 
+const NO_OUTLOOK = { read: false, costs: [], monthlyCents: 0, otherCents: 0, dueCents: 0 };
 export const NO_CHAT: ChatPage = {
   waiting: [],
   messages: [],
@@ -107,7 +108,7 @@ export function connect(stage: Stage, questions: QuestionRow[] = [], onPhone = f
               : list === 'phones'
                 ? { state: 'unavailable' }
                 : list === 'reports'
-                  ? { invoices: [], months: [] }
+                  ? { invoices: [], months: [], outlook: NO_OUTLOOK }
                   : list === 'chat'
                     ? NO_CHAT
                     : [],

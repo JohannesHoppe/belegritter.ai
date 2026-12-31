@@ -18,10 +18,11 @@ import { ShowButtons } from '../viewer/show-buttons';
 import { ShowButton } from '../viewer/show-button';
 import { Binder } from './binder';
 import { MonthReport } from './month-report';
+import { Outlook } from './outlook';
 import { TaxPlan } from './tax-plan';
 import { SentenceSheet, type SentenceTopic } from '../shared/sentence-sheet';
 
-type View = 'invoices' | 'month' | 'findings' | 'binder' | 'taxes';
+type View = 'invoices' | 'outlook' | 'month' | 'findings' | 'binder' | 'taxes';
 
 const KINDS: Record<FindingRow['kind'], string> = {
   contacts: 'Kontakt',
@@ -47,6 +48,7 @@ const KINDS: Record<FindingRow['kind'], string> = {
     LoadError,
     MonthReport,
     Binder,
+    Outlook,
     TaxPlan,
   ],
   templateUrl: './reports.html',
@@ -61,6 +63,7 @@ export class ReportsPage {
 
   readonly views: { key: View; label: string }[] = [
     { key: 'invoices', label: 'Rechnungen' },
+    { key: 'outlook', label: 'Vorschau' },
     { key: 'month', label: 'Monat' },
     { key: 'findings', label: 'Bestand' },
     { key: 'binder', label: 'Mappe' },

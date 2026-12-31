@@ -1,0 +1,90 @@
+@if (outlook(); as o) {
+  @if (!o.read) {
+    <p class="intro" data-testid="outlook-unread">
+      Dafür liest der Belegritter deine Umsätze und den Kontostand in Lexware.
+    </p>
+    <app-job-button job="readTransactions" [primary]="true" />
+  } @else {
+    <section class="card" aria-labelledby="outlook-title" data-testid="outlook">
+      <h2 id="outlook-title" class="box-title">{{ title() }}</h2>
+      @if (o.money; as money) {
+        @if (o.otherCents === undefined) {
+          <p data-testid="outlook-short">
+            Dafür braucht der Belegritter deine Umsätze aus mindestens einem ganzen Monat.
+          </p>
+        } @else {
+          <p>
+            Neue Einnahmen sind dabei nicht mitgezählt.
+            @if (o.next) {
+              Danach steht an: {{ o.next }}.
+            }
+          </p>
+        }
+        @if (o.paid; as paid) {
+          <p data-testid="outlook-paid">
+            Zahlen deine Kunden pünktlich, kommen noch {{ euro(paid.cents) }} dazu. Dann reicht es
+            {{ paid.until ? 'bis zum ' + day(paid.until) : 'länger als ein Jahr' }}.
+          </p>
+        }
+        <dl class="sums">
+          <div>
+            <dt>
+              Auf deinen Bankkonten
+              <span class="muted small">Stand vom {{ day(money.day) }}</span>
+            </dt>
+            <dd>{{ euro(money.cents) }}</dd>
+          </div>
+          <div>
+            <dt>Offene Rechnungen und Steuern</dt>
+            <dd>{{ euro(o.dueCents) }}</dd>
+          </div>
+          <div>
+            <dt>Feste Kosten im Monat</dt>
+            <dd>{{ euro(o.monthlyCents) }}</dd>
+          </div>
+          @if (o.otherCents !== undefined) {
+            <div>
+              <dt>
+                Was sonst im Monat abgeht
+                <span class="muted small">So viel ist es in einem üblichen Monat.</span>
+              </dt>
+              <dd>{{ euro(o.otherCents) }}</dd>
+            </div>
+          }
+        </dl>
+      } @else if (practice()) {
+        <p>Einen Kontostand gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.</p>
+      } @else {
+        <p>In Lexware sehe ich gerade keinen aktuellen Kontostand.</p>
+        <app-job-button job="readTransactions" [primary]="true" />
+      }
+    </section>
+
+    <section class="card" aria-labelledby="costs-title" data-testid="costs">
+      <h2 id="costs-title" class="box-title">Deine festen Kosten</h2>
+      @if (o.costs.length) {
+        <p class="muted">Diese Abbuchungen kommen in deinen Umsätzen immer wieder.</p>
+        <dl class="sums">
+          @for (c of o.costs; track $index) {
+            <div>
+              <dt>
+                {{ c.name }}
+                <span class="muted small">{{ often(c) }}, wieder um den {{ day(c.next) }}</span>
+              </dt>
+              <dd>{{ c.varies ? 'bis zu ' : '' }}{{ euro(c.cents) }}</dd>
+            </div>
+          }
+          <div class="result">
+            <dt>Im Schnitt jeden Monat</dt>
+            <dd>{{ euro(o.monthlyCents) }}</dd>
+          </div>
+        </dl>
+      } @else {
+        <p>
+          Noch erkennt der Belegritter keine. Dafür muss dieselbe Abbuchung ein paarmal gekommen
+          sein.
+        </p>
+      }
+    </section>
+  }
+}

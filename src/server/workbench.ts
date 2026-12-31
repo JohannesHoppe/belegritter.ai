@@ -34,7 +34,7 @@ import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts
 import { crossesLimit, bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { hotelAbroad, proofOfArrival, saleAbroad, vatIdFirst } from '../core/tripAbroad.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
-import { feeAccount, isFee, isTaxOffice, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
+import { feeAccount, isFee, isTaxOffice, isWage, loanAccounts, loanParts, taxes, taxOf } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { remarksOf } from '../core/remarks.ts';
@@ -46,7 +46,9 @@ import { catalog } from '../core/catalog.ts';
 import { findMissing, type Missing } from '../core/expected.ts';
 import { lateBills, lateLines, taxName, type LateItem } from '../core/late.ts';
 import { handoverNotice, plannedDays, taxNotices, type TaxNotice } from '../core/taxNotices.ts';
-import { readAccountMoney } from '../lexware/accountMoney.ts';
+import { readAccountMoney, type AccountMoney } from '../lexware/accountMoney.ts';
+import { outlook, usualMonth, type Payment as Planned } from '../core/outlook.ts';
+import { findRegular, monthly } from '../core/regular.ts';
 import { readAssessment, type Assessment } from '../core/assessment.ts';
 import { dueTaxes, lateRates, rateDays, rateStates, withoutReceipt, type Filer, type PlannedTax, type RatedRate, type TaxPlan } from '../core/taxPlan.ts';
 import { describeRule } from '../core/describeRule.ts';
@@ -54,7 +56,7 @@ import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
 import { ruleHits, ruleNotes } from '../core/ruleNotes.ts';
 import type { Takings } from '../core/takings.ts';
-import { containsName, bothWays, plain, type Rule } from '../core/rules.ts';
+import { containsName, bothWays, plain, similarCompany, type Rule } from '../core/rules.ts';
 import { paidLikeTwo } from '../core/twinPaid.ts';
 import { targetCategory } from '../core/targetCategory.ts';
 import type { Known } from '../core/aliases.ts';
@@ -130,7 +132,7 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, type Live } from './live.ts';
 import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
-import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TaxInfo, NewTaxes, TransactionRow, Task, Viewable } from './protocol.ts';
+import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, OutlookRow, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TaxInfo, NewTaxes, TransactionRow, Task, Viewable } from './protocol.ts';
 import { documentLabel, readDetails, readFileOf, readFiles, readSold, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
@@ -271,8 +273,10 @@ export class Workbench {
   #looked = new Set<string>();
   #transactions: Payment[] = [];
   #transactionsRead = false;
-  /** Das meiste Geld auf einem einzelnen Bankkonto, wie Lexware es an diesem Tag zeigt. */
-  #money: { cents: number; day: string } | undefined;
+  /** Der Kontostand, wie Lexware ihn an diesem Tag zeigt. */
+  #money: (AccountMoney & { day: string }) | undefined;
+  /** An diesem Tag ließ sich der Kontostand nicht lesen. Die Runde versucht es dann erst am nächsten wieder. */
+  #noMoney: string | undefined;
   #nextSuggestion = catalog.length + 1;
   /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
   /** Was eine mögliche Schlussrechnung selbst über Steuer und Abschläge sagt. Eine fertige Rechnung ändert sich nicht mehr, deshalb reicht einmal lesen. */
@@ -453,19 +457,21 @@ export class Workbench {
   taxNotices(): TaxNotice[] {
     const today = this.#tools.today(), until = shiftDay(today, plannedDays), due = this.#dueTaxes(), known = new Set(due.map((d) => d.id)), { filer, handoverDay } = this.#taxPlan;
     const planned = [...due.map((d) => ({ day: d.day, cents: d.cents })), ...this.#owing().bills.filter((e) => e.due && !known.has(e.id)).map((e) => ({ day: e.due!.slice(0, 10), cents: e.openCents ?? 0 }))].filter((p) => p.day >= today && p.day <= until).reduce((sum, p) => sum + p.cents, 0);
-    const money = this.#money?.day === today ? this.#money.cents - planned : undefined;
+    const money = this.#money?.day === today ? this.#money.most - planned : undefined;
     return [...taxNotices(due, today, money), ...(filer === 'advisor' ? handoverNotice(handoverDay, today, (month) => this.#log().some((e) => 'month' in e && e.month === month && e.outcome === 'done')) : [])];
   }
 
-  /** Nur solange eine Steuer offen ist, braucht er den Kontostand. */
+  /** Im Übungsbetrieb gibt es keine Bank. */
   async #readMoney(page: Page): Promise<void> {
     const today = this.#tools.today();
-    if (!this.#dueTaxes().some((d) => d.day < today)) return;
+    if (this.#tools.practice) return;
     try {
-      const cents = await this.#tools.live.step('browser', 'Ich sehe nach dem Kontostand.', () => readAccountMoney(page));
-      this.#money = cents === undefined ? undefined : { cents, day: today };
+      const money = await this.#tools.live.step('browser', 'Ich sehe nach dem Kontostand.', () => readAccountMoney(page));
+      this.#money = money && { ...money, day: today };
+      this.#tools.live.send({ type: 'changed', what: ['reports'] });
     } catch (error) {
       if (this.#tools.live.stopping || error instanceof Stopped || error instanceof NotSignedIn) throw error;
+      this.#noMoney = today;
       // Ohne Kontostand meldet er sich trotzdem vor dem nächsten Monat.
       this.#tools.live.note('local', explain(error), 'failed');
     }
@@ -1825,6 +1831,28 @@ export class Workbench {
     return found;
   }
 
+  /** Wie lange das Geld reicht und was regelmäßig abgeht. Rechnet nur mit dem, was er schon gelesen hat. */
+  outlook(): OutlookRow {
+    const today = this.#tools.today(), lines = this.#transactions.map((r) => r.transaction), dates = lines.map((l) => l.date).sort(), until = dates.at(-1) ?? today;
+    const transit = findTransit(lines, this.#company), dueTaxes = this.#dueTaxes(), taxed = new Set(dueTaxes.map((d) => d.id));
+    // Geplante Steuern stehen mit ihrem Termin in der Rechnung, sonst zählten sie doppelt.
+    const planned = new Set(this.#taxPlan.rates.map((r) => r.tax)), elsewhere = (l: Transaction) => { const tax = taxOf(l); return !!transit.get(l.id)?.sure || (isTaxOffice(l) && (tax === 'income' || tax === 'trade') && planned.has(tax)); };
+    const regular = findRegular(lines, until, (l) => elsewhere(l as Transaction) || isTaxOffice(l)), counted = new Set(regular.flatMap((r) => r.ids));
+    const otherCents = usualMonth(lines.filter((l) => l.cents < 0 && !counted.has(l.id) && !elsewhere(l)), today, dates[0] ?? today);
+    // Zu einer festen Abbuchung liegt oft auch die Rechnung da. Bezahlt wird sie nur einmal.
+    const covered = (e: Entry) => regular.some((r) => similarCompany(r.name, e.name) && (e.openCents ?? 0) <= r.cents * 1.15 && !!e.due && e.due.slice(0, 10) >= shiftDay(r.next, -14) && e.due.slice(0, 10) <= shiftDay(r.next, 14));
+    const due: Planned[] = [...dueTaxes.map((d) => ({ day: d.day, cents: d.cents, what: d.name })), ...this.#owing().bills.filter((e) => !taxed.has(e.id) && !covered(e)).map((e) => ({ day: (e.due ?? today).slice(0, 10), cents: e.openCents ?? 0, what: e.name }))];
+    // Was der Kunde schon überwiesen hat, liegt auf dem Konto. Überfälliges zählt nicht mit, denn wann es kommt, weiß niemand.
+    const income: Planned[] = openInvoices(this.#entries, today).flatMap((d) => d.invoices.filter((i) => i.daysOverdue === 0).map(({ entry, openCents }) => ({ day: (entry.due ?? shiftDay(today, 30)).slice(0, 10), cents: openCents - (this.#received(entry).receivedCents ?? 0), what: d.name }))).filter((p) => p.cents > 0);
+    const found = this.#transactionsRead && this.#money && otherCents !== undefined ? outlook({ today, cents: this.#money.total, due, regular, otherMonthly: otherCents, income }) : undefined;
+    const sum = (all: Planned[]) => all.reduce((cents, p) => cents + p.cents, 0);
+    return {
+      read: this.#transactionsRead, ...(this.#money ? { money: { cents: this.#money.total, day: this.#money.day } } : {}),
+      ...(found ? { ...(found.until ? { until: found.until } : { beyond: true as const }), ...(found.next ? { next: found.next } : {}), ...(found.paid ? { paid: { cents: sum(income), ...(found.paid.until ? { until: found.paid.until } : {}) } } : {}) } : {}),
+      costs: regular.map(({ name, cents, varies, every, next }) => ({ name, cents, ...(varies ? { varies } : {}), every, next })), monthlyCents: regular.reduce((cents, r) => cents + monthly(r), 0), ...(otherCents === undefined ? {} : { otherCents }), dueCents: sum(due),
+    };
+  }
+
   reports(): Reports {
     const reminded = new Set(this.#log().flatMap((e) => ('invoiceId' in e && e.outcome === 'done' ? [e.invoiceId] : [])));
     const invoices = openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices.map(({ entry, openCents, daysOverdue }) => ({
@@ -1834,7 +1862,7 @@ export class Workbench {
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
     const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: [...this.#outdated(this.#month), ...monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today(), this.#month.cash)] };
-    return { invoices, months, ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message, ...this.#toShow(kind === 'contacts' ? [] : ids) })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}), ...(this.#export ? { export: this.#export } : {}) };
+    return { invoices, months, outlook: this.outlook(), ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message, ...this.#toShow(kind === 'contacts' ? [] : ids) })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}), ...(this.#export ? { export: this.#export } : {}) };
   }
 
   #toShow(ids: string[]): { show?: Viewable[] } {
@@ -2456,7 +2484,7 @@ export class Workbench {
       try {
         await this.#tools.aside(async (page) => {
           this.#tab = page;
-          try { await (work ? this.#linkTransactions(page) : this.#readTransactions(page)); if (work) await this.#transfersByRule(page); await this.#readMoney(page); } finally { this.#tab = undefined; }
+          try { await (work ? this.#linkTransactions(page) : this.#readTransactions(page)); if (work) await this.#transfersByRule(page); if (this.#noMoney !== this.#tools.today()) await this.#readMoney(page); } finally { this.#tab = undefined; }
         });
         if (this.#tools.mail?.postbox.mailbox) await this.#searchMail(true);
       } catch (error) {
@@ -2541,7 +2569,7 @@ export class Workbench {
       case 'previewReceipts': return this.#receiptsJob(false);
       case 'bookReceipts': return this.#receiptsJob(true, receipts ?? (receipt === undefined ? undefined : [receipt]));
       case 'fetchFromBank': return this.#fetchFromBank();
-      case 'readTransactions': return this.#readTransactions().then(() => {});
+      case 'readTransactions': return this.#readTransactions().then((page) => this.#readMoney(page));
       case 'linkTransactions': return this.#linkTransactions(undefined, seen);
       case 'searchMail': return this.#searchMail();
       case 'searchAmazon': return this.#searchAmazon();

@@ -5,7 +5,7 @@
   <app-load-error page-banner [source]="books.reports" what="Die Berichte" />
 
   <div class="section-actions">
-    <div class="ui-seg" role="group" aria-label="Welcher Bericht">
+    <div class="ui-seg views" role="group" aria-label="Welcher Bericht">
       @for (v of views; track v.key) {
         <button
           type="button"
@@ -22,6 +22,9 @@
   </div>
 
   @switch (view()) {
+    @case ('outlook') {
+      <app-outlook />
+    }
     @case ('taxes') {
       <app-tax-plan />
     }

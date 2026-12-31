@@ -147,6 +147,10 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     cashSide: async (id: string) => { did.push(`cashSide ${id}`); return inCash; },
     bookTransits: async (pairs: string[][], enter: boolean) => { did.push(`transit ${pairs.map((p) => p.join('+')).join()}${enter ? ' mit Kasse' : ''}`); return outcome.ok ? { done: pairs.length } : { done: 0, problem: outcome.text }; },
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
+    outlook: () => ({
+      read: true, money: { cents: 300_000, day: '2026-12-24' }, until: '2027-02-14', next: 'Miete', paid: { cents: 50_000 }, monthlyCents: 89_000, otherCents: 40_000, dueCents: 20_000,
+      costs: [{ name: 'Miete', cents: 85_000, every: 1, next: '2027-01-01' }, { name: 'Stadtwerke', cents: 12_000, varies: true, every: 3, next: '2027-01-15' }],
+    }),
     reviewTaxes: async ({ from }: { from: string }) => {
       const entry = { id: 't', type: 'purchaseinvoice', status: 'paid', name: 'Stadt Musterstadt', number: 'Gewerbesteuer 2026', date: '2026-05-15', created: '2026-05-15', grossCents: 30_000 };
       return from < '2026' ? { seen: 2, odd: [] } : { seen: 2, odd: [{ entry, categories: ['Sonstige Ausgaben'], tax: 'trade', expected: 'Gewerbesteuer' }] };
@@ -1140,6 +1144,14 @@ test('Steuerbuchungen: Abweichendes kommt als Liste für den Steuerberater, geä
   await order({ command: 'reviewTaxes', period: { from: '2025-01', to: '2025-12' } });
   assert.match(last().text, /^2025: Deine 2 Steuerbelege stehen alle unter der Kategorie/);
   assert.deepEqual(did, []);
+});
+
+test('Wie lange reicht mein Geld: Antwort zuerst, dann die festen Kosten', async (t) => {
+  const { order, last, did } = setUp(t);
+  await order({ command: 'showOutlook' });
+  assert.match(last().text, /^Dein Geld reicht bis zum 14\.02\.2027\. Danach steht an: Miete\. .*Zahlen deine Kunden pünktlich, kommen noch 500,00 € dazu, und es reicht länger als ein Jahr\. Deine festen Kosten sind im Schnitt 890,00 € im Monat\.$/);
+  assert.deepEqual(last().items, ['Miete: 850,00 € jeden Monat, wieder um den 01.01.2027', 'Stadtwerke: bis zu 120,00 € alle drei Monate, wieder um den 15.01.2027']);
+  assert.deepEqual(did.filter((d) => !d.includes('readTransactions')), []);
 });
 
 test('Steuerbeleg: ohne Bescheid sagt er, wo er ihn braucht', async (t) => {
