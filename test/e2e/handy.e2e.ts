@@ -13,6 +13,7 @@ before(async () => {
   stage = await phoneStage();
   ({ base, relayAt, browser, computer } = stage);
   phone = stage.watch(await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage());
+  await stage.follow(phone);
 });
 after(() => stage?.close());
 
@@ -54,14 +55,29 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   await phone.reload();
   await phone.locator('app-show-button button').first().waitFor();
 
+  const opened = Date.now();
   await phone.goto(base);
   await phone.getByTestId('chat-text').waitFor();
+  const ready = Date.now();
 
   // Was der Nutzer am Rechner tippt, zeigt das Handy von selbst.
   await computer.getByTestId('nav-gespraech').click();
-  await computer.getByTestId('chat-text').fill('Am Rechner getippt.');
+  const typed = 'Am Rechner getippt.', sent = Date.now();
+  await computer.getByTestId('chat-text').fill(typed);
   await computer.getByTestId('chat-send').click();
-  await phone.getByText('Am Rechner getippt.').first().waitFor();
+  await phone.getByText(typed).first().waitFor().catch(async (error: unknown) => {
+    // Das Protokoll zeigt, wie weit der Satz kam: Rechner, Server, Leitung oder nur nicht auf den Schirm.
+    console.log([
+      `GETIPPT  am Server: ${await stage.said(typed)}`,
+      `GETIPPT  am Rechner zu sehen: ${await computer.getByText(typed).count()}, noch im Eingabefeld: ${await computer.getByTestId('chat-text').inputValue() === typed}`,
+      `GETIPPT  am Handy: ${(await phone.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`,
+      `GETIPPT  Fehler in den Seiten: ${stage.problems.join(' | ') || 'keine'}`,
+      `GETIPPT  Zeiten seit dem Neuladen: Gespräch zu sehen nach ${ready - opened} ms, getippt nach ${sent - opened} ms`,
+      stage.story(opened),
+      await stage.state(),
+    ].join('\n'));
+    throw error;
+  });
   await computer.getByTestId('nav-uebersicht').click();
   await computer.getByTestId('phone').waitFor();
   assert.deepEqual(stage.problems, []);

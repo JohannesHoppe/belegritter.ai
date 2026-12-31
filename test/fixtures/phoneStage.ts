@@ -32,6 +32,12 @@ export interface PhoneStage {
   update(): Promise<void>;
   /** Schickt einen Satz des Nutzers an den Server, wie es die Seite am Rechner tut, aber ohne sie. */
   say(text: string): Promise<void>;
+  /** Schreibt ab jetzt mit, wann auf dieser Seite Daten ankommen. */
+  follow(page: Page): Promise<void>;
+  /** Was seit `from` wann geschah, vom Server über den Vermittler bis zum Handy. Nur Zeitpunkte und Wege, keine Räume, Sitzungen oder Inhalte. */
+  story(from: number): string;
+  /** Ob dieser Satz am Server im Gespräch steht, ohne eine der Seiten zu fragen. */
+  said(text: string): Promise<string>;
   /** Prozess des Servers. */
   serverPid: number;
   /** Was am Rechner gerade los ist, für das Protokoll, wenn ein Schritt dort scheitert. Trennt, ob der Server steht oder der Browser. Ohne Kopplungsadresse und Schlüssel. */
@@ -52,13 +58,16 @@ export async function phoneStage({ watchFinger = false } = {}): Promise<PhoneSta
     undo.push(() => rm(directory, { recursive: true, force: true }));
     const pages = phonePages(directory, (url) => seen.push(url), (what) => fingers.push(what)), base = `${await listen(pages)}app/`;
     undo.push(() => { pages.close(); pages.closeAllConnections(); });
-    const fromPhone: { method: string; at: number; /** Die wievielte Leitung. */ line: number; status?: number; ended?: number }[] = [], lines: string[] = [];
+    const fromPhone: { method: string; at: number; /** Die wievielte Leitung. */ line: number; status?: number; ended?: number }[] = [], lines: string[] = [], journal: { what: string; at: number }[] = [];
+    const line = (session: string) => { if (!lines.includes(session)) lines.push(session); return lines.indexOf(session) + 1; };
     // Nur ein Browser nennt, von welcher Seite er kommt. Der Rechner spricht ohne ihn mit dem Vermittler.
     const between = () => relay({ origin: new URL(base).origin }).on('request', (req, res) => {
+      const session = req.url!.split('/').at(-1)!, from = req.headers.origin ? 'Handy' : 'Rechner', at = Date.now();
+      // Der Raum des Rechners ist keine Leitung zu einem Handy.
+      const where = req.url!.split('/').length > 3 ? `auf Leitung ${line(session)}` : 'an seinem Raum';
+      if (req.method !== 'OPTIONS') res.once('close', () => journal.push({ at, what: `Vermittler: ${from} ${req.method} ${where}, ${res.statusCode} nach ${Date.now() - at} ms` }));
       if (!req.headers.origin) return;
-      const session = req.url!.split('/').at(-1)!;
-      if (!lines.includes(session)) lines.push(session);
-      const one: (typeof fromPhone)[number] = { method: req.method!, at: Date.now(), line: lines.indexOf(session) + 1 };
+      const one: (typeof fromPhone)[number] = { method: req.method!, at: Date.now(), line: line(session) };
       fromPhone.push(one);
       res.once('close', () => { one.status = res.statusCode; one.ended = Date.now(); });
     });
@@ -102,6 +111,18 @@ export async function phoneStage({ watchFinger = false } = {}): Promise<PhoneSta
       const answer = await fetch(new URL('/api/chat', url), { method: 'POST', headers: { Cookie, Origin: new URL(url).origin }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(50_000) });
       if (!answer.ok) throw new Error(`Der Server nimmt den Satz nicht an: ${answer.status}`);
     };
+    const said = (text: string) => fetch(new URL('/api/chat', url), { headers: { Cookie }, signal: AbortSignal.timeout(10_000) }).then(async (r) => ((await r.json()) as { messages: { text: string }[] }).messages.some((m) => m.text === text) ? 'steht da' : 'fehlt', (error: unknown) => `keine Antwort (${(error as Error).name})`);
+    const follow = async (page: Page) => {
+      // Nur die Leitung zum Vermittler, nicht die Dateien der Seite.
+      const network = await page.context().newCDPSession(page), relayed = new Set<string>();
+      network.on('Network.requestWillBeSent', ({ requestId, request }) => { if (request.url.startsWith(relayAt)) relayed.add(requestId); });
+      network.on('Network.dataReceived', ({ requestId, dataLength }) => { if (dataLength > 0 && relayed.has(requestId)) journal.push({ at: Date.now(), what: `Handy: ${dataLength} Zeichen angekommen` }); });
+      await network.send('Network.enable');
+    };
+    const story = (from: number) => {
+      const server = report?.talk.flatMap(({ what, at, ended }) => [{ at, what: `Server: ${what} beginnt` }, ...(ended ? [{ at: ended, what: `Server: ${what} endet` }] : [])]) ?? [];
+      return [...journal, ...server].filter((e) => e.at >= from).sort((a, b) => a.at - b.at).slice(0, 400).map((e) => `${((e.at - from) / 1000).toFixed(3)} s ${e.what}`).join('\n');
+    };
     // Die Seite selbst schweigt, solange sie lädt. Chrome antwortet auch dann.
     const chrome = await browser.newBrowserCDPSession();
     const state = async () => {
@@ -128,6 +149,6 @@ export async function phoneStage({ watchFinger = false } = {}): Promise<PhoneSta
         `Browser: wartet auf: ${listed(inBrowser)}`,
       ].join('\n');
     };
-    return { base, relayAt, browser, computer, seen, fingers, problems, watch, disconnect, update, say, close, serverPid: server.pid!, state, reconnect: async () => { middle = between(); await listen(middle, Number(new URL(relayAt).port)); } };
+    return { base, relayAt, browser, computer, seen, fingers, problems, watch, disconnect, update, say, said, follow, story, close, serverPid: server.pid!, state, reconnect: async () => { middle = between(); await listen(middle, Number(new URL(relayAt).port)); } };
   } catch (error) { await close(); throw error; }
 }
