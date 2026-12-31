@@ -1,4 +1,4 @@
-import { Component, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, inject, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -40,8 +40,10 @@ export class ChatInput {
   readonly accept = receiptFiles;
 
   readonly microphone = inject(Microphone);
+  private gone = false;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
     this.text.valueChanges
       .pipe(takeUntilDestroyed())
       .subscribe((text) => this.books.chat.draft.set(text));
@@ -90,9 +92,12 @@ export class ChatInput {
     this.sending.set(true);
     try {
       await firstValueFrom(request);
+      const { draft } = this.books.chat;
       if (this.text.value.trim() === text) this.text.setValue('');
+      // Wechselt der Nutzer sofort die Seite, gibt es dieses Feld nicht mehr, den Entwurf aber schon.
+      if (draft().trim() === text) draft.set('');
       this.books.reload(['chat']);
-      this.sent.emit();
+      if (!this.gone) this.sent.emit();
     } catch (error) {
       this.toast.error(errorMessage(error));
     } finally {

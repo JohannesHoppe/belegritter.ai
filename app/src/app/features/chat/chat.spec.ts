@@ -5,6 +5,7 @@ import type { ChatMessage, ChatPage } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_CHAT, RUNNING, connect, find, get, settle } from '../../testing';
 import { Books } from '../../data/books';
+import { UiToast } from '../../ui/toast/ui-toast';
 import { ChatPageView } from './chat';
 
 const message = (id: number, more: Partial<ChatMessage>): ChatMessage => ({
@@ -163,6 +164,21 @@ describe('Gespräch', () => {
     await settle(again);
     http.expectOne({ method: 'GET', url: '/api/chat' }).flush(NO_CHAT);
     expect(TestBed.inject(Books).chat.draft()).toBe('');
+  });
+
+  it('was abgeschickt ist, steht auch nach einem schnellen Seitenwechsel nicht mehr im Feld', async () => {
+    const { http, fixture } = await open();
+    const field = get<HTMLTextAreaElement>('chat-text');
+    field.value = 'Buch die Belege';
+    field.dispatchEvent(new Event('input'));
+    get('chat-send').click();
+    const failed = vi.spyOn(TestBed.inject(UiToast), 'error');
+    fixture.destroy();
+    http.expectOne({ method: 'POST', url: '/api/chat' }).flush(null);
+    await vi.waitFor(() => http.expectOne({ method: 'GET', url: '/api/chat' }).flush(NO_CHAT));
+    await Promise.resolve();
+    expect(TestBed.inject(Books).chat.draft()).toBe('');
+    expect(failed).not.toHaveBeenCalled();
   });
 
   it('legt angehängte Belege in den Ordner und fragt danach im Gespräch', async () => {
