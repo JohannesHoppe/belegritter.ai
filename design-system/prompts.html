@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Prompts | Design-Handbuch belegritter.ai</title>
+<meta name="description" content="Wie die Bilder und Animationen des Belegritters in Gemini und Google Flow entstehen, mit allen Prompts.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../assets/logo-klein.png" type="image/png">
+<link rel="stylesheet" href="../ds/tokens/fonts.css">
+<link rel="stylesheet" href="../ds/marke.css">
+<link rel="stylesheet" href="../ds/tokens/app.css">
+<link rel="stylesheet" href="../landing.css">
+<link rel="stylesheet" href="handbuch.css">
+</head>
+<body>
+
+<a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+
+<header class="wrap site-head hb-kopf">
+  <a class="brand" href="./" aria-label="Design-Handbuch, zur Übersicht">
+    <img src="../assets/logo.webp" width="48" height="48" alt="">
+    <span class="brand-word">Design-Handbuch</span>
+  </a>
+  <nav aria-label="Design-Handbuch">
+    <ul class="hb-nav">
+      <li><a href="./">Übersicht</a></li>
+      <li><a href="farben.html">Farben und Schrift</a></li>
+      <li><a href="bausteine.html">Bausteine</a></li>
+      <li><a href="figuren.html">Figuren</a></li>
+      <li><a href="prompts.html" aria-current="page">Prompts</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="inhalt">
+
+<section class="wrap hb-titel">
+  <h1>Prompts</h1>
+  <p class="lead">Die Zeichnungen macht Nano Banana 3 in Gemini, die Animationen Omni Flash in Google Flow. So kommst du von hier zum fertigen Bild.</p>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <h2>Ein Bild in Gemini.</h2>
+      <p class="text">Neue Bilder sollen aussehen, als kämen sie vom selben Tisch wie Ritter und Monster.</p>
+    </div>
+    <ol class="hb-schritte">
+      <li><b>Technik beschreiben</b><span class="text">Breiter Marker, der über den Rand hinausläuft, harte Schattenblöcke, weiße Lichter, weißer Rand. Die <a href="figuren.html">fünf Schritte des Stils</a> gehören in jeden Prompt, auch für Gesichter.</span></li>
+      <li><b>Bilder anhängen</b><span class="text">Worte allein ergeben eine glatte Comicfigur. Ritter oder Monster kommen immer als Anhang mit, dazu Fotos echter Markerzeichnungen, an denen man die Striche sieht.</span></li>
+      <li><b>Format fest einstellen</b><span class="text">Bildmodus, 2K, Hochformat 3:4 für Menschen, quadratisch für alles andere. Durchsichtigen Hintergrund ausdrücklich verlangen.</span></li>
+      <li><b>In kleinen Schritten verbessern</b><span class="text">Im selben Chat immer nur eine Sache ändern. Soll sich die Malweise ändern, einen neuen Chat anfangen.</span></li>
+      <li><b>In voller Größe herunterladen</b><span class="text">Ein Bildschirmfoto verliert den durchsichtigen Hintergrund. Für Webseite und Anwendung wird das Bild danach verkleinert.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="tinted">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Eine Animation in Google Flow.</h2>
+      <p class="text">Nano Banana 3 zeichnet nur Standbilder. Für Bewegung nimmt Flow unser Bild als Anfang und Ende. Einen durchsichtigen Film sagt Google nicht zu, darum steht die Szene vor Magenta, und wir stanzen den Hintergrund danach aus.</p>
+    </div>
+    <ol class="hb-schritte">
+      <li><b>Startbild vorbereiten</b><span class="text">Die fertige Zeichnung auf eine Fläche in Magenta <code>#ff00ff</code> setzen und als PNG speichern.</span></li>
+      <li><b>Projekt anlegen</b><span class="text">Auf <code>flow.google.com</code> ein Projekt öffnen, im Eingabefeld auf den Modellnamen drücken, dann <i>Video</i> und <i>Frames</i> wählen.</span></li>
+      <li><b>Start und Ende festlegen</b><span class="text">Für eine Schleife dasselbe Bild auf <i>Startbild</i> und <i>Endbild</i> ziehen.</span></li>
+      <li><b>Prompt einfügen und starten</b><span class="text">Modell Omni Flash 1.2, Format und Länge wie beim Prompt angegeben. Die Kosten in Credits stehen vorher im Eingabefeld.</span></li>
+      <li><b>Herunterladen und ablegen</b><span class="text">Ebenfalls in <code>private/design/bilder/</code>. Daraus entsteht eine durchsichtige, kleine Fassung für Webseite und Anwendung.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>So wird das Ergebnis gut.</h2>
+      <p class="text">Die Hinweise stammen aus der Hilfe von Google und aus unserem Stil.</p>
+    </div>
+    <ul class="points">
+      <li><b>Sagen, was da sein soll</b><span class="text">Nicht, was fehlen soll. Wörter wie „white background“ oder „checkerboard“ kommen nicht vor, auch nicht verneint, sonst malt das Modell genau das. <a href="https://docs.cloud.google.com/gemini/platform/models/capabilities/transparent-images">Google zu durchsichtigen Bildern</a></span></li>
+      <li><b>Farben als Wert nennen</b><span class="text">Immer die Werte aus diesem Handbuch, mit dem Schatten dazu.</span></li>
+      <li><b>Anhänge nummerieren</b><span class="text">„Image 1 is our knight.“ Dazu, was daran gleich bleiben soll.</span></li>
+      <li><b>Nachlesen, wenn etwas anders aussieht</b><span class="text"><a href="https://support.google.com/gemini/answer/14286560?hl=de">Bilder in Gemini</a>, <a href="https://support.google.com/flow/answer/16729550?hl=de">Bilder in Flow</a>, <a href="https://support.google.com/flow/answer/16353334?hl=de">Videos in Flow</a>. Stand der Schritte: 26.12.2026.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="tinted" id="prompts">
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Prompts für Animationen.</h2>
+      <p class="text">Jeder ist für sich vollständig. Ausprobiert sind sie noch nicht; was sich bewährt, wird hier nachgetragen.</p>
+    </div>
+    <article class="hb-prompt" id="prompt-1">
+      <h3>1. Animation: Der Ritter bekämpft das Bürokratiemonster</h3>
+      <p class="text">In Google Flow, <i>Video</i>, <i>Frames</i>, Modell Omni Flash 1.2, 16:9, 6 Sekunden. Startbild und Endbild sind dieselbe Datei <code>kampf-magenta.png</code>, damit der Film ohne Sprung von vorn beginnt. Diese Datei zeigt beide Figuren im Kampf auf einer Fläche in Magenta.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>A hand-drawn marker illustration comes to life. Animate only the drawing from the start frame and return to exactly the same picture at the end.
+
+ACTION, in this order:
+0 to 1 s: the knight shifts his weight and pulls the sword back a little further. His cape swings. The lever arch file head leans in and snaps its metal rings.
+1 to 3 s: the knight ducks under it and swings his sword in one wide, clean arc from right shoulder to left. The head pops off in a burst of white slips that fly up like confetti.
+3 to 5 s: two small new heads sprout from the stump, blink and look at each other. The knight lowers his sword and sighs. Then the two heads merge back into the one large head.
+5 to 6 s: both settle back into the opening pose.
+
+STYLE OF MOVEMENT: traditional limited 2D animation, drawn on twos, snappy poses, short holds, one smear of orange marker following the sword. Every frame looks like the same ink and marker drawing: black contour, white sticker outline, hard blocky shadows, flat colours. The marker patches behind the figures stay where they are and only wobble slightly.
+
+CAMERA: completely locked, no zoom, no pan, no cut. Both figures stay fully inside the picture.
+BACKGROUND: one perfectly even flat magenta #ff00ff in every frame, without shadows, light, texture or floor.
+TONE: funny and good-natured, no blood, nobody gets hurt.
+AUDIO: silent.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+    <article class="hb-prompt" id="prompt-2">
+      <h3>2. Animation: Vom Monster bleiben nur ein paar Akten</h3>
+      <p class="text">In Flow, <i>Frames</i>. Startbild: Bürokratiemonster auf Magenta. Endbild: die Akten auf Magenta. 4 Sekunden, 1:1 falls angeboten, sonst 16:9.</p>
+      <details>
+        <summary>Prompt ansehen</summary>
+        <pre>A hand-drawn marker illustration comes to life. The big paperwork hydra from the start frame collapses into the flat pile of folders and letters from the end frame.
+
+ACTION: a big rubber stamp comes down on one head after the other. Each stamped head folds up neatly and drops into the pile, and its neck of till roll unrolls and is gone. At the end only the pile of folders and letters from the end frame lies there, lifeless and still. One last sheet floats down and settles. No face, no paper ball. The pile stays in the same place during the whole film.
+
+STYLE OF MOVEMENT: traditional limited 2D animation, drawn on twos, snappy poses, short holds. Every frame looks like the same ink and marker drawing: black contour, white sticker outline, hard blocky shadows, flat colours.
+CAMERA: completely locked, no zoom, no pan, no cut.
+BACKGROUND: one perfectly even flat magenta #ff00ff in every frame, without shadows, light, texture or floor.
+AUDIO: silent.</pre>
+      </details>
+      <button class="btn btn-outline" type="button" data-kopieren hidden>Prompt kopieren</button>
+    </article>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head stack flow">
+      <p class="etikett etikett-ansehen">Vorschlag</p>
+      <h2>Abnahme.</h2>
+      <p class="text">Ein Bild ist fertig, wenn alles davon stimmt.</p>
+    </div>
+    <ul class="points">
+      <li class="text">Farbe läuft über die Kontur hinaus, dazwischen die durchgehende weiße Linie.</li>
+      <li class="text">Schatten haben harte Kanten.</li>
+      <li class="text">Ritter orange, Monster violett, Erledigtes limette.</li>
+      <li class="text">Keine lesbare Schrift, nichts angeschnitten.</li>
+      <li class="text">Der Hintergrund ist durchsichtig, kein aufgemaltes Karomuster.</li>
+      <li class="text">Im Film: Figuren verändern sich nicht, Kamera steht, Magenta bleibt gleichmäßig.</li>
+    </ul>
+  </div>
+</section>
+
+
+</main>
+
+<footer class="site-foot">
+  <span>Design-Handbuch des Belegritters</span>
+  <a href="../">Zur Webseite</a>
+  <a href="https://github.com/JohannesHoppe/belegritter.ai">GitHub</a>
+  <a href="../impressum.html">Impressum</a>
+  <a href="../datenschutz.html">Datenschutz</a>
+</footer>
+
+<script src="kopieren.js"></script>
+</body>
+</html>

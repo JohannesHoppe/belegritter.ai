@@ -1,0 +1,98 @@
+/* Landingpage und Handbuch: Namen von Material 3 (--mat-sys-*) auf den Farben aus ../marke.css, dazu die Grundregeln der Elemente. */
+
+:root {
+  color-scheme: light;
+  --mat-sys-body-medium: 400 0.875rem / 1.25rem Inter, system-ui, sans-serif;
+  --mat-sys-label-large: 600 0.875rem / 1.25rem Inter, system-ui, sans-serif;
+  --mat-sys-label-medium: 600 0.75rem / 1rem Inter, system-ui, sans-serif;
+  --mat-sys-on-surface: var(--farbe-tinte);
+  --mat-sys-on-surface-variant: var(--farbe-grau);
+  --mat-sys-outline: var(--farbe-rahmen);
+  --mat-sys-outline-variant: var(--farbe-linie);
+  --mat-sys-surface: var(--farbe-papier);
+  --mat-sys-surface-container-high: var(--farbe-flaeche-tief);
+  --mat-sys-surface-container-low: var(--farbe-flaeche);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--schrift);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--mat-sys-on-surface);
+  background-color: var(--mat-sys-surface);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 1rem 0 0.5rem;
+  font-weight: var(--schrift-titel-gewicht);
+  letter-spacing: var(--schrift-titel-abstand);
+  line-height: 1.1;
+}
+
+p,
+ul,
+ol {
+  margin: 0 0 1rem;
+}
+
+a {
+  color: var(--farbe-tinte);
+}
+
+a:hover {
+  color: var(--farbe-violett-tief);
+}
+
+img,
+svg {
+  vertical-align: middle;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+small {
+  font-size: 0.875em;
+}
+
+b,
+strong {
+  font-weight: 700;
+}
+
+hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+table {
+  border-collapse: collapse;
+}
