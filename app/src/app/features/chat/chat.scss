@@ -105,10 +105,12 @@ mat-progress-bar {
   min-width: min(60vw, 280px);
 }
 
-/* Das Eingabefeld bleibt beim Zurückblättern erreichbar. */
+/* Das Eingabefeld bleibt beim Zurückblättern erreichbar. Es liegt über den Knöpfen im Verlauf,
+   die sonst durch das Feld scheinen. */
 .composer {
   position: sticky;
   bottom: 0;
+  z-index: 1;
   display: block;
   padding: 8px 0 16px;
   background: var(--mat-sys-surface);

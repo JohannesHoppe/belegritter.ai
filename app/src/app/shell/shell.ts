@@ -18,6 +18,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/ro
 import { Books } from '../data/books';
 import { Live } from '../data/live';
 import { Viewer } from '../features/viewer/viewer';
+import { ON_PHONE } from '../phone/on-phone';
 import { readStored, writeStored } from '../shared/device-storage';
 import { UiBreakpoints } from '../ui/breakpoints';
 import { LiveAnnouncer } from './live-announcer';
@@ -25,6 +26,7 @@ import { LivePanel } from './live-panel';
 import { RecordingBar } from './recording-bar';
 import { ShellState } from './shell-state';
 import { StageBar } from './stage-bar';
+import { StageSwitch } from './stage-switch';
 import { StopButton } from './stop-button';
 import { SubscriptionBar } from './subscription-bar';
 import { TariffBar } from './tariff-bar';
@@ -34,7 +36,7 @@ interface NavSection {
   items: { label: string; icon: string; link: string; badge?: number }[];
 }
 
-/** Die Hülle: oben das Band mit der Stufe, links die Navigation (am Desktop einklappbar, darunter eine Schublade), in der Mitte die Seite, rechts die Live-Spalte. */
+/** Die Hülle: oben das Band, solange er nicht arbeitet, links die Navigation (am Desktop einklappbar, darunter eine Schublade), in der Mitte die Seite, rechts die Live-Spalte. */
 @Component({
   selector: 'app-shell',
   imports: [
@@ -49,6 +51,7 @@ interface NavSection {
     LivePanel,
     RecordingBar,
     StageBar,
+    StageSwitch,
     StopButton,
     SubscriptionBar,
     TariffBar,
@@ -61,6 +64,9 @@ export class Shell {
   readonly state = inject(ShellState);
   readonly live = inject(Live);
   private readonly books = inject(Books);
+  /** Umschalten geht nur am Rechner. */
+  readonly onPhone = inject(ON_PHONE);
+  readonly working = computed(() => this.books.stage() === 'work');
   readonly subscription = computed(() => this.books.overview.value()?.subscription);
   readonly tariff = computed(() => this.books.overview.value()?.tariff);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');

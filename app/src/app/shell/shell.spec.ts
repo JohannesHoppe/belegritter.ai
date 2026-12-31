@@ -24,6 +24,21 @@ describe('Rahmen', () => {
   });
 
   it.each([
+    ['work', 'Nur ansehen', false],
+    ['read', 'Arbeiten lassen', true],
+  ] as const)('hat bei %s genau einen Schalter: %s', async (stage, label, bar) => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    connect(stage);
+    const fixture = TestBed.createComponent(Shell);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    const switches = document.querySelectorAll('[data-testid="mode-switch"]');
+    expect(switches.length).toBe(1);
+    expect(switches[0]?.textContent).toContain(label);
+    expect(get('stage').hidden).toBe(!bar);
+  });
+
+  it.each([
     ['done', 'Fertig. Beleg buchen'],
     ['failed', 'Fertig. Fehlgeschlagen: Beleg buchen'],
   ] as const)('sagt am Ende laut an: %s', async (state, text) => {

@@ -32,7 +32,7 @@ Niemand lässt ein fremdes Programm sofort an die eigene Buchhaltung. Der Nutzer
 | **2 Nur ansehen** | Vorschläge und Berichte zum verbundenen Lexware-Konto; geschrieben wird nichts | ein Lexware-Konto |
 | **3 Arbeiten** | Hochladen, Buchen und Verknüpfen nach den Regeln aus [architektur.md](architektur.md#6-eindeutiges-selbstständig-bei-zweifeln-fragen) | bewusstes Einschalten |
 
-**Jedes Konto beginnt mit *Nur ansehen*.** Umgeschaltet wird oben im Band, und Belegritter fragt dabei einmal nach und nennt den Betrieb. Die Freigabe hängt an der Kennung, die Lexware dem Betrieb gibt, denn ein Firmenname kann doppelt vorkommen. Zurück geht es jederzeit ohne Nachfrage, nur nicht mitten in einem Auftrag. Der Server prüft die Freigabe vor jeder Änderung selbst; die Kommandozeile hält sich an dieselbe.
+**Jedes Konto beginnt mit *Nur ansehen*.** Umgeschaltet wird oben in der Anwendung, und Belegritter fragt dabei einmal nach und nennt den Betrieb. Die Freigabe hängt an der Kennung, die Lexware dem Betrieb gibt, denn ein Firmenname kann doppelt vorkommen. Zurück geht es jederzeit ohne Nachfrage, nur nicht mitten in einem Auftrag. Der Server prüft die Freigabe vor jeder Änderung selbst; die Kommandozeile hält sich an dieselbe.
 
 **Ein Testkonto ist für Belegritter ein Konto wie jedes andere.** Woran sollte er es auch erkennen. Wer erst mit Übungsbelegen in echtem Lexware Office probieren will, legt eines an: „The signup only requires email and password“, „free within 30 days“ ([Lexware-Referenz][lx-trial]).
 

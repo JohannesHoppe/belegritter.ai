@@ -84,7 +84,9 @@ before(async () => {
   assert.equal(await page.getByTestId('stage-name').innerText(), 'Nur ansehen');
   await page.getByTestId('mode-switch').click();
   await page.getByTestId('confirm-ok').click();
-  await page.getByTestId('stage-name').getByText('Arbeiten', { exact: true }).waitFor();
+  // Beim Arbeiten steht oben kein Band, nur der Weg zurück.
+  await page.getByTestId('stage').waitFor({ state: 'hidden' });
+  await page.getByTestId('mode-switch').getByText('Nur ansehen').waitFor();
 });
 after(async () => {
   if (server?.exitCode === null) { server.kill('SIGTERM'); await once(server, 'exit'); }

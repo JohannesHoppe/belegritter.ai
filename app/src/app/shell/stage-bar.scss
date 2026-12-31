@@ -15,9 +15,8 @@
   background: var(--mat-sys-surface-container-high);
 }
 
-/* Beim Arbeiten ändert sich wirklich etwas, darum fällt das Band auf. */
-:host([data-stage='work']) {
-  background: var(--farbe-orange);
+:host([hidden]) {
+  display: none;
 }
 
 /* Der Knopf steht auf wechselnden Grundfarben und übernimmt deren Schriftfarbe. */

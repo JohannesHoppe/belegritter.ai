@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { connect, find, get, overviewOf, settle } from '../testing';
 import { UiToast } from '../ui/toast/ui-toast';
 import { StageBar } from './stage-bar';
+import { StageSwitch } from './stage-switch';
 
 async function render(stage: 'practice' | 'read' | 'work') {
   const server = connect(stage);
-  const fixture = TestBed.createComponent(StageBar);
+  // Beim Arbeiten gibt es kein Band, dann steht der Schalter allein in der Kopfzeile.
+  const fixture = TestBed.createComponent<unknown>(stage === 'work' ? StageSwitch : StageBar);
   document.body.append(fixture.nativeElement);
   await fixture.whenStable();
   const click = async (testId: string) => {
@@ -30,7 +32,8 @@ describe('Nur ansehen und Arbeiten', () => {
     await settle(fixture);
     http.expectOne('/api/overview').flush(overviewOf('work'));
     await settle(fixture);
-    expect(get('stage-name').textContent).toBe('Arbeiten');
+    expect(find('stage-name')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).hidden).toBe(true);
   });
 
   it('zeigt die neue Stufe auch, wenn das Nachladen scheitert', async () => {
@@ -40,7 +43,7 @@ describe('Nur ansehen und Arbeiten', () => {
     await settle(fixture);
     http.expectOne('/api/overview').flush({}, { status: 500, statusText: '' });
     await settle(fixture);
-    expect(get('stage-name').textContent).toBe('Nur ansehen');
+    expect(get('mode-switch').textContent.trim()).toBe('Arbeiten lassen');
   });
 
   it('geht ohne Nachfrage zurück, aber nicht mitten in einer Aufgabe', async () => {

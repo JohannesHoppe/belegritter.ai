@@ -198,6 +198,8 @@ const IDEAS: Idea[] = [
   { press: 'openInvoices', text: 'Wer schuldet mir Geld?' },
   { press: 'readMonth', text: 'Wie lief der letzte Monat?' },
 ];
+/** Der heutige Tag am Ort, im Format JJJJ-MM-TT. */
+const TODAY = new Date().toLocaleDateString('sv-SE');
 const PREVIEW: SalesPreview = {
   draft: 'entwurf',
   kind: 'invoice',
@@ -219,7 +221,8 @@ const PREVIEW: SalesPreview = {
   netCents: 26150,
   taxCents: 4969,
   grossCents: 31119,
-  date: '2026-03-02',
+  date: TODAY,
+  serviceDay: TODAY,
 };
 const chat: ChatMessage[] = [];
 let followUps: FollowUpRow[] = [

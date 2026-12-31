@@ -97,6 +97,9 @@
       }
       <span class="shell-company ellipsis">{{ company() }}</span>
       <span class="shell-spacer"></span>
+      @if (working() && !onPhone) {
+        <app-stage-switch />
+      }
       @if (!state.liveOpen()) {
         @if (live.active()) {
           <app-stop-button data-testid="toolbar-stop" />
