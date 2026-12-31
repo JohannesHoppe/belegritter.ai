@@ -800,260 +800,26 @@ button:focus-visible {
   line-height: 1.5;
 }
 
-/* ---------- Anwendungsfenster ----------
-   Die Oberfläche am Rechner: links das Menü, in der Mitte das Logbuch, rechts der Browser, in
-   dem Belegritter arbeitet. Die Spalten richten sich nach der Breite des Fensters selbst. */
-.fenster-figur {
-  margin: 0;
-  container-type: inline-size;
+/* ---------- Bilder aus der Anwendung ----------
+   Am Handy steht eine eigene, schmale Aufnahme, sonst wäre die Schrift nicht zu lesen. */
+.bild {
+  max-width: 960px;
+  margin: 72px auto 0;
 }
 
-.fenster {
-  overflow: hidden;
+.head + .bild {
+  margin-top: 0;
+}
+
+.bild img {
+  display: block;
+  width: 100%;
+  height: auto;
   border: 2px solid var(--farbe-tinte);
   border-radius: var(--rundung-karte);
-  background: var(--farbe-papier);
-  font: var(--mat-sys-body-medium);
 }
 
-.menue {
-  display: none;
-  padding: 14px 12px;
-  background: var(--farbe-flaeche);
-}
-
-.menue-marke {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px 12px;
-  font-size: 1.05rem;
-}
-
-.menue span {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 9px 12px;
-}
-
-.menue svg {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  fill: var(--mat-sys-on-surface-variant);
-}
-
-.menue small,
-.live-titel {
-  padding: 10px 12px 4px;
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.live-titel {
-  display: block;
-  padding: 16px 0 0;
-}
-
-.menue .aktiv {
-  position: relative;
-  isolation: isolate;
-  font-weight: 700;
-}
-
-.menue .aktiv::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -1px -8px -1px -6px;
-  background: url('assets/marker/lang-orange.webp') center / 100% 100% no-repeat;
-}
-
-.ansicht-firma {
-  margin: -20px -20px 18px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
-  font-weight: 600;
-}
-
-.live-kopf {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1.1rem;
-}
-
-.live-kopf > strong {
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.live-jetzt {
-  margin: 26px 14px 30px;
-}
-
-.live-jetzt::before {
-  inset: -14px -20px;
-}
-
-.live-karte {
-  padding: 12px;
-  border-radius: var(--rundung-knopf);
-  background: var(--farbe-papier);
-}
-
-.live-karte > .chip-stopp {
-  margin-top: 10px;
-}
-
-.ansicht,
-.zuschauen {
-  min-width: 0;
-  padding: 20px;
-}
-
-.ansicht > h3 + .muted {
-  margin: 4px 0 14px;
-}
-
-.eintrag {
-  padding: 14px 0;
-  border-top: 1px solid var(--mat-sys-outline-variant);
-}
-
-.eintrag > * + * {
-  margin-top: 4px;
-}
-
-.eintrag-kopf {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 2px 12px;
-}
-
-.wechsel s {
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.zuschauen {
-  border-top: 1px solid var(--mat-sys-outline-variant);
-  background: var(--mat-sys-surface-container-low);
-}
-
-.browser {
-  overflow: hidden;
-  border: 1px solid var(--mat-sys-outline);
-  border-radius: var(--rundung-knopf);
-  background: var(--farbe-papier);
-}
-
-.browser-leiste {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  background: var(--farbe-flaeche-tief);
-}
-
-.browser-leiste svg {
-  width: 16px;
-  height: 16px;
-  fill: var(--mat-sys-on-surface-variant);
-}
-
-.browser-seite {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-}
-
-.browser-feld {
-  padding: 6px 10px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: var(--rundung-etikett);
-}
-
-.browser-feld small {
-  display: block;
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.browser-feld.dran {
-  border: 2px solid var(--farbe-petrol-tief);
-}
-
-.schritte {
-  margin: 14px 0;
-  padding: 0;
-  list-style: none;
-}
-
-.schritte li {
-  position: relative;
-  padding: 7px 0 7px 26px;
-}
-
-.schritte li + li {
-  border-top: 1px solid var(--mat-sys-outline-variant);
-}
-
-.schritte svg {
-  position: absolute;
-  top: 9px;
-  left: 0;
-  width: 18px;
-  height: 18px;
-  fill: var(--mat-sys-on-surface-variant);
-}
-
-.schritte .jetzt::before {
-  content: '';
-  position: absolute;
-  top: 0.85em;
-  left: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--farbe-petrol);
-}
-
-.chip-stopp {
-  display: block;
-  padding: 12px;
-  border-color: var(--farbe-rot);
-  background: var(--farbe-rot);
-  text-align: center;
-}
-
-@container (min-width: 620px) {
-  .fenster-inhalt {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  }
-
-  .zuschauen {
-    border-top: 0;
-    border-left: 1px solid var(--mat-sys-outline-variant);
-  }
-}
-
-@container (min-width: 900px) {
-  .fenster-inhalt {
-    grid-template-columns: 200px minmax(0, 1.35fr) minmax(0, 1fr);
-  }
-
-  .menue {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-}
-
-.fenster-figur + .features {
+.bild + .features {
   margin-top: clamp(36px, 5vw, 60px);
 }
 
@@ -1223,7 +989,7 @@ button:focus-visible {
     .band .features > div,
     .points li,
     .karte,
-    .fenster {
+    .bild {
       animation: einblenden cubic-bezier(0.2, 0.7, 0.3, 1) both;
       animation-timeline: view();
       animation-range: entry 0% cover 30%;
