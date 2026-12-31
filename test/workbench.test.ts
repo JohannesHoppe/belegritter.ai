@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
 import { bakery } from '../testdaten/betriebe/baeckerei.ts';
-import type { Business } from '../src/practice/business.ts';
+import { bill, type Business } from '../src/practice/business.ts';
 import { Live } from '../src/server/live.ts';
 import { openPractice } from '../src/server/practice.ts';
 import type { Job, LiveEvent } from '../src/server/protocol.ts';
@@ -139,6 +139,21 @@ test('eine Runde sieht sich neue Belege an, jeden nur einmal, und öffnet kein F
   const again = await workbench.round();
   assert.deepEqual([again.ok, again.asked, workbench.log().length], [true, 0, booked]);
   assert.equal(live.activity.browserOpen, false);
+});
+
+test('zwei neue Rechnungen desselben Handwerkers zählen für die Bauabzugsteuer zusammen, sobald er beide gelesen hat', async (t) => {
+  const painter = { supplier: 'Malerei Pinselstrich', address: 'Farbweg 1, 10001 Beispielstadt', iban: 'DE13123456780000012004' };
+  const hints = async (waiting: Business['waiting']) => {
+    const { workbench } = await open(t, { ...bakery, waiting });
+    const looked = await workbench.begin({ job: 'previewReceipts' });
+    assert.ok(looked.ok, [looked.text, ...looked.problems].join(' '));
+    return (await workbench.pitfalls()).filter((p) => p.topic === 'bauabzugsteuer').map((p) => p.text.replace(/\s/g, ' '));
+  };
+  const first = bill(painter, 9, 'PS-1', 'Malerarbeiten im Verkaufsraum', 250000), second = bill(painter, 3, 'PS-2', 'Malerarbeiten in der Backstube', 240000);
+  assert.deepEqual(await hints([first]), []);
+  const [both, ...more] = await hints([first, second]);
+  assert.match(both ?? '', /Malerei Pinselstrich.*im Jahr 2026 schon 5\.831,00 €/);
+  assert.equal(more.length, 0);
 });
 
 test('ein echter Fehler bleibt auch nach einem Stopp ein Fehler, und ein Stopp allein ist keiner', async (t) => {

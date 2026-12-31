@@ -2,6 +2,7 @@ import { countedInMonth, isCredit, isExpense, isIncome, unpaid, type Entry } fro
 import { euro, type Receipt } from './decide.ts';
 import { hasNoPrivate } from './legalForm.ts';
 import { monthLabel, shiftDay, shiftMonth } from './period.ts';
+import { companyKey } from './rules.ts';
 
 /** Etwas, das später teuer wird, wenn es niemand rechtzeitig sagt. `key` merkt sich Belegritter, damit er es nur einmal von sich aus sagt. `topic` ist das Thema zum Nachlesen. */
 export interface Pitfall { key: string; topic: string; text: string }
@@ -82,12 +83,16 @@ export function onlyPdf({ kind, supplier, date, grossCents, positions, taxOnMe, 
 const buildingWork = /(?<!\p{L})(?:bauleistung(?:en)?|(?:maler|dachdecker|dach|fliesen|estrich|putz|trockenbau|maurer|beton|zimmer|abbruch|elektro|installations|dämm|fassaden|pflaster|erd|bau|umbau|ausbau|renovierungs|sanierungs)arbeiten|(?:dach|bad|fassaden|altbau|gebäude)sanierung|(?:elektro|heizungs|sanitär)installation)(?!\p{L})/iu;
 /**
  * Wer Bauleistungen über 5.000 € im Jahr von einem Betrieb bezieht, muss 15 % für dessen Finanzamt einbehalten und haftet dafür, wenn keine Freistellungsbescheinigung vorliegt, §§ 48 und 48a EStG.
- * Nennt die Rechnung die Bescheinigung, bleibt er still, denn dann liegt sie meist bei. Mehrere kleine Rechnungen zählt er nicht zusammen, das steht im Thema.
+ * Nennt die Rechnung die Bescheinigung, bleibt er still, denn dann liegt sie meist bei. Zur Grenze zählt alles, was der Betrieb im selben Jahr berechnet hat.
  */
-export function buildingTax({ kind, supplier, date, grossCents }: Pick<Receipt, 'kind' | 'supplier' | 'date' | 'grossCents'>, text: string, today: string): Pitfall | undefined {
-  if (kind !== 'invoice' || !supplier || !date || date < shiftDay(today, -90) || (grossCents ?? 0) <= 500_000) return undefined;
+export function buildingTax({ id, kind, supplier, number, date, grossCents = 0 }: Pick<Receipt, 'id' | 'kind' | 'supplier' | 'number' | 'date' | 'grossCents'>, text: string, today: string, expenses: Entry[] = []): Pitfall | undefined {
+  if (kind !== 'invoice' || !supplier || !date || date < shiftDay(today, -90) || grossCents <= 0) return undefined;
+  // Dieselbe Rechnung liegt manchmal zweimal da und zählt trotzdem nur einmal.
+  const others = expenses.filter((e) => e.id !== id && !(number && e.number === number) && isExpense(e.type) && e.status !== 'voided' && e.date?.startsWith(date.slice(0, 4)) && companyKey(e.name) === companyKey(supplier));
+  const yearCents = grossCents + sum(others.map((e) => (isCredit(e.type) ? -1 : 1) * e.grossCents));
+  if (Math.max(grossCents, yearCents) <= 500_000) return undefined;
   if (!buildingWork.test(text) || /freistellungsbescheinigung|§ ?48 ?b/i.test(text)) return undefined;
-  return { key: `bauabzug:${supplier.toLowerCase()}:${date.slice(0, 4)}`, topic: 'bauabzugsteuer', text: `Die Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents!)} klingt nach Arbeiten an einem Gebäude. Ist das für deinen Betrieb, lass dir vor dem Bezahlen die Freistellungsbescheinigung des Handwerkers geben. Ohne sie musst du 15 % der Rechnung einbehalten und an sein Finanzamt zahlen, sonst kann das Finanzamt das Geld von dir verlangen. Hast du schon bezahlt oder bekommst du keine Bescheinigung, sprich gleich mit deinem Steuerberater.` };
+  return { key: `bauabzug:${supplier.toLowerCase()}:${date.slice(0, 4)}`, topic: 'bauabzugsteuer', text: `Die Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents)} klingt nach Arbeiten an einem Gebäude.${grossCents > 500_000 ? '' : ` Mit seinen anderen Rechnungen sind es im Jahr ${date.slice(0, 4)} schon ${euro(yearCents)}, und ab mehr als 5.000 € gilt eine besondere Regel.`} Ist das für deinen Betrieb, lass dir vor dem Bezahlen die Freistellungsbescheinigung des Handwerkers geben. Ohne sie musst du 15 % der Rechnung einbehalten und an sein Finanzamt zahlen, sonst kann das Finanzamt das Geld von dir verlangen. Hast du schon bezahlt oder bekommst du keine Bescheinigung, sprich gleich mit deinem Steuerberater.` };
 }
 
 /** Sucht in den Zahlen des Jahres nach den bekannten Fallstricken, das Dringendste zuerst, und danach, was sich in dieser Jahreszeit lohnen kann. Er schätzt nur und verweist immer an die Steuerberatung. */

@@ -149,13 +149,24 @@ test('ab 2027 fragt er bei einer Firma nach, die mehr als 250 € nur als PDF be
 });
 
 test('bei einer großen Handwerkerrechnung fragt er vor dem Bezahlen nach der Freistellungsbescheinigung', () => {
-  const bill = { kind: 'invoice', supplier: 'Dachwerk Ziegelfein GmbH', date: '2027-03-10', grossCents: 833000 } as const, today = '2027-03-15', text = 'Rechnung\nDachsanierung Werkstatt\nGesamtbetrag 8.330,00 €';
+  const bill = { id: 'b', kind: 'invoice', supplier: 'Dachwerk Ziegelfein GmbH', date: '2027-03-10', grossCents: 833000 } as const, today = '2027-03-15', text = 'Rechnung\nDachsanierung Werkstatt\nGesamtbetrag 8.330,00 €';
   const hint = buildingTax(bill, text, today)!;
   assert.match(hint.text, /Dachwerk Ziegelfein GmbH über 8\.330,00\s€.*vor dem Bezahlen.*15 %.*Steuerberater/);
   assert.deepEqual(referencesOf([hint.topic]).filter((r) => r.form).map((r) => r.address), ['https://eibe.bff-online.de/eibe/']);
   for (const work of ['Malerarbeiten im Büro', 'Elektroinstallation', 'Bauleistungen gemäß Angebot']) assert.ok(buildingTax(bill, work, today), work);
   for (const other of ['Fliesen, 40 Kartons', 'Lackierarbeiten am Transporter', 'Umbau der Webseite', 'Gartenarbeiten', `${text}\nFreistellungsbescheinigung liegt bei`]) assert.equal(buildingTax(bill, other, today), undefined, other);
   for (const other of [{ grossCents: 500000 }, { kind: 'creditNote' as const }, { date: '2026-11-01' }]) assert.equal(buildingTax({ ...bill, ...other }, text, today), undefined, JSON.stringify(other));
+});
+
+test('mehrere kleine Rechnungen desselben Handwerkers zählen für die Bauabzugsteuer zusammen', () => {
+  const bill = { id: 'b', kind: 'invoice', supplier: 'Dachwerk Ziegelfein GmbH', number: 'Z-3', date: '2027-03-10', grossCents: 200000 } as const, text = 'Dachsanierung Werkstatt';
+  const other = (more: Partial<Entry>): Entry => ({ ...entry('purchaseinvoice', 3500, '2027-02-01'), id: 'a', name: 'Dachwerk Ziegelfein GmbH', number: 'Z-2', ...more });
+  const ask = (...others: Entry[]) => buildingTax(bill, text, '2027-03-15', others);
+  assert.match(ask(other({}))!.text, /über 2\.000,00\s€.*im Jahr 2027 schon 5\.500,00\s€.*vor dem Bezahlen/);
+  assert.equal(ask(), undefined);
+  for (const quiet of [{ id: 'b' }, { number: 'Z-3' }, { status: 'voided' }, { date: '2026-12-30' }, { name: 'Malerei Pinselstrich' }, { type: 'invoice' }, { grossCents: 300000 }]) assert.equal(ask(other(quiet)), undefined, JSON.stringify(quiet));
+  assert.equal(ask(other({}), other({ id: 'c', number: 'Z-2G', type: 'purchasecreditnote', grossCents: 100000 })), undefined, 'eine Gutschrift zählt dagegen');
+  assert.doesNotMatch(buildingTax({ ...bill, grossCents: 600000 }, text, '2027-03-15', [other({})])!.text, /anderen Rechnungen/);
 });
 
 test('an Geschenke denkt er vor Weihnachten, an die Künstlersozialkasse vor dem 31. März', () => {

@@ -2646,6 +2646,14 @@ export class Workbench {
     this.#signedIn = true;
   }
 
+  /** Ungeprüfte Belege führt Lexware oft ohne Betrag oder mit einem falschen Namen. Hat Belegritter sie schon gelesen, gilt das. */
+  #asRead(): Entry[] {
+    return this.#entries.map((e) => {
+      const row = e.status === 'unchecked' ? this.#receipts.get(e.id) : undefined;
+      return row ? { ...e, name: row.supplier, grossCents: row.grossCents ?? e.grossCents, ...(row.number ? { number: row.number } : {}), ...(row.date ? { date: row.date } : {}) } : e;
+    });
+  }
+
   async #receiptsJob(write: boolean, only?: string[]): Promise<void> {
     const { live, api, rules, questions, logbook, texts, today } = this.#tools;
     this.#tools.checkReading();
@@ -2660,7 +2668,7 @@ export class Workbench {
         this.#receipts.set(row.id, row);
         for (const name of result.receipt.foreignNames ?? []) this.#strangers.add(name);
         const text = texts.ofVoucher(result.receipt.id) ?? '';
-        for (const found of [buildingTax(result.receipt, text, today()), hotelAbroad(text, today()), this.#taxFree ? undefined : onlyPdf(result.receipt)]) if (found) this.#onReceipts.set(found.key, found);
+        for (const found of [buildingTax(result.receipt, text, today(), this.#asRead()), hotelAbroad(text, today()), this.#taxFree ? undefined : onlyPdf(result.receipt)]) if (found) this.#onReceipts.set(found.key, found);
         this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });
