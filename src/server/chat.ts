@@ -397,7 +397,7 @@ export class Chat {
     await live.agent('Denkt nach', mind?.model, async (signal) => {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
-          today: today(), unasked, mutes: this.mutes, found: (topics) => { found.push(...topics); }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
+          today: today(), unasked, mutes: this.mutes, setFiler: (filer, day) => { workbench.setFiler(filer, day); }, found: (topics) => { found.push(...topics); }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
           results: () => handOver(this.#results.splice(0)),
           overheard: () => {
             const said = store.list({ limit: remembered }).filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
@@ -1549,15 +1549,20 @@ export class Chat {
     const vat = await workbench.vat(quarter ? [from, shiftMonth(from, 1), to] : [from]);
     const time = quarter ? `das ${label}` : label;
     if (vat.count === 0) return this.#say({ text: `Für ${time} gibt es keine gebuchten Belege.`, ...(vat.todos.length > 0 ? { items: cut(vat.todos) } : {}) });
+    // Im Übungsbetrieb merkt er sich keine Angaben zum echten Betrieb und fragt deshalb auch nicht.
+    const { filer, guess } = workbench.taxes(), ask = !filer && workbench.stage !== 'practice', advisor = filer === 'advisor';
+    const before = advisor ? 'Bevor deine Kanzlei die Zahlen bekommt' : filer === 'elster' ? 'Bevor du sie bei ELSTER abgibst' : 'Bevor du die Umsatzsteuer in Lexware abgibst';
+    const clear = advisor ? 'Deine Kanzlei kann die Daten haben, sie gibt die Voranmeldung ab.' : `Abgeben kann ich sie nicht, das machst du ${filer === 'elster' ? 'bei ELSTER' : 'in Lexware'}.`;
     const sum = vat.vatCents >= 0 ? `gehen geschätzt ${euro(vat.vatCents)} ans Finanzamt` : `kommen geschätzt ${euro(-vat.vatCents)} vom Finanzamt zurück`, open = vat.todos.length > 0;
     this.#say({
       // Die Antwort steht vorn. Ohne Tageseinnahmen gäbe es nur eine falsche Zahl, deshalb steht dann keine da.
       text: vat.withoutTakings ? `Wie viel Umsatzsteuer für ${time} ans Finanzamt geht, kann ich noch nicht sagen, denn deine Tageseinnahmen sind noch nicht gebucht.${open ? ' Vor dem Abgeben ist noch offen:' : ''}`
-        : `Für ${time} ${sum}, nach heutigem Stand.${open ? ' Bevor du die Umsatzsteuer in Lexware abgibst, ist noch etwas offen:' : ' Offenes habe ich nichts gefunden. Abgeben kann ich sie nicht, das machst du in Lexware.'}`,
+        : `Für ${time} ${sum}, nach heutigem Stand.${open ? ` ${before}, ist noch etwas offen:` : ` Offenes habe ich nichts gefunden. ${clear}`}`,
       items: [
         ...cut(vat.todos), ...(vat.withoutTakings ? [] : [`Umsatzsteuer aus Einnahmen: ${euro(vat.incomeTaxCents)}, aus Ausgaben: ${euro(vat.expenseTaxCents)}`,
           'Ich schätze nach Belegdatum. Zählt bei dir der Tag der Zahlung oder hast du Belege aus dem Ausland, kommt Lexware auf andere Zahlen.']),
-        'Mit dem Abgeben schreibt Lexware alle Buchungen dieser Zeit fest.',
+        filer === 'advisor' || filer === 'elster' ? 'Gib mir danach bitte das PDF der Voranmeldung. Es ist der Beleg für die Zahlung ans Finanzamt.' : 'Gibst du sie in Lexware ab, schreibt Lexware alle Buchungen dieser Zeit fest.',
+        ...(ask ? [`Sag mir bitte noch einmal kurz: Wer gibt deine Voranmeldung ab, dein Steuerberater, du mit Lexware oder du bei ELSTER?${guess === 'advisor' ? ' Ich vermute, dein Steuerberater, denn du exportierst die Monate für ihn.' : ''} Dann richte ich mich danach.`] : []),
       ],
     });
   }

@@ -509,7 +509,7 @@ export function overviewOf(w: World): Overview {
     late: {
       rows: [
         {
-          id: 'l1',
+          id: 'rate:income:2026-12-10',
           tax: true,
           text: 'Finanzamt Musterstadt, 4. Quartal: 1.840,00 €, fällig war der 10.12.2026',
         },

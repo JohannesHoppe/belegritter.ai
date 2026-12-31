@@ -1,9 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import type { FindingRow, InvoiceRow } from '@protocol';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
+import { ON_PHONE } from '../../phone/on-phone';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiCol, UiRowLead } from '../../ui/data-list/ui-col';
@@ -16,9 +18,10 @@ import { ShowButtons } from '../viewer/show-buttons';
 import { ShowButton } from '../viewer/show-button';
 import { Binder } from './binder';
 import { MonthReport } from './month-report';
+import { TaxPlan } from './tax-plan';
 import { SentenceSheet, type SentenceTopic } from '../shared/sentence-sheet';
 
-type View = 'invoices' | 'month' | 'findings' | 'binder';
+type View = 'invoices' | 'month' | 'findings' | 'binder' | 'taxes';
 
 const KINDS: Record<FindingRow['kind'], string> = {
   contacts: 'Kontakt',
@@ -44,6 +47,7 @@ const KINDS: Record<FindingRow['kind'], string> = {
     LoadError,
     MonthReport,
     Binder,
+    TaxPlan,
   ],
   templateUrl: './reports.html',
   styleUrl: './reports.scss',
@@ -60,8 +64,15 @@ export class ReportsPage {
     { key: 'month', label: 'Monat' },
     { key: 'findings', label: 'Bestand' },
     { key: 'binder', label: 'Mappe' },
+    // Was hier steht, ändert der Nutzer am Rechner.
+    ...(inject(ON_PHONE) ? [] : [{ key: 'taxes' as const, label: 'Steuern' }]),
   ];
-  readonly view = signal<View>('invoices');
+  /** Die Übersicht führt mit `?ansicht=steuern` gleich zu den Terminen. */
+  readonly view = signal<View>(
+    inject(ActivatedRoute).snapshot.queryParamMap.get('ansicht') === 'steuern' && !inject(ON_PHONE)
+      ? 'taxes'
+      : 'invoices',
+  );
 
   readonly invoices = computed(() => this.books.reports.value()?.invoices ?? []);
   readonly findings = computed(() => this.books.reports.value()?.findings);

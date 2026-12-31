@@ -31,6 +31,8 @@ import type {
   Stage,
   Step,
   NewBusiness,
+  NewTaxes,
+  TaxInfo,
 } from '../../src/server/protocol.ts';
 import { samplePdf } from './paper.ts';
 import { createWorld, overviewOf, type Scene } from './data.ts';
@@ -52,6 +54,29 @@ const usualPrompt = `Du bist der Belegritter, der Assistent eines kleinen Betrie
 So arbeitest du:
 ${Array.from({ length: 24 }, (_, i) => `- Erfundene Anweisung ${i + 1}, damit das Feld so voll ist wie das echte.`).join('\n')}`;
 let prompt = usualPrompt;
+let taxes: TaxInfo = {
+  year: '2026',
+  days: {
+    '2026': {
+      income: ['2026-03-10', '2026-06-10', '2026-09-10', '2026-12-10'],
+      trade: ['2026-02-16', '2026-05-15', '2026-08-17', '2026-11-16'],
+    },
+    '2027': {
+      income: ['2027-03-10', '2027-06-10', '2027-09-10', '2027-12-10'],
+      trade: ['2027-02-15', '2027-05-18', '2027-08-16', '2027-11-15'],
+    },
+  },
+  rates: [
+    { tax: 'income', day: '2026-03-10', cents: 184_000, state: 'paid' },
+    { tax: 'income', day: '2026-06-10', cents: 184_000, state: 'late' },
+    { tax: 'income', day: '2026-09-10', cents: 184_000, state: 'open' },
+    { tax: 'income', day: '2026-12-10', cents: 184_000, state: 'open' },
+  ],
+  guess: 'advisor',
+  company: false,
+  trade: true,
+  vat: true,
+};
 let business: NewBusiness = { trades: [], text: '' };
 const businessChoices = [
   { id: 'handwerk', name: 'Handwerk' },
@@ -843,6 +868,21 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
         );
       world.inbox.waiting = [...world.inbox.waiting, name];
       return void json(world.inbox, 201);
+    }
+    case 'GET /api/taxes':
+      return void json(taxes);
+    case 'POST /api/taxes': {
+      const { year, rates, filer } = (await body(req)) as unknown as NewTaxes;
+      taxes = {
+        ...taxes,
+        year,
+        rates: [
+          ...taxes.rates.filter((r) => !r.day.startsWith(year)),
+          ...rates.map((r) => ({ ...r, state: 'open' as const })),
+        ],
+        ...(filer ? { filer } : {}),
+      };
+      return void json(taxes);
     }
     case 'GET /api/reports':
       return void json(world.reports);

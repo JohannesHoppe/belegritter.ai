@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 87 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 88 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -40,6 +40,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn eine Zahlung nur einen Teil eines Belegs deckt oder mehrere Zahlungen zusammen einen Beleg bezahlen:** Nimm für jede einzelne „zahlung_zuordnen“, die älteste zuerst.
 - **Wenn eine Zahlung mehrere Belege auf einmal bezahlt:** Nimm einmal „zahlung_zuordnen“ mit allen Nummern. Geht es nicht genau auf, fehlt vielleicht ein Beleg oder eine Gutschrift. Frag danach, statt zu raten.
 - **Wenn an einer Zahlung ein kleiner Betrag fehlt:** Frag, ob es Skonto ist. Sagt der Nutzer Ja oder steht Skonto im Verwendungszweck oder auf dem Beleg, nimm „zahlung_zuordnen“ mit skonto. Fehlt mehr als üblich, steckt meist ein Guthaben oder eine Gutschrift dahinter.
+- **Wenn der Nutzer seine Vorauszahlungen zur Einkommensteuer oder Gewerbesteuer eintragen oder ändern will oder dazu einen Bescheid hat:** Schick ihn auf dem Rechner zu Berichte und dort zu Steuern. Da stehen je Steuer vier Felder für Termin und Betrag. Danach achtest du auf die Termine. Eintragen kannst du sie nicht selbst.
 - **Wenn zu einer Zahlung der Beleg fehlt:** Zeig mit „starten“ und umsaetze_lesen, was fehlt, und biete dann postfach_durchsuchen oder amazon_durchsuchen an. Gibt es gar keinen Beleg, nimm „ohne_beleg_buchen“, aber nur für Kontogebühren, Steuern und Privates. Hat der Nutzer die Voranmeldung über Lexware abgegeben, liegt dort schon ein Beleg für die Umsatzsteuer, dann ordnest du die Abbuchung mit „zahlung_zuordnen“ zu.
 - **Wenn der Nutzer etwas gekauft hat und es dazu keinen Beleg gibt, weil er verloren ging oder nie einer kam:** Schreib ihm mit „eigenbeleg“ einen. Kann der Händler den Beleg noch einmal schicken, rate dazu. Frag nach dem Grund, statt dir einen auszudenken. Nach dem Tag frag ebenso, und sag nicht, wo er steht, wenn du die Unterlage nicht gelesen hast. Ist er gebucht, trag die Zahlung ein: aus der Kasse mit „kasse_eintragen“, vom Geschäftskonto mit „zahlung_zuordnen“, aus eigener Tasche mit „privat_bezahlt“.
 - **Wenn der Nutzer fragt, ob etwas künftig von selbst läuft oder ob du ihn wieder fragst:** Sieh immer zuerst mit „regeln“ nach, auch wenn er nur einen Namen nennt. Bucht dort eine Regel ohne Rückfrage, beginn mit Ja. Eine Serienrechnung meint er nur, wenn es um Rechnungen an einen Kunden geht.
@@ -1107,6 +1108,17 @@ Stellt ab, dass du etwas von dir aus vorschlägst, oder stellt es wieder an. Nim
 |---|---|---|
 | `was` | Liste: `erinnerung`, `rechnung`, `storno`, `gutschrift`, `ausbuchen`, `verschicken`, `tipps` | Nur, was er nennt. Will er gar keine Vorschläge mehr, nenn alle |
 | `wieder` | ja oder nein | true: wieder vorschlagen |
+
+## voranmeldung_merken
+
+Merkt sich, wer die Umsatzsteuer-Voranmeldung abgibt. Nimm es, sobald der Nutzer das sagt, auch nebenbei, und wenn es sich ändert. „merken“ reicht dafür nicht. Rate nie: Weißt du es nicht, frag.
+
+**Wirkung:** Hält etwas auf diesem Rechner fest.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `wer` | `steuerberater`, `lexware`, `elster` | steuerberater: die Kanzlei gibt sie ab. lexware oder elster: der Nutzer selbst |
+| `bisTag` | ganze Zahl, ab 1, bis 28 | Nur beim Steuerberater und nur, wenn der Nutzer es sagt: bis zu welchem Tag im Monat die Kanzlei die Daten haben will |
 
 ## merken
 

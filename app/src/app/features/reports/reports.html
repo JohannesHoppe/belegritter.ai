@@ -22,6 +22,9 @@
   </div>
 
   @switch (view()) {
+    @case ('taxes') {
+      <app-tax-plan />
+    }
     @case ('invoices') {
       <div class="section-actions">
         <button

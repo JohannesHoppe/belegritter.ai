@@ -11,7 +11,7 @@ import { Chat } from '../src/server/chat.ts';
 import { serve } from '../src/server/http.ts';
 import { Live, watchedApi } from '../src/server/live.ts';
 import { Postbox } from '../src/server/postbox.ts';
-import type { AiChoices, Prompt, BusinessInfo } from '../src/server/protocol.ts';
+import type { AiChoices, Prompt, BusinessInfo, TaxInfo } from '../src/server/protocol.ts';
 import { Thinker } from '../src/server/thinker.ts';
 import { OwnStore } from '../src/storage/ownStore.ts';
 import { AboutStore } from '../src/server/aboutStore.ts';
@@ -54,8 +54,9 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }) as object).concat(more);
   let seen = 0;
   let reminded = false;
+  const taxes = new OwnStore(':memory:', 'taxes');
   const restart = () => new Workbench({
-    ...stores, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, taxes, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
@@ -362,7 +363,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 const harmless = [
   'pitfalls', 'look', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'taxFree', 'spent', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
   'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
-  'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
+  'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'taxes', 'setTaxes', 'setFiler', 'taxNotices', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',
 ];
@@ -515,7 +516,7 @@ test('verlässt der Rechner den Betrieb, endet der offene Strom des Handys, und 
 
 test('was am Rechner bleibt, erreicht kein Handy, weder über die Liste noch am Server', async (t) => {
   const { phone, stores } = await setUp(t, { mode: 'read' });
-  for (const area of ['mode', 'setup', 'phones', 'assistant', 'mail', 'prompt', 'business', 'subscription', 'reports', 'paypal']) {
+  for (const area of ['mode', 'setup', 'phones', 'assistant', 'mail', 'prompt', 'business', 'subscription', 'reports', 'taxes', 'paypal']) {
     for (const path of [`/api/${area}`, `/api/${area}/x`]) for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
       assert.equal(phonePath(method, path), undefined, `${method} ${path}`);
       assert.equal((await phone(method, path, { mode: 'work' })).status, 403, `${method} ${path}`);
@@ -717,6 +718,22 @@ test('Betriebsart: eine Auswahl, eigene Worte, und nur was es gibt', async (t) =
   assert.equal((await send({ trades: ['raumfahrt'], text: '' })).status, 400);
   assert.equal((await send({ trades: [], text: '' })).status, 200);
   assert.deepEqual(await get('/api/business'), { trades: [], text: '', choices });
+});
+
+test('Steuertermine: vier je Steuer, ein Jahr ersetzt nur sich selbst, und Falsches kommt nicht hinein', async (t) => {
+  const { get, call } = await setUp(t), send = (body: unknown) => call('/api/taxes', { method: 'POST', body });
+  const first = await get('/api/taxes') as TaxInfo;
+  assert.equal(first.year, '2027', 'nach dem letzten Termin im Dezember geht es ums nächste Jahr');
+  assert.deepEqual(first.days['2027']!.income, ['2027-03-10', '2027-06-10', '2027-09-10', '2027-12-10']);
+  assert.deepEqual([first.rates, first.filer], [[], undefined]);
+  const rate = { tax: 'income', day: '2026-12-10', cents: 50_000 };
+  assert.equal((await send({ year: '2026', rates: [rate], filer: 'advisor' })).status, 200);
+  assert.equal((await send({ year: '2027', rates: [{ ...rate, day: '2027-03-10' }], filer: 'advisor' })).status, 200);
+  const both = await get('/api/taxes') as TaxInfo;
+  assert.deepEqual([both.rates.map((r) => r.day), both.filer], [['2026-12-10', '2027-03-10'], 'advisor']);
+  assert.equal((await send({ year: '2027', rates: [] })).status, 200);
+  assert.deepEqual((await get('/api/taxes') as TaxInfo).rates.map((r) => r.day), ['2026-12-10']);
+  for (const wrong of [{ year: '2027', rates: [rate] }, { year: '2026', rates: [{ ...rate, cents: 0 }] }, { year: '2026', rates: [{ ...rate, cents: 1.5 }] }, { year: '2026', rates: [{ ...rate, day: '2026-02-30' }] }, { year: '2026', rates: [], filer: 'bank' }]) assert.equal((await send(wrong)).status, 400, JSON.stringify(wrong));
 });
 
 test('Startprompt: vorausgefüllt, änderbar, und ein leeres Feld heißt zurück zum Standard', async (t) => {

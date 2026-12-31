@@ -50,6 +50,8 @@ const taxShare = z.strictObject({ incomeTaxPercent: z.int().min(0).max(99).nulla
 const newKey = z.strictObject({ key: z.string().trim().regex(/^[\x21-\x7e]{10,500}$/).optional() });
 const newMind = z.strictObject({ provider: z.enum([...cloudIds, 'local']), model: z.string().trim().regex(/^[\w.:/@-]{1,120}$/), key: newKey.shape.key, agreed: z.literal(true) });
 const newBusiness = z.strictObject({ trades: z.array(z.enum(tradeNames)).max(tradeNames.length), text: z.string().trim().max(2000) });
+/** Vier Termine je Steuer. Eine leere Rate schickt die Oberfläche nicht mit. */
+const newTaxes = z.strictObject({ year: z.string().regex(/^20\d\d$/), filer: z.enum(['advisor', 'lexware', 'elster']).optional(), handoverDay: z.int().min(1).max(28).optional(), rates: z.array(z.strictObject({ tax: z.enum(['income', 'trade']), day: z.iso.date(), cents: z.int().positive().max(1_000_000_000), paid: z.literal(true).optional() })).max(8) }).refine((t) => t.rates.every((r) => r.day.startsWith(t.year)), 'Der Termin liegt nicht in diesem Jahr.');
 const newPrompt = z.strictObject({ text: z.string().trim().max(20_000) });
 const mode = z.strictObject({ mode: z.enum(['read', 'work']) });
 /** Fünf Minuten Ton und etwas Luft: zwei Byte je Messwert, 16.000 in der Sekunde. */
@@ -170,6 +172,8 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
       case 'POST prompt': return json(thinker.instruct(newPrompt.parse(await body(req, 100_000)).text));
       case 'GET business': return json(about().info);
       case 'POST business': return json(about().tell(newBusiness.parse(await body(req, 20_000))));
+      case 'GET taxes': return json(workbench.taxes());
+      case 'POST taxes': return json(workbench.setTaxes(newTaxes.parse(await body(req))));
       case 'GET requests': return json(thinker.requests(sentFilter.parse(Object.fromEntries(url.searchParams)).before));
       case 'GET requests/:id': return json({ text: thinker.sent(number()) });
       case 'GET reports': return json(workbench.reports());

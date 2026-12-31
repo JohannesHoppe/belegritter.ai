@@ -146,6 +146,7 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     bookTransits: async (pairs: string[][], enter: boolean) => { did.push(`transit ${pairs.map((p) => p.join('+')).join()}${enter ? ' mit Kasse' : ''}`); return outcome.ok ? { done: pairs.length } : { done: 0, problem: outcome.text }; },
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
     fetchBwa: async ({ label }: { label: string }) => { did.push(`bwa ${label}`); return { label, file: '/Belege/auswertungen/BWA.pdf', sums: ['Summe der Betriebsausgaben: 39,90 €'] }; },
+    taxes: () => ({}),
     vat: async (months: string[]) => { did.push(`vat ${months.join()}`); return { count: 3, incomeTaxCents: 1900, expenseTaxCents: 2500, vatCents: -600, todos: months.length === 1 ? ['2 Belege sind noch nicht gebucht.'] : [] }; },
     planStanding: async (wish: object) => { did.push('planStanding'); return { ...wish, supplier: 'Hausverwaltung Zinne GmbH', account: 'Miete (6310)', tax: '19%' }; },
     planTransfers: async (name?: string) => ({ left: 0, rows: transferRows().filter((r) => !name || r.supplier === name) }),
@@ -1778,7 +1779,7 @@ test('Umsatzsteuer vorbereiten: erst die Antwort, dann was fehlt, abgeben muss d
   const { order, did, last } = setUp(t, { stage: 'read' });
   await order({ command: 'prepareVat', period: { from: '2026-11', to: '2026-11' } });
   assert.match(last().text, /^Für November 2026 kommen geschätzt 6,00.€ vom Finanzamt zurück, nach heutigem Stand\. Bevor du .* abgibst/);
-  assert.match(last().items!.join('\n'), /^2 Belege[^]*aus Einnahmen: 19,00.€, aus Ausgaben: 25,00.€[^]*fest\.$/);
+  assert.match(last().items!.join('\n'), /^2 Belege[^]*aus Einnahmen: 19,00.€, aus Ausgaben: 25,00.€[^]*fest\.\nSag mir bitte noch .*Wer gibt deine Voranmeldung ab.*danach\.$/);
   await order({ command: 'prepareVat', period: { from: '2026-07', to: '2026-09' } });
   assert.match(last().text, /^Für das 3\. Quartal 2026 .* nach heutigem Stand\. Offenes habe ich nichts gefunden\. Abgeben kann ich sie nicht/);
   await order({ command: 'prepareVat', period: { from: '2026-12', to: '2026-12' } });
@@ -1786,6 +1787,18 @@ test('Umsatzsteuer vorbereiten: erst die Antwort, dann was fehlt, abgeben muss d
   await order({ command: 'prepareVat', period: { from: '2025-01', to: '2025-12' } });
   assert.match(last().text, /einen Monat oder ein Quartal/);
   assert.deepEqual(did, ['vat 2026-11', 'vat 2026-07,2026-08,2026-09']);
+});
+
+test('Umsatzsteuer vorbereiten: gibt die Kanzlei ab, redet er nicht vom Abgeben und fragt nicht noch einmal', async (t) => {
+  for (const [filer, before, clear] of [['advisor', 'Bevor deine Kanzlei die Zahlen bekommt', 'sie gibt die Voranmeldung ab'], ['elster', 'Bevor du sie bei ELSTER abgibst', 'das machst du bei ELSTER']] as const) {
+    const { workbench, order, last } = setUp(t);
+    Object.assign(workbench, { taxes: () => ({ filer }) });
+    await order({ command: 'prepareVat', period: { from: '2026-11', to: '2026-11' } });
+    assert.ok(last().text.includes(before), last().text);
+    assert.match(last().items!.at(-1)!, /PDF der Voranmeldung/);
+    await order({ command: 'prepareVat', period: { from: '2026-07', to: '2026-09' } });
+    assert.ok(last().text.includes(clear), last().text);
+  }
 });
 
 test('ohne Tageseinnahmen nennt er keine Erstattung', async (t) => {

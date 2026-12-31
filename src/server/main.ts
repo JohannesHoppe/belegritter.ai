@@ -81,7 +81,7 @@ try {
   const models = env.BELEGRITTER_MODELLE ?? defaultModelDir();
   const today = () => dayOf();
   const localServers = env.BELEGRITTER_MODELL_URL ? [env.BELEGRITTER_MODELL_URL] : usualServers;
-  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), tariff = new OwnStore(path, 'tariff'), license = new OwnStore(path, 'license'), ports = new OwnStore(path, 'port'), about = new AboutStore(business);
+  const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), tariff = new OwnStore(path, 'tariff'), license = new OwnStore(path, 'license'), ports = new OwnStore(path, 'port'), taxes = new OwnStore(path, 'taxes'), about = new AboutStore(business);
   const usualInbox = settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox(), inboxNow = () => env.BELEGRITTER_ORDNER ?? folders.own ?? usualInbox;
   const subscription = new Subscription({ store: license, shop: shopFrom(env), today });
   const thinker = new Thinker({
@@ -107,7 +107,7 @@ try {
   // Ohne die Verschlüsselung des Betriebssystems gelten Kopplungen nur bis zum Beenden.
   const phones = new Phones({ addresses: phoneAddresses(env), store: shell && !env.BELEGRITTER_KEY_FILE ? shellPhones(shell) : memoryPhones(), changed: () => live.send({ type: 'changed', what: ['phones'] }) });
   const workbench = watch(new Workbench({
-    ...stores, company, tariff, subscription, shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
+    ...stores, company, taxes, tariff, subscription, shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());
       if (chosen) folders.own = await folderIn(chosen);
     } : undefined, api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),

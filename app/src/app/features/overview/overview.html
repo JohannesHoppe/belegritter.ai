@@ -34,6 +34,19 @@
         <a matButton="outlined" class="way" routerLink="/umsaetze"
           >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
         /></a>
+        @if (lateRate()) {
+          <a
+            matButton="outlined"
+            class="way"
+            routerLink="/berichte"
+            [queryParams]="{ ansicht: 'steuern' }"
+            data-testid="late-rates"
+            >Zu deinen Steuerterminen<mat-icon
+              iconPositionEnd
+              svgIcon="arrow_forward"
+              aria-hidden="true"
+          /></a>
+        }
       </section>
     }
     <section class="arena" data-testid="arena">

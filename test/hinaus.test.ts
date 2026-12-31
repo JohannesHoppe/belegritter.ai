@@ -58,14 +58,14 @@ async function sentAfter(name: string, over: Partial<Turn>): Promise<string> {
     pitfalls: async () => [{ topic: 'steuer_ruecklage', text: secret }], categories: async () => [secret], rules: () => [{ text: secret, meaning: secret, autonomous: true }], search: () => [{ by: 'user', text: secret }],
     questions: { left: () => [{ supplier: secret, number: secret, reason: secret }], list: () => [{ id: 1, supplier: secret, number: secret, doubts: [secret] }], book: async () => shown, bookUsual: async () => shown, tell: async () => shown, askAgain: () => 1, leave: async () => 1, send: async () => shown },
     plan: { keep: () => [secret], finish: () => [secret] }, works: { list: () => [{ id: 'x', text: secret, state: secret }], withdraw: () => secret, accept: async () => [{ text: secret, waiting: false }], goOn: () => secret },
-    followUps: { list: () => [{ id: 1, day: '2027-01-09', text: secret }], add: () => {}, remove: () => true }, mutes: { list: () => [], set: () => {} }, signal: new AbortController().signal, ...over,
+    followUps: { list: () => [{ id: 1, day: '2027-01-09', text: secret }], add: () => {}, remove: () => true }, mutes: { list: () => [], set: () => {} }, setFiler: () => {}, signal: new AbortController().signal, ...over,
   } as Turn);
   assert.equal(requests.length, 2, name);
   return requests[1]!;
 }
 
 /** Gibt nur Zahlen oder Festes zurück, nie Text aus Belegen, Kontakten oder dem Gespräch. */
-const plainAnswers = ['rueckfrage_lassen', 'rueckfrage_zurueckholen', 'wiedervorlage', 'vorschlaege_abstellen', 'rechnen', 'datum', 'nachschlagen'];
+const plainAnswers = ['rueckfrage_lassen', 'rueckfrage_zurueckholen', 'wiedervorlage', 'vorschlaege_abstellen', 'voranmeldung_merken', 'rechnen', 'datum', 'nachschlagen'];
 
 for (const name of Object.keys(tools)) test(`${name}: Person, Mail, Telefon und Konto bleiben auf dem Rechner`, async () => {
   const sent = await sentAfter(name, {});

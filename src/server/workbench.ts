@@ -42,6 +42,9 @@ import { cashSideOf, findTransit, near, otherSide, type Transit, transitAccount 
 import { catalog } from '../core/catalog.ts';
 import { findMissing } from '../core/expected.ts';
 import { lateBills } from '../core/late.ts';
+import { handoverNotice, plannedDays, taxNotices, type TaxNotice } from '../core/taxNotices.ts';
+import { readAccountMoney } from '../lexware/accountMoney.ts';
+import { dueTaxes, lateRates, rateDays, rateStates, type Filer, type RatedRate, type TaxPlan } from '../core/taxPlan.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
@@ -122,7 +125,7 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, type Live } from './live.ts';
 import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
-import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TransactionRow, Task, Viewable } from './protocol.ts';
+import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TaxInfo, NewTaxes, TransactionRow, Task, Viewable } from './protocol.ts';
 import { documentLabel, readDetails, readFileOf, readFiles, readSold, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
@@ -151,6 +154,8 @@ export interface Tools {
   permissions: Pick<PermissionStore, 'mayWork' | 'set' | 'taxNumber'>;
   /** Merkt sich, was in den Einstellungen von Lexware über den Betrieb steht. Fehlt er, liest er dort nicht nach. */
   company?: Pick<OwnStore, 'own'>;
+  /** Die Vorauszahlungen laut Bescheid und wer die Voranmeldung abgibt. */
+  taxes?: Pick<OwnStore, 'own'>;
   /** Welche Version von Lexware Office gebucht ist. Fehlt es, prüft er sie nicht. */
   tariff?: Pick<OwnStore, 'own'>;
   /** Die Kategorien schon gelesener Belege. Fehlt es, merkt er sie sich nur bis zum Beenden. */
@@ -259,6 +264,8 @@ export class Workbench {
   #looked = new Set<string>();
   #transactions: Payment[] = [];
   #transactionsRead = false;
+  /** Das meiste Geld auf einem einzelnen Bankkonto, wie Lexware es an diesem Tag zeigt. */
+  #money: { cents: number; day: string } | undefined;
   #nextSuggestion = catalog.length + 1;
   /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
   /** Was eine mögliche Schlussrechnung selbst über Steuer und Abschläge sagt. Eine fertige Rechnung ändert sich nicht mehr, deshalb reicht einmal lesen. */
@@ -394,14 +401,19 @@ export class Workbench {
     live.send({ type: 'changed', what: ['overview', 'reports'] });
   }
 
+  /** Offene Eingangsrechnungen, und davon die, die der Nutzer selbst überweisen muss. */
+  #owing() {
+    const how = (e: Entry) => howPaid(this.#tools.texts.ofVoucher(e.id) ?? ''), owing = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0 && !this.#debitFor(e.id));
+    return { how, owing, bills: owing.filter((e) => !['debit', 'paid'].includes(how(e))) };
+  }
+
   overview(): Overview {
     const done = this.#log().filter((e) => e.outcome === 'done');
     const asked = this.#asked(), asks = this.#tools.questions.open(), fraud = asks.filter(({ decision }) => decision.questions.some((q) => q.reason === 'iban')).length;
     const paid = done.filter((e) => 'voucherId' in e && ('paidBy' in e || e.after.status === 'paid'));
     // Eine Sammelzahlung erledigt mehrere Belege und ist trotzdem ein Umsatz.
     const settled = new Set(done.flatMap((e) => ('transaction' in e ? [e.transaction.id] : 'paidBy' in e && e.paidBy ? [e.paidBy] : [])));
-    const how = (e: Entry) => howPaid(this.#tools.texts.ofVoucher(e.id) ?? ''), owing = this.#entries.filter((e) => e.type === 'purchaseinvoice' && unpaid.includes(e.status) && (e.openCents ?? 0) > 0 && !this.#debitFor(e.id));
-    const bills = owing.filter((e) => !['debit', 'paid'].includes(how(e)));
+    const { how, owing, bills } = this.#owing();
     // An der Tankstelle oder Kasse ist bezahlt. Womit, weiß ohne Umsatz nur der Nutzer, und bis dahin gilt der Beleg in Lexware als offen.
     const untraced = this.#transactionsRead ? [...Map.groupBy(owing.filter((e) => how(e) === 'paid'), (e) => e.name)] : [];
     const [rests, whole] = [true, false].map((rest) => bills.filter((e) => (e.openCents ?? 0) < Math.abs(e.grossCents) === rest)) as [Entry[], Entry[]], owed = (e: Entry) => `${[e.name, e.number].filter(Boolean).join(', ')}: ${euro(e.openCents ?? 0)}`;
@@ -409,8 +421,80 @@ export class Workbench {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}), ...(this.#tools.subscription?.notice ? { subscription: this.#tools.subscription.notice } : {}),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: asks.length, ...(fraud > 0 ? { fraud } : {}), transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
-      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, late: lateBills(whole, this.#tools.today()), missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
+      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, late: this.#late(whole), missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
     };
+  }
+
+  get #taxPlan(): TaxPlan {
+    const own = this.#tools.taxes?.own;
+    return own === undefined ? { rates: [] } : JSON.parse(own) as TaxPlan;
+  }
+
+  #rated(): RatedRate[] {
+    const lines = this.#transactions.map((r) => r.transaction);
+    return rateStates(this.#taxPlan, lines, this.#entries, this.#tools.today(), lines.map((l) => l.date).sort().at(-1));
+  }
+
+  #dueTaxes(): ReturnType<typeof dueTaxes> {
+    return dueTaxes(this.#rated(), this.#owing().bills, isCorporation(this.#form)).map((d) => (/umsatzsteuer|voranmeldung/i.test(this.#tools.texts.ofVoucher(d.id) ?? '') ? { ...d, vat: true as const } : d));
+  }
+
+  /** Was zu Steuern und zur Kanzlei ansteht. Vom Kontostand geht ab, was in den nächsten Tagen ohnehin fällig wird. */
+  taxNotices(): TaxNotice[] {
+    const today = this.#tools.today(), until = shiftDay(today, plannedDays), due = this.#dueTaxes(), known = new Set(due.map((d) => d.id)), { filer, handoverDay } = this.#taxPlan;
+    const planned = [...due.map((d) => ({ day: d.day, cents: d.cents })), ...this.#owing().bills.filter((e) => e.due && !known.has(e.id)).map((e) => ({ day: e.due!.slice(0, 10), cents: e.openCents ?? 0 }))].filter((p) => p.day >= today && p.day <= until).reduce((sum, p) => sum + p.cents, 0);
+    const money = this.#money?.day === today ? this.#money.cents - planned : undefined;
+    return [...taxNotices(due, today, money), ...(filer === 'advisor' ? handoverNotice(handoverDay, today, (month) => this.#log().some((e) => 'month' in e && e.month === month && e.outcome === 'done')) : [])];
+  }
+
+  /** Nur solange eine Steuer offen ist, braucht er den Kontostand. */
+  async #readMoney(page: Page): Promise<void> {
+    const today = this.#tools.today();
+    if (!this.#dueTaxes().some((d) => d.day < today)) return;
+    try {
+      const cents = await this.#tools.live.step('browser', 'Ich sehe nach dem Kontostand.', () => readAccountMoney(page));
+      this.#money = cents === undefined ? undefined : { cents, day: today };
+    } catch (error) {
+      if (this.#tools.live.stopping || error instanceof Stopped || error instanceof NotSignedIn) throw error;
+      // Ohne Kontostand meldet er sich trotzdem vor dem nächsten Monat.
+      this.#tools.live.note('local', explain(error), 'failed');
+    }
+  }
+
+  #late(open: Entry[]): Overview['late'] {
+    const bills = lateBills(open, this.#tools.today());
+    return { ...bills, rows: [...lateRates(this.#rated(), open, isCorporation(this.#form)), ...bills.rows] };
+  }
+
+  taxes(): TaxInfo {
+    const today = this.#tools.today(), now = today.slice(0, 4), next = String(Number(now) + 1), { filer, handoverDay } = this.#taxPlan, guess = this.#filerGuess();
+    // Nach dem letzten Termin im Dezember geht es um das nächste Jahr.
+    return {
+      year: today > rateDays('income', now).at(-1)! ? next : now, days: Object.fromEntries([now, next].map((year) => [year, { income: rateDays('income', year), trade: rateDays('trade', year) }])), rates: this.#rated(),
+      ...(filer ? { filer } : guess ? { guess } : {}), ...(handoverDay ? { handoverDay } : {}), company: isCorporation(this.#form), trade: this.#facts?.facts.legalForm !== 'Freiberufler', vat: !this.#taxFree,
+    };
+  }
+
+  /** Gibt der Nutzer in Lexware ab, legt Lexware dafür selbst Belege an. Exportierte Monate gehen an die Kanzlei. */
+  #filerGuess(): Filer | undefined {
+    return this.#log().some((e) => e.outcome === 'done' && 'month' in e) ? 'advisor' : undefined;
+  }
+
+  /** Der Nutzer sagt im Gespräch, wer die Voranmeldung abgibt. Die Raten bleiben. */
+  setFiler(filer: Filer, handoverDay?: number): TaxInfo {
+    const { taxes } = this.#tools, plan = this.#taxPlan;
+    if (!taxes) throw new Refused('practice', 'Im Übungsbetrieb ist alles erfunden, hier merke ich mir das nicht.');
+    taxes.own = JSON.stringify({ ...plan, filer, handoverDay: filer === 'advisor' ? handoverDay ?? plan.handoverDay : undefined });
+    return this.taxes();
+  }
+
+  setTaxes({ year, rates, filer, handoverDay }: NewTaxes): TaxInfo {
+    const { live, taxes } = this.#tools;
+    if (!taxes) throw new Refused('practice', 'Im Übungsbetrieb ist alles erfunden, hier merke ich mir keine Steuertermine.');
+    const plan: TaxPlan = { rates: [...this.#taxPlan.rates.filter((r) => !r.day.startsWith(year)), ...rates], filer, handoverDay };
+    taxes.own = JSON.stringify(plan);
+    live.send({ type: 'changed', what: ['overview'] });
+    return this.taxes();
   }
 
   #missing(): MissingRow[] {
@@ -1652,7 +1736,7 @@ export class Workbench {
   async pitfalls(): Promise<Pitfall[]> {
     const today = this.#tools.today(), entries = await this.#countedOnce({ from: shiftMonth(today.slice(0, 7), -23), to: today.slice(0, 7) });
     const booked = (year: number, category: RegExp) => this.log().some((e) => e.at.startsWith(String(year)) && e.outcome === 'done' && category.test(e.change)), year = Number(today.slice(0, 4));
-    return [...await this.#lookAbroad(today), ...this.#onReceipts.values(), ...pitfallsFor({ advertised: booked(year - 1, /Werbung|Marketing/i), freelancers: booked(year, /Freelancer|Freie Mitarbeiter/i), till: this.log().some((e) => e.outcome === 'done' && 'takings' in e), today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
+    return [...this.taxNotices(), ...await this.#lookAbroad(today), ...this.#onReceipts.values(), ...pitfallsFor({ advertised: booked(year - 1, /Werbung|Marketing/i), freelancers: booked(year, /Freelancer|Freie Mitarbeiter/i), till: this.log().some((e) => e.outcome === 'done' && 'takings' in e), today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
   }
 
   /** Auch was in Lexware selbst geschrieben wurde, kann zu einer Reise ins Ausland gehören. */
@@ -2301,7 +2385,7 @@ export class Workbench {
       try {
         await this.#tools.aside(async (page) => {
           this.#tab = page;
-          try { await (work ? this.#linkTransactions(page) : this.#readTransactions(page)); if (work) await this.#transfersByRule(page); } finally { this.#tab = undefined; }
+          try { await (work ? this.#linkTransactions(page) : this.#readTransactions(page)); if (work) await this.#transfersByRule(page); await this.#readMoney(page); } finally { this.#tab = undefined; }
         });
         if (this.#tools.mail?.postbox.mailbox) await this.#searchMail(true);
       } catch (error) {

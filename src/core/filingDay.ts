@@ -14,7 +14,7 @@ function easter(year: number): string {
 const isHoliday = (day: string) => [1, 39, 50].some((after) => shiftDay(easter(Number(day.slice(0, 4))), after) === day);
 
 /** Fällt ein Termin auf Samstag, Sonntag oder Feiertag, gilt der nächste Werktag (§ 108 AO). */
-function workingDay(day: string): string {
+export function workingDay(day: string): string {
   let on = day;
   while ([0, 6].includes(new Date(on).getUTCDay()) || isHoliday(on)) on = shiftDay(on, 1);
   return on;

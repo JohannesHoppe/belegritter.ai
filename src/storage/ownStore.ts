@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { mainMigrations, openDatabase } from './database.ts';
 
-const tables = { prompt: 'prompt', inbox: 'inbox_folder', business: 'business', company: 'lexware_facts', tariff: 'lexware_tariff', license: 'license', port: 'port' } as const;
+const tables = { prompt: 'prompt', inbox: 'inbox_folder', business: 'business', company: 'lexware_facts', tariff: 'lexware_tariff', license: 'license', port: 'port', taxes: 'tax_plan' } as const;
 
 /** Was der Nutzer anders haben will als mitgeliefert: der Startprompt (`prompt`) oder der Belegordner (`inbox`), dazu was er über seinen Betrieb sagt (`business`) was Lexware darüber weiß (`company`) und welche Version von Lexware Office gebucht ist (`tariff`), wie es um Testzeit und Abo steht (`license`), und unter welcher Nummer die Oberfläche zuletzt zu erreichen war (`port`). Ohne eigene Angabe gilt das Mitgelieferte, auch in seiner nächsten Fassung. */
 export class OwnStore {

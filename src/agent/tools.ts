@@ -1,5 +1,6 @@
 import { filingDays, taxDays } from '../core/filingDay.ts';
 import { z } from 'zod';
+import type { Filer } from '../core/taxPlan.ts';
 import { proposalNames, proposals, type Proposal } from '../core/muted.ts';
 import type { ItemsWish, NamedItemsWish } from '../core/applyItems.ts';
 import type { Position } from '../core/changeItems.ts';
@@ -43,6 +44,8 @@ export interface Reach {
   run: (order: Order, title: string, unheard?: string[]) => Promise<Shown[]>;
   /** Was er auf Wunsch des Nutzers nicht mehr von sich aus vorschlägt. */
   mutes?: { list: () => Proposal[]; set: (what: Proposal, off: boolean) => void };
+  /** Merkt sich, wer die Umsatzsteuer-Voranmeldung abgibt. */
+  setFiler?: (filer: Filer, handoverDay?: number) => void;
   /** Der Belegritter meldet sich von selbst, der Nutzer hat nichts gesagt. */
   unasked?: boolean;
   /** Im Übungsbetrieb ist alles erfunden, und manches fehlt. */
@@ -404,6 +407,11 @@ const catalog: Record<string, Tool> = {
     if (changed.length === 0) return { data: { hinweis: 'Das war gar nicht abgestellt. Sag ihm, dass du es ohnehin vorschlägst.' } };
     for (const what of changed) mutes.set(what, !wieder);
     return { data: { [wieder ? 'wiederAn' : 'abgestellt']: changed.map((w) => proposals[w].what), hinweis: wieder ? 'Bestätige es in einem Satz.' : 'Bestätige es in einem Satz. Sag dazu, dass es auf dem Merkzettel steht und er es dort löschen kann, wenn er die Vorschläge wieder will.' } };
+  }),
+  voranmeldung_merken: define('merkt', 'Merkt sich, wer die Umsatzsteuer-Voranmeldung abgibt. Nimm es, sobald der Nutzer das sagt, auch nebenbei, und wenn es sich ändert. „merken“ reicht dafür nicht. Rate nie: Weißt du es nicht, frag.', z.object({ wer: z.enum(['steuerberater', 'lexware', 'elster']).describe('steuerberater: die Kanzlei gibt sie ab. lexware oder elster: der Nutzer selbst'), bisTag: z.int().min(1).max(28).optional().describe('Nur beim Steuerberater und nur, wenn der Nutzer es sagt: bis zu welchem Tag im Monat die Kanzlei die Daten haben will') }), ({ wer, bisTag }, { setFiler }) => {
+    if (!setFiler) throw new Error('Das geht hier nicht.');
+    setFiler(wer === 'steuerberater' ? 'advisor' : wer, bisTag);
+    return { data: { gemerkt: true, hinweis: wer !== 'steuerberater' ? 'Bestätige es in einem Satz.' : bisTag ? `Bestätige es in einem Satz und sag, dass du ihn kurz vor dem ${bisTag}. an die Daten erinnerst.` : 'Bestätige es in einem Satz und frag, bis zu welchem Tag im Monat die Kanzlei die Daten haben will. Dann erinnerst du ihn rechtzeitig.' } };
   }),
   merken: orders('fragt', 'Merkzettel', 'Merkt sich etwas Allgemeines, das keine Regel zum Buchen ist. Auch dann, wenn der Nutzer sagt, du sollst dir etwas merken, und keinen Tag nennt. Schreib es so auf, wie du es dem Nutzer sagen würdest, mit du.', z.object({ text: z.string().min(1) }), ({ text }) => ({ command: 'remember', text })),
   wiedervorlage: define('merkt', 'Merkt sich, dass du an einem Tag von selbst auf etwas zurückkommst. Der Nutzer liest den Text mit: Sprich ihn darin mit du an und schreib nie „der Nutzer“.', z.object({ tag: day, text: z.string().min(5).max(1000) }), ({ tag: day, text }, { today, followUps }) => {

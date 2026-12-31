@@ -1,0 +1,42 @@
+@use '../../ui/tiles';
+
+section + section {
+  margin-top: 24px;
+}
+
+.card > fieldset:only-child {
+  margin: 0;
+}
+
+.handover {
+  width: 100%;
+  max-width: 340px;
+}
+
+.years {
+  margin: 4px 0 20px;
+}
+
+.tax-title {
+  margin-bottom: 8px;
+  font: var(--mat-sys-title-medium);
+}
+
+.rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+
+  mat-form-field {
+    flex: 1 1 130px;
+    max-width: 220px;
+  }
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

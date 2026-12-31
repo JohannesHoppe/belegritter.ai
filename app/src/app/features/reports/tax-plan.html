@@ -1,0 +1,155 @@
+@if (error(); as message) {
+  <div class="banner-error" role="alert" data-testid="tax-error">
+    {{ message }}
+    @if (!info()) {
+      <button type="button" matButton (click)="load()">Erneut versuchen</button>
+    }
+  </div>
+} @else if (!info()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Lädt" />
+}
+@if (info(); as i) {
+  <form (submit)="save($event)" data-testid="tax-form">
+    @if (i.vat) {
+      <section class="card" aria-labelledby="filer-title">
+        <fieldset [disabled]="pending()">
+          <legend id="filer-title" class="box-title">
+            Wer gibt deine Umsatzsteuer-Voranmeldung ab?
+          </legend>
+          <div class="tiles">
+            @for (f of filers; track f.key) {
+              <label class="tile">
+                <input
+                  type="radio"
+                  name="filer"
+                  [value]="f.key"
+                  [checked]="filer() === f.key"
+                  [attr.data-testid]="'filer-' + f.key"
+                  (change)="filer.set(f.key)"
+                />
+                <span>{{ f.label }}</span>
+              </label>
+            }
+          </div>
+        </fieldset>
+        @if (filer() === 'advisor') {
+          <mat-form-field appearance="outline" class="handover" subscriptSizing="dynamic">
+            <mat-label>Daten an die Kanzlei bis zum</mat-label>
+            <input
+              matInput
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="28"
+              data-testid="handover-day"
+              [formControl]="handover"
+              [readonly]="pending()"
+            />
+            <mat-hint>Tag im Monat, zum Beispiel 5. Der Belegritter erinnert dich vorher.</mat-hint>
+            @if (handover.invalid) {
+              <mat-error>Bitte ein Tag von 1 bis 28.</mat-error>
+            }
+          </mat-form-field>
+        }
+      </section>
+    }
+    <section class="card" aria-labelledby="rates-title">
+      <h2 id="rates-title" class="box-title">Deine Vorauszahlungen {{ year() }}</h2>
+      <p>
+        Trag die Beträge aus deinem Bescheid ein. Der Belegritter achtet dann auf die Termine und
+        sieht nach, ob bezahlt ist.
+      </p>
+      <div class="ui-seg years" role="group" aria-label="Welches Jahr">
+        @for (y of years(); track y) {
+          <button
+            type="button"
+            class="ui-seg-btn"
+            [class.active]="year() === y"
+            [attr.aria-pressed]="year() === y"
+            [attr.data-testid]="'tax-year-' + y"
+            [disabled]="pending()"
+            (click)="choose(y)"
+          >
+            {{ y }}
+          </button>
+        }
+      </div>
+      @for (group of fields(); track group.tax) {
+        <fieldset [disabled]="pending()" [attr.data-testid]="'tax-' + group.tax">
+          <legend class="tax-title">{{ group.title }}</legend>
+          @if (group.tax === 'income') {
+            <p class="muted small">
+              Zusammen mit Solidaritätszuschlag{{ i.company ? '' : ' und Kirchensteuer' }}, so wie
+              du es überweist.
+            </p>
+          }
+          @for (row of group.rows; track $index) {
+            <div class="rate">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" hideRequiredMarker>
+                <mat-label>{{ $index + 1 }}. Termin</mat-label>
+                <input
+                  matInput
+                  type="date"
+                  [min]="year() + '-01-01'"
+                  [max]="year() + '-12-31'"
+                  [attr.data-testid]="'tax-day-' + group.tax + '-' + $index"
+                  [formControl]="row.day"
+                  [readonly]="pending()"
+                />
+                @if (row.day.invalid) {
+                  <mat-error>Bitte ein Tag im Jahr {{ year() }}.</mat-error>
+                }
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Betrag</mat-label>
+                <input
+                  matInput
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [attr.data-testid]="'tax-amount-' + group.tax + '-' + $index"
+                  [formControl]="row.amount"
+                  [readonly]="pending()"
+                />
+                <span matTextSuffix>&nbsp;€</span>
+                @if (row.amount.invalid) {
+                  <mat-error>Bitte einen Betrag wie 1.250,00.</mat-error>
+                }
+              </mat-form-field>
+              @if (row.note || row.askPaid) {
+                <div class="state">
+                  @if (row.note) {
+                    <span class="chip" [class.chip-error]="row.note === 'Überfällig'">{{
+                      row.note
+                    }}</span>
+                  }
+                  @if (row.askPaid) {
+                    <mat-checkbox
+                      [attr.data-testid]="'tax-paid-' + group.tax + '-' + $index"
+                      [formControl]="row.paid"
+                      >Schon bezahlt</mat-checkbox
+                    >
+                  }
+                </div>
+              }
+            </div>
+            @if ($first && repeats(group.rows)) {
+              <button
+                type="button"
+                matButton="outlined"
+                class="repeat"
+                [attr.data-testid]="'tax-repeat-' + group.tax"
+                [disabled]="pending()"
+                (click)="repeat(group.rows)"
+              >
+                Betrag für alle vier übernehmen
+              </button>
+            }
+          }
+        </fieldset>
+      }
+      <button type="submit" matButton="filled" [disabled]="pending()" data-testid="tax-save">
+        Speichern
+      </button>
+    </section>
+  </form>
+}
