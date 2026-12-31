@@ -11,7 +11,7 @@ const entry = (type: string, euros: number, date: string, name = `Kunde ${count}
 const paid = (name: string, purpose: string, euros: number, date: string) => ({ name, purpose, cents: -euros * 100, date });
 const keys = (facts: Partial<PitfallFacts>) => {
   const found = pitfallsFor({ today: '2026-10-15', entries: [], transactions: [], smallBusiness: false, taxFree: false, company: false, ...facts });
-  for (const p of found) { assert.ok(p.topic in topics, p.topic); assert.match(p.text, /Steuerberater/, p.key); assert.ok(topics[p.topic as keyof typeof topics].sources.length > 0, `${p.key}: ohne Quelle fehlt die Zeile, dass das keine Steuerberatung ist`); }
+  for (const p of found) { assert.ok(p.topic in topics, p.topic); assert.match(p.text, /Steuerberat(?:er|ung)/, p.key); assert.ok(topics[p.topic as keyof typeof topics].sources.length > 0, `${p.key}: ohne Quelle fehlt die Zeile, dass das keine Steuerberatung ist`); }
   return found.map((p) => p.key.replace(':2026', ''));
 };
 const old = entry('invoice', 5000, '2025-06-01');
@@ -220,4 +220,16 @@ test('zum Jahreswechsel nennt er den neuen Mindestlohn, auch wenn im Januar noch
   for (const today of ['2026-12-01', '2027-03-01']) assert.ok(!at(today).includes('mindestlohn'), today);
   assert.ok(!at('2027-01-04', []).includes('mindestlohn'), 'wer niemanden angestellt hat');
   assert.ok(at('2027-01-04').includes('krank_erstattung'));
+});
+
+test('an die Kassenpflicht erinnert er ein Jahr vorher, wenn der Umsatz reicht und Bargeld hereinkommt', () => {
+  const has = (facts: Partial<PitfallFacts>) => keys({ today: '2027-02-10', ...facts }).includes('kassenpflicht:2027');
+  const entries = [entry('invoice', 130_000, '2026-06-01')], till = true;
+  assert.ok(has({ entries, till }));
+  assert.ok(has({ entries, transactions: [{ name: 'Muster Bank', purpose: 'Bareinzahlung', cents: 50_000, date: '2026-11-02' }] }), 'eingezahltes Bargeld genügt');
+  assert.ok(!has({ entries }), 'ohne Bargeld');
+  assert.ok(!has({ entries: [entry('invoice', 110_000, '2026-06-01')], till }), 'ohne Umsatzsteuer liegt er darunter');
+  assert.ok(!has({ entries, till, taxFree: true }), 'steuerfreie Umsätze zählen meist nicht mit');
+  assert.ok(!keys({ entries, till }).includes('kassenpflicht'), '2026 ist noch kein ganzes Jahr bekannt');
+  assert.match(pitfallsFor({ today: '2028-02-10', entries: [entry('invoice', 130_000, '2027-06-01')], transactions: [], smallBusiness: false, taxFree: false, company: false, till }).find((p) => p.topic === 'kassenpflicht')!.text, /spätestens ab dem 1\. Juli 2028/);
 });

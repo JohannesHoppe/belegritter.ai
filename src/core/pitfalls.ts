@@ -1,3 +1,4 @@
+import { isDeposit } from './cash.ts';
 import { countedInMonth, isCredit, isExpense, isIncome, unpaid, type Entry } from './books.ts';
 import { euro, type Receipt } from './decide.ts';
 import { hasNoPrivate } from './legalForm.ts';
@@ -26,6 +27,8 @@ export interface PitfallFacts {
   advertised?: boolean;
   /** Dieses Jahr ist etwas als freie Mitarbeit gebucht. */
   freelancers?: boolean;
+  /** Er bucht Tageseinnahmen aus der Kasse. */
+  till?: boolean;
 }
 
 const thousand = 100_000;
@@ -149,6 +152,9 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
   if (staff && month <= '03') add('krank', 'krank_erstattung', 'War in deinem Team jemand krank? Mit höchstens 30 Angestellten bekommst du einen großen Teil des weitergezahlten Lohns von der Krankenkasse zurück, auch bei Minijobs. Das gibt es nur auf Antrag. Frag deinen Steuerberater oder wer deine Löhne abrechnet, ob die Anträge gestellt sind.');
   if (wages && month >= '05' && month <= '07') add('urlaub', 'extras_angestellte', 'Bald ist Urlaubszeit. Du kannst deinen Angestellten einen Zuschuss zum Urlaub zahlen, bis zu 156 € im Jahr und etwas mehr für Ehepartner und Kinder. Dafür übernimmst du pauschal 25 % Lohnsteuer. Den Kindergarten darfst du sogar steuerfrei bezahlen, zusätzlich zum Lohn. Besprich mit deinem Steuerberater, was sich für euch lohnt.');
   if (now.income.length > 0 && today.slice(5) >= '11-15' && today.slice(5) < '12-24') add('geschenke', 'geschenke', 'Schenkst du deinen Kunden etwas zu Weihnachten? Achte auf die Grenze: Bekommt eine Person im Jahr mehr als 50 €, zählt nichts davon als Ausgabe, auch nicht die ersten 50 €. Schreib auf, wer was bekommt. Wie Geschenke versteuert werden, besprich mit deinem Steuerberater.');
+  // § 146b AO: Wer 2026 darüber lag, braucht die Kasse ab 2028, danach gilt der 1. Juli des Folgejahres. Steuerfreie Umsätze zählen meist nicht mit.
+  const turnover = sum(last.income.map((e) => (isCredit(e.type) ? -1 : 1) * e.grossCents)) / 1.19;
+  if (['2027', '2028'].includes(year) && !taxFree && turnover > 100 * thousand && (facts.till || facts.transactions.some(isDeposit))) add('kassenpflicht', 'kassenpflicht', `Kassierst du noch ohne elektronische Kasse? Letztes Jahr hattest du mehr als 100.000 € Umsatz. Waren davon mindestens 12.000 € in bar, brauchst du ${year === '2027' ? 'ab dem 1. Januar 2028' : 'spätestens ab dem 1. Juli 2028'} eine mit Sicherheitseinrichtung (TSE). Schau dich in Ruhe um, bevor alle eine wollen. Ob es dich trifft, besprich mit deinem Steuerberater.`);
   if (facts.freelancers) add('frei', 'scheinselbststaendig', 'Bei dir arbeiten freie Mitarbeiter mit. Arbeitet jemand davon nach deinen Anweisungen und fest eingebunden wie ein Angestellter, kann die Rentenversicherung ihn als angestellt einstufen. Dann zahlst du Sozialbeiträge nach, auch für frühere Jahre. Ein Vertrag allein schützt davor nicht, es zählt, wie ihr wirklich zusammenarbeitet. Bist du unsicher, besprich das am besten mit deinem Steuerberater.');
   if (facts.advertised && month <= '03') add('ksk', 'kuenstlersozialabgabe', 'Du hast letztes Jahr Geld für Werbung ausgegeben. Waren darunter mehr als 1.000 € für Selbstständige, die Grafik, Fotos, Texte oder deine Website gestaltet haben, will die Künstlersozialkasse das bis zum 31. März wissen. Rechnungen einer GmbH zählen nicht. Ob es dich betrifft, besprich bitte mit deinem Steuerberater.');
   // § 122a AO: Der Normalfall gilt für Bescheide ab 2027. Neu ist er nur im ersten Jahr, und die Bescheide kommen meist erst nach dem Winter.

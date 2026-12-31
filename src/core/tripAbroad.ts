@@ -73,6 +73,12 @@ export function proofOfArrival({ customer, kind, goodsInEu }: SaleAbroad, today:
   return { key: `ankunft:${customer.toLowerCase()}:${today.slice(0, 4)}`, topic: 'ankunft_eu', text: `Deine Rechnung an ${customer.replace(/\.$/, '')} ist als Lieferung in ein anderes EU-Land steuerfrei. Dafür brauchst du einen Nachweis, dass die Ware dort angekommen ist. Lass dir den Empfang vom Kunden bestätigen oder heb das Zustellprotokoll des Paketdienstes auf. Fehlt der Nachweis, kann das Finanzamt die Umsatzsteuer von dir verlangen. Frag im Zweifel deinen Steuerberater.` };
 }
 
+/** Vor der Lieferung lässt sich noch klären, ob die Nummer des Kunden gilt. Danach schuldet im Zweifel der Verkäufer die Steuer, § 6a UStG. */
+export function vatIdFirst({ customer, kind, goodsInEu }: SaleAbroad, today: string): Pitfall | undefined {
+  if (kind !== 'quotation' || !goodsInEu) return undefined;
+  return { key: `ustid:${customer.toLowerCase()}:${today.slice(0, 4)}`, topic: 'ustid_pruefen', text: `Dein Angebot an ${customer.replace(/\.$/, '')} ist als Lieferung in ein anderes EU-Land steuerfrei. Das gilt nur, wenn die USt-IdNr. des Kunden stimmt. Lass sie dir vor der Lieferung kostenlos vom Bundeszentralamt für Steuern bestätigen, am besten mit Namen und Anschrift, und heb die Antwort auf. Frag im Zweifel deinen Steuerberater.` };
+}
+
 /** Beim Angebot ist noch Zeit für den Antrag, bei der Rechnung ist die Reise meist vorbei. */
 export function saleAbroad({ customer, country: code, kind, text }: SaleAbroad, today: string): Pitfall | undefined {
   const country = countries[code];

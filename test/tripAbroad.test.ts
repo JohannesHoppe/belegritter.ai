@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hotelAbroad, proofOfArrival, saleAbroad, stayedIn, worksThere } from '../src/core/tripAbroad.ts';
+import { hotelAbroad, proofOfArrival, saleAbroad, stayedIn, vatIdFirst, worksThere } from '../src/core/tripAbroad.ts';
 import { referencesOf } from '../src/knowledge/sources.ts';
 
 const guest = 'Elektro Ritterberg GmbH\nAm Wall 3\n12345 Musterstadt\nDeutschland';
@@ -49,4 +49,11 @@ test('der Nachweis der Ankunft gehört nur zur steuerfreien Lieferung ins EU-Aus
   assert.match(proofOfArrival({ ...sale, goodsInEu: true }, '2027-01-10')!.text, /Bergladen Muster GmbH.*angekommen.*Steuerberater/);
   assert.equal(proofOfArrival(sale, '2027-01-10'), undefined, 'eine Dienstleistung');
   assert.equal(proofOfArrival({ ...sale, kind: 'quotation', goodsInEu: true }, '2027-01-10'), undefined, 'noch nichts geliefert');
+});
+
+test('die USt-IdNr. prüfen lässt er beim Angebot, solange noch nichts geliefert ist', () => {
+  const sale = { customer: 'Bergladen Muster GmbH', country: 'AT', kind: 'quotation', text: 'Holzkisten' } as const;
+  assert.match(vatIdFirst({ ...sale, goodsInEu: true }, '2027-01-10')!.text, /Bergladen Muster GmbH.*vor der Lieferung.*Steuerberater/);
+  assert.equal(vatIdFirst(sale, '2027-01-10'), undefined, 'eine Dienstleistung');
+  assert.equal(vatIdFirst({ ...sale, kind: 'invoice', goodsInEu: true }, '2027-01-10'), undefined, 'dann zählt der Nachweis der Ankunft');
 });

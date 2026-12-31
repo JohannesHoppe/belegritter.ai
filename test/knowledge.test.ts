@@ -50,6 +50,7 @@ test('die Suche findet Themen auch mit Tippfehlern und in Alltagsworten, und erf
     ['Kommt mein Steuerbescheid noch mit der Post?', 'steuerbescheid_postfach'], ['Wie lange kann ich gegen den Bescheid Einspruch einlegen?', 'steuerbescheid_postfach'], ['Kann ich das Finanzamt in Raten bezahlen?', 'steuer_stunden'],
     ['Kann ich das Trinkgeld beim Geschäftsessen absetzen?', 'bewirtung'],
     ['Soll ich eine Statusfeststellung beantragen?', 'scheinselbststaendig'],
+    ['Wie prüfe ich die USt-IdNr von meinem Kunden in Österreich?', 'ustid_pruefen'],
     ['Muss ich für das Trinkgeld von meinen Leuten Steuern zahlen?', 'trinkgeld'],
   ];
   for (const [question, topic] of asked) assert.equal(searchTopics(question)[0], topic, question);

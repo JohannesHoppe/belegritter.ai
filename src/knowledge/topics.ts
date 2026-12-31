@@ -60,7 +60,7 @@ export const topics = {
   bewirtung: {
     title: 'Bewirtung',
     words: 'Bewirtungsbeleg Restaurant Essen Kunde Geschäftsessen Trinkgeld einladen zu viele Quittung handschriftlich absetzen',
-    text: 'Zählen darf nur ein Essen mit geschäftlichem Anlass und angemessenem Preis. Mit Geschäftspartnern: Kategorie Bewirtungskosten (mit Geschäftspartnern). Lexware teilt selbst in 70 % abziehbar und 30 % nicht abziehbar, die Vorsteuer zählt ganz. Schreib gleich danach den genauen Anlass („Geschäftsessen“ reicht nicht) und alle Teilnehmer auf und unterschreib es. Vom Restaurant brauchst du den Kassenbeleg mit einzelnen Speisen, ein handgeschriebener zählt nicht. Über 250 € muss auch dein Name darauf stehen. Trinkgeld zählt mit, wenn es auf der Rechnung steht oder der Kellner es dort quittiert. Essen nur mit Angestellten: Kategorie Bewirtungskosten (nur MA), voll abziehbar. Kaffee, Kekse oder ein belegtes Brötchen in der Besprechung sind keine Bewirtung, sondern Aufmerksamkeiten.',
+    text: 'Zählen darf nur ein Essen mit geschäftlichem Anlass und angemessenem Preis. Mit Geschäftspartnern: Kategorie Bewirtungskosten (mit Geschäftspartnern). Lexware teilt selbst in 70 % abziehbar und 30 % nicht abziehbar, die Vorsteuer zählt ganz. Schreib gleich danach den genauen Anlass („Geschäftsessen“ reicht nicht) und alle Teilnehmer auf und unterschreib es. Vom Restaurant brauchst du den Kassenbeleg mit einzelnen Speisen. Ein handgeschriebener zählt in Deutschland nicht, im Ausland nur in Ausnahmen. Über 250 € muss auch dein Name darauf stehen. Trinkgeld zählt mit, wenn es auf der Rechnung steht oder der Kellner es dort quittiert. Essen nur mit Angestellten: Kategorie Bewirtungskosten (nur MA), voll abziehbar. Kaffee, Kekse oder ein belegtes Brötchen in der Besprechung sind keine Bewirtung, sondern Aufmerksamkeiten.',
     sources: ['548227-was-sind-bewirtungskosten', '548207-wie-erfasse-ich-bewirtungskosten-als-ausgabe', 'estg/__4', 'https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-11-19-bewirtungskosten-als-betriebsausgaben.pdf?__blob=publicationFile&v=3'],
   },
   personal_essen: {
@@ -219,6 +219,13 @@ export const topics = {
     words: 'Gelangensbestätigung Gelangensnachweis Empfang bestätigen Zustellnachweis Paketdienst Spediteur Frachtbrief innergemeinschaftliche Lieferung Tracking',
     text: 'Eine Lieferung an ein Unternehmen in einem anderen EU-Land ist nur steuerfrei, wenn du belegen kannst, dass die Ware dort angekommen ist. Am einfachsten bestätigt der Kunde den Empfang, das heißt Gelangensbestätigung. Hinein gehören sein Name und seine Anschrift, was und wie viel geliefert wurde, Ort und Monat der Ankunft, das Datum und seine Unterschrift. Kommt sie per E-Mail vom Kunden, geht es ohne Unterschrift. Eine Bestätigung darf alle Lieferungen eines Quartals zusammenfassen. Verschickst du mit einem Paketdienst, reichen auch der Auftrag und das Zustellprotokoll bis zum Empfänger. Heb den Nachweis zusammen mit der Rechnung auf. Ob deine Unterlagen genügen, weiß dein Steuerberater.',
     sources: ['ustdv_1980/__17b', 'ustg_1980/__6a'],
+  },
+  ustid_pruefen: {
+    title: 'USt-IdNr. eines Kunden im EU-Ausland prüfen',
+    words: 'Umsatzsteuer-Identifikationsnummer USt-ID UID VAT number gültig stimmt Bestätigungsanfrage qualifiziert Abfrage BZSt',
+    text: 'Eine Lieferung an ein Unternehmen in einem anderen EU-Land ist nur steuerfrei, wenn dessen USt-IdNr. gilt. Prüf sie vor der Lieferung beim Bundeszentralamt für Steuern. Du brauchst dafür deine eigene USt-IdNr. Gib am besten auch Namen, Ort, Postleitzahl und Straße des Kunden ein. Dann erfährst du, ob sie zur Nummer passen, das heißt qualifizierte Bestätigung. Heb die Antwort als Ausdruck, Datei oder Screenshot auf. Hat der Kunde dir trotzdem etwas Falsches gesagt und du konntest es bei aller Sorgfalt nicht erkennen, bleibt die Lieferung steuerfrei. Dass die Ware angekommen ist, musst du zusätzlich nachweisen. Was in deinem Fall gilt, weiß dein Steuerberater.',
+    sources: ['ustg_1980/__6a', 'ustg_1980/__18e', 'https://www.bzst.de/DE/Unternehmen/Identifikationsnummern/Umsatzsteuer-Identifikationsnummer/AuslaendischeUSt-IdNr/auslaendische_ust_idnr_node.html'],
+    form: { label: 'Nummer prüfen', address: 'https://www.bzst.de/DE/Unternehmen/Identifikationsnummern/Umsatzsteuer-Identifikationsnummer/AuslaendischeUSt-IdNr/auslaendische_ust_idnr_node.html', read: '2026-12-31', form: true },
   },
   verkauf_eu: {
     title: 'Verkauf an Privatleute im EU-Ausland',
