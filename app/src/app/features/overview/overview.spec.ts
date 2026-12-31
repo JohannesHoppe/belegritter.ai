@@ -15,11 +15,14 @@ describe('Übersicht', () => {
       events.send({ type: 'changed', what: ['overview'] });
       http.expectOne('/api/overview').flush({ ...overviewOf('read'), missing });
     };
-    answer([{ id: 3, overdue: true, message: 'Keine Zahlung an Finanzamt gefunden.' }]);
+    answer([{ id: 3, overdue: true, message: 'Ob die Zahlung schon raus ist, weiß ich nicht.' }]);
     const fixture = TestBed.createComponent(OverviewPage);
     document.body.append(fixture.nativeElement);
     await settle(fixture);
-    expect(get('late').textContent).toContain('Keine Zahlung an Finanzamt gefunden.');
+    expect(get('missing').textContent).toContain('weiß ich nicht');
+    expect(find('late')).toBeNull();
+    answer([{ id: 3, overdue: true, late: true, message: 'Steht schon oben.' }]);
+    await settle(fixture);
     expect(find('missing')).toBeNull();
     answer([{ id: 3, overdue: false, message: 'Fällig ist sie am 10.1.' }]);
     await settle(fixture);
@@ -37,14 +40,21 @@ describe('Übersicht', () => {
     http.expectOne('/api/overview').flush({
       ...overviewOf('read'),
       late: {
-        rows: [{ id: 'b1', tax: true, text: 'Finanzamt Musterstadt: 412,00 €' }],
+        rows: [
+          {
+            id: 'b1',
+            tax: true,
+            what: 'Umsatzsteuer',
+            text: '412,00 €, fällig war der 10.12.2026',
+          },
+        ],
         more: { count: 857, cents: 100_000 },
       },
     });
     const fixture = TestBed.createComponent(OverviewPage);
     document.body.append(fixture.nativeElement);
     await settle(fixture);
-    expect(get('late').textContent).toContain('Finanzamt Musterstadt: 412,00 €');
+    expect(get('late').textContent).toContain('Umsatzsteuer: 412,00 €, fällig');
     expect(get('late-more').textContent).toMatch(
       /Dazu kommen 857 weitere Rechnungen über zusammen 1\.000,00\s€\./,
     );

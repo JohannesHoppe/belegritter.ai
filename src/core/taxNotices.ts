@@ -30,7 +30,7 @@ export const surchargeCents = (cents: number, months: number): number => Math.fl
 export function taxNotices(due: DueTax[], today: string, freeCents?: number): TaxNotice[] {
   const late = due.filter((d) => d.day < today).sort((a, b) => a.day.localeCompare(b.day)), soon = due.filter((d) => d.day >= today && d.day <= shiftDay(today, soonDays));
   return [
-    ...late.filter((d) => freeCents !== undefined && freeCents >= d.cents).map((d) => ({ key: `luft:${d.id}`, topic: 'verspaetet', text: `Auf deinem Konto ist wieder Luft. Offen ist noch: ${d.name}, ${euro(d.cents)}. Überweist du das jetzt, wächst der Säumniszuschlag nicht weiter.` })),
+    ...late.filter((d) => freeCents !== undefined && freeCents >= d.cents).map((d) => ({ key: `luft:${d.id}`, topic: 'verspaetet', text: `Auf deinem Konto ist wieder Luft. ${d.name}: ${euro(d.cents)}, fällig war der ${german(d.day)}. Überweist du das jetzt, wächst der Säumniszuschlag nicht weiter.` })),
     ...late.flatMap((d) => {
       let months = 1;
       while (monthsLater(d.day, months) < today) months++;
@@ -38,9 +38,9 @@ export function taxNotices(due: DueTax[], today: string, freeCents?: number): Ta
       if (extra === 0 || until > shiftDay(today, warnDays)) return [];
       return [{
         key: `monat:${d.id}:${months}`, topic: d.vat || months === 1 ? 'verspaetet' : 'steuer_stunden',
-        text: `Noch offen: ${d.name}, ${euro(d.cents)}. Überweist du bis zum ${german(until)}, sparst du dir weitere ${euro(extra)} Säumniszuschlag.${d.vat ? ' Bei der Umsatzsteuer kann zu spätes Zahlen außerdem ein Bußgeld kosten.' : months > 1 ? ' Reicht es gerade nicht, lassen sich Vorauszahlungen manchmal senken oder stunden. Frag mich gern danach und besprich es mit deinem Steuerberater.' : ''}`,
+        text: `${d.name}: ${euro(d.cents)}, fällig war der ${german(d.day)}. Überweist du bis zum ${german(until)}, sparst du dir weitere ${euro(extra)} Säumniszuschlag.${d.vat ? ' Bei der Umsatzsteuer kann zu spätes Zahlen außerdem ein Bußgeld kosten.' : months > 1 ? ' Reicht es gerade nicht, lassen sich Vorauszahlungen manchmal senken oder stunden. Frag mich gern danach und besprich es mit deinem Steuerberater.' : ''}`,
       }];
     }),
-    ...soon.map((d) => ({ key: `bald:${d.id}`, topic: 'verspaetet', text: `${d.day === today ? 'Heute' : `Am ${german(d.day)}`} ist fällig: ${d.name}, ${euro(d.cents)}. Passt es gerade nicht, sag mir Bescheid, dann sehen wir uns an, was geht.` })),
+    ...soon.map((d) => ({ key: `bald:${d.id}`, topic: 'verspaetet', text: `${d.name}: ${euro(d.cents)}, fällig ${d.day === today ? 'ist sie heute' : `am ${german(d.day)}`}. Passt es gerade nicht, sag mir Bescheid, dann sehen wir uns an, was geht.` })),
   ];
 }

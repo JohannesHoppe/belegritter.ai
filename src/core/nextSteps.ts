@@ -7,7 +7,7 @@ export interface Situation {
   /** Bei *Nur ansehen* schlägt er nichts vor, was in Lexware etwas ändert. */
   mayWrite: boolean;
   practice?: boolean;
-  /** Kleinunternehmer geben in der Regel keine Voranmeldung ab. */
+  /** Kleinunternehmer geben in der Regel keine Voranmeldung ab, und das Finanzamt kann davon befreien. */
   taxFree?: true;
   questions: number;
   /** Belege, die noch nicht gebucht sind. */

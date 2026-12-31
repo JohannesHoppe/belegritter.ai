@@ -16,7 +16,7 @@ test('der Säumniszuschlag: 1 % je angefangenem Monat vom abgerundeten Betrag', 
 test('einmal kurz vorher, dann Ruhe, und wieder, bevor es teurer wird', () => {
   assert.deepEqual(keys([tax()], '2026-03-01'), []);
   assert.deepEqual(keys([tax()], '2026-03-06'), ['bald:e1']);
-  assert.match(taxNotices([tax()], '2026-03-10')[0]!.text, /^Heute ist fällig: Einkommensteuer, 1\.840,49/);
+  assert.match(taxNotices([tax()], '2026-03-10')[0]!.text, /^Einkommensteuer: 1\.840,49.€, fällig ist sie heute\./);
   assert.deepEqual(keys([tax()], '2026-03-20'), []);
   assert.deepEqual(keys([tax()], '2026-04-07'), ['monat:e1:1']);
   assert.deepEqual(keys([tax()], '2026-04-10'), ['monat:e1:1']);

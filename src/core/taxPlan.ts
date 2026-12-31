@@ -1,6 +1,5 @@
 import type { Entry } from './books.ts';
-import { german } from './day.ts';
-import { euro } from './decide.ts';
+import { taxName, type LateItem } from './late.ts';
 import type { DueTax } from './taxNotices.ts';
 import { workingDay } from './filingDay.ts';
 import { shiftDay } from './period.ts';
@@ -8,8 +7,8 @@ import { isTaxOffice, taxes } from './withoutReceipt.ts';
 
 /** Die beiden Steuern, die Finanzamt und Gemeinde per Bescheid im Voraus verlangen. */
 export type PlannedTax = 'income' | 'trade';
-/** Wer die Umsatzsteuer-Voranmeldung abgibt: die Kanzlei, der Nutzer in Lexware oder der Nutzer bei ELSTER. */
-export type Filer = 'advisor' | 'lexware' | 'elster';
+/** Wer die Umsatzsteuer-Voranmeldung abgibt: die Kanzlei, der Nutzer in Lexware oder der Nutzer bei ELSTER. `none`: Das Finanzamt hat den Betrieb davon befreit (§ 18 Abs. 2 S. 3 UStG). */
+export type Filer = 'advisor' | 'lexware' | 'elster' | 'none';
 /** `paid` sagt der Nutzer selbst, etwa weil er vom Privatkonto gezahlt hat. */
 export interface Rate { tax: PlannedTax; /** JJJJ-MM-TT */ day: string; cents: number; paid?: true | undefined }
 export interface TaxPlan { rates: Rate[]; filer?: Filer | undefined; /** Bis zu diesem Tag im Monat will die Kanzlei die Daten des Vormonats. */ handoverDay?: number | undefined }
@@ -41,17 +40,17 @@ export function rateStates({ rates }: TaxPlan, lines: Line[], entries: Entry[], 
   });
 }
 
-export const rateName = ({ tax, day }: Rate, company = false): string => `${tax === 'trade' ? 'Gewerbesteuer' : company ? 'Körperschaftsteuer' : 'Einkommensteuer'}, Rate vom ${german(day)}`;
+export const rateTax = ({ tax }: Rate, company = false): string => (tax === 'trade' ? 'Gewerbesteuer' : company ? 'Körperschaftsteuer' : 'Einkommensteuer');
 
-/** Zeilen für die Übersicht. Gibt es zur selben Rate schon einen offenen Beleg in Lexware, steht sie dort und hier nicht noch einmal. */
-export function lateRates(rated: RatedRate[], open: Entry[], company = false): { id: string; text: string; tax: true }[] {
-  return rated.filter((r) => r.state === 'late' && !billed(r, open)).map((r) => ({ id: `rate:${r.tax}:${r.day}`, tax: true as const, text: `${rateName(r, company)}: ${euro(r.cents)}` }));
+/** Überfällige Raten für die Übersicht. Gibt es zur selben Rate schon einen offenen Beleg in Lexware, steht der dort und die Rate nicht noch einmal. */
+export function lateRates(rated: RatedRate[], open: Entry[], company = false): LateItem[] {
+  return rated.filter((r) => r.state === 'late' && !billed(r, open)).map((r) => ({ id: `rate:${r.tax}:${r.day}`, tax: true, what: rateTax(r, company), cents: r.cents, due: r.day, detail: 'Vorauszahlung' }));
 }
 
 /** Was an Steuern noch zu zahlen ist: Raten ohne Zahlung und offene Belege vom Finanzamt oder der Gemeinde. Ob eine Rate mit Stand `unknown` bezahlt ist, weiß er nicht und fragt nicht danach. */
-export function dueTaxes(rated: RatedRate[], open: Entry[], company = false): DueTax[] {
+export function dueTaxes(rated: RatedRate[], open: Entry[], company = false, textOf: (id: string) => string | undefined = () => undefined): DueTax[] {
   return [
-    ...rated.filter((r) => (r.state === 'late' || r.state === 'open') && !billed(r, open)).map((r) => ({ id: `rate:${r.tax}:${r.day}`, name: rateName(r, company), day: r.day, cents: r.cents })),
-    ...open.filter((e) => e.type === 'purchaseinvoice' && e.due && isTaxOffice({ name: e.name, purpose: '' })).map((e) => ({ id: e.id, name: e.number ? `${e.name}, ${e.number}` : e.name, day: e.due!.slice(0, 10), cents: e.openCents ?? e.grossCents ?? 0 })).filter((d) => d.cents > 0),
+    ...rated.filter((r) => (r.state === 'late' || r.state === 'open') && !billed(r, open)).map((r) => ({ id: `rate:${r.tax}:${r.day}`, name: rateTax(r, company), day: r.day, cents: r.cents })),
+    ...open.filter((e) => e.type === 'purchaseinvoice' && e.due && isTaxOffice({ name: e.name, purpose: '' })).map((e) => ({ id: e.id, name: taxName(`${e.number ?? ''} ${textOf(e.id) ?? ''}`), day: e.due!.slice(0, 10), cents: e.openCents ?? e.grossCents ?? 0 })).filter((d) => d.cents > 0).map((d) => (d.name === 'Umsatzsteuer' ? { ...d, vat: true as const } : d)),
   ];
 }

@@ -4,7 +4,7 @@ import { containsName, type ExpectRule, type Rule } from './rules.ts';
 
 /** `payee` darf auch den Verwendungszweck enthalten. */
 export interface Payment { payee: string; date: string; cents: number }
-export interface Missing { rule: ExpectRule; dueDate: string; overdue: boolean; message: string }
+export interface Missing { rule: ExpectRule; dueDate: string; overdue: boolean; /** Der Tag ist vorbei, und auch spätere Umsätze sind bekannt. Sonst weiß er es nicht sicher. */ certain: boolean; message: string }
 
 const leadDays = 3;
 /** So viele Tage vor der Fälligkeit zählt eine Zahlung schon für sie, auch wenn der Monat noch nicht begonnen hat. */
@@ -37,7 +37,7 @@ export function findMissing(rules: Rule[], payments: Payment[], today: string, k
     if (paid.some((d) => d >= counts(dueDate))) return [];
     const overdue = today > dueDate;
     const to = rule.payees.join(' / '), due = `fällig ${overdue ? 'war' : 'ist'} sie am ${german(dueDate)}`;
-    return [{ rule, dueDate, overdue, message: !known ? `Ob die Zahlung an ${to} schon raus ist, weiß ich noch nicht, ${due}. Hol die Umsätze, dann sehe ich nach.`
+    return [{ rule, dueDate, overdue, certain: overdue && known !== undefined && known.until > dueDate, message: !known ? `Ob die Zahlung an ${to} schon raus ist, weiß ich noch nicht, ${due}. Hol die Umsätze, dann sehe ich nach.`
       : `Keine Zahlung an ${to} gefunden, ${due}.${known.until < today ? ` Der jüngste Umsatz, den ich kenne, ist vom ${german(known.until)}.` : ''}` }];
   });
 }

@@ -68,6 +68,7 @@ export class TaxPlan {
     { key: 'advisor', label: 'Mein Steuerberater' },
     { key: 'lexware', label: 'Ich, mit Lexware' },
     { key: 'elster', label: 'Ich, bei ELSTER' },
+    { key: 'none', label: 'Ich gebe keine ab' },
   ];
 
   constructor() {

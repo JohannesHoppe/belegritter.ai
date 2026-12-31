@@ -22,21 +22,49 @@ section + section {
   font: var(--mat-sys-title-medium);
 }
 
+.tiles {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+/* Drei feste Spalten, damit alle Felder untereinander gleich breit sind. */
 .rate {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 164px)) 1fr;
   align-items: center;
   gap: 12px;
   margin: 12px 0;
-
-  mat-form-field {
-    flex: 1 1 130px;
-    max-width: 220px;
-  }
 }
 
 .state {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 8px;
+}
+
+h2.box-title {
+  margin-bottom: 8px;
+}
+
+.repeat {
+  margin: 4px 0 8px;
+}
+
+@container (max-width: 480px) {
+  .tiles {
+    grid-template-columns: 1fr;
+  }
+
+  .rate {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .state {
+    grid-column: 1 / -1;
+  }
+}
+
+:host {
+  container-type: inline-size;
+  display: block;
 }

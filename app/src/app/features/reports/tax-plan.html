@@ -32,6 +32,13 @@
             }
           </div>
         </fieldset>
+        @if (filer() === 'none') {
+          <p data-testid="filer-none-note">
+            Das geht, wenn dich das Finanzamt davon befreit hat. Möglich ist das bis 2.000&nbsp;€
+            Umsatzsteuer im Vorjahr. Die Umsatzsteuererklärung fürs Jahr gibst du trotzdem ab. Frag
+            im Zweifel deinen Steuerberater.
+          </p>
+        }
         @if (filer() === 'advisor') {
           <mat-form-field appearance="outline" class="handover" subscriptSizing="dynamic">
             <mat-label>Daten an die Kanzlei bis zum</mat-label>
@@ -52,6 +59,11 @@
           </mat-form-field>
         }
       </section>
+    } @else {
+      <p class="muted" data-testid="no-vat">
+        Laut Lexware berechnest du keine Umsatzsteuer. Eine Voranmeldung brauchst du dann in der
+        Regel nicht.
+      </p>
     }
     <section class="card" aria-labelledby="rates-title">
       <h2 id="rates-title" class="box-title">Deine Vorauszahlungen {{ year() }}</h2>
@@ -126,7 +138,7 @@
                     <mat-checkbox
                       [attr.data-testid]="'tax-paid-' + group.tax + '-' + $index"
                       [formControl]="row.paid"
-                      >Schon bezahlt</mat-checkbox
+                      >Bezahlt</mat-checkbox
                     >
                   }
                 </div>

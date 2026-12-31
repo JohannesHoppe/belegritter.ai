@@ -110,6 +110,9 @@ describe('Steuertermine', () => {
     get('filer-elster').click();
     await settle(fixture);
     expect(find('handover-day')).toBeNull();
+    get('filer-none').click();
+    await settle(fixture);
+    expect(get('filer-none-note').textContent).toContain('befreit');
   });
 
   it('schickt keinen unlesbaren Betrag', async () => {
@@ -125,6 +128,7 @@ describe('Steuertermine', () => {
     await open({ ...info, trade: false, vat: false, company: true });
     expect(find('tax-trade')).toBeNull();
     expect(find('filer-advisor')).toBeNull();
+    expect(get('no-vat').textContent).toContain('keine Umsatzsteuer');
     expect(get('tax-income').textContent).toContain('Körperschaftsteuer');
     expect(get('tax-income').textContent).not.toContain('Kirchensteuer');
   });

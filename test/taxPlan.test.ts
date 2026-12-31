@@ -38,8 +38,8 @@ test('eine andere Steuer, ein anderer Empfänger oder Betrag zählt nicht', () =
 test('dieselbe Rate steht nicht zweimal als überfällig da', () => {
   const rated = rateStates({ rates: [rate('income', '2026-12-10', 300)] }, [], [], '2026-12-31', '2026-12-30');
   assert.deepEqual(lateRates(rated, []).map((r) => r.id), ['rate:income:2026-12-10']);
-  assert.match(lateRates(rated, [])[0]!.text, /^Einkommensteuer, Rate vom 10\.12\.2026: 300,00\s€$/);
-  assert.match(lateRates(rated, [], true)[0]!.text, /^Körperschaftsteuer/);
+  assert.equal(lateRates(rated, [])[0]!.what, 'Einkommensteuer');
+  assert.equal(lateRates(rated, [], true)[0]!.what, 'Körperschaftsteuer');
   assert.deepEqual(lateRates(rated, [bill('open', 300, '2026-12-10')]), []);
 });
 

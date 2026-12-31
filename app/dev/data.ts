@@ -509,14 +509,28 @@ export function overviewOf(w: World): Overview {
     late: {
       rows: [
         {
+          id: 'l1',
+          tax: true,
+          what: 'Umsatzsteuer',
+          text: '612,30 €, fällig war der 10.12.2026 (Finanzamt Musterstadt)',
+        },
+        {
           id: 'rate:income:2026-12-10',
           tax: true,
-          text: 'Finanzamt Musterstadt, 4. Quartal: 1.840,00 €, fällig war der 10.12.2026',
+          what: 'Einkommensteuer',
+          text: '1.840,00 €, fällig war der 10.12.2026 (Vorauszahlung)',
+        },
+        {
+          id: 'regel:9',
+          tax: false,
+          what: 'Vermieter Beispiel',
+          text: 'Betrag unbekannt, fällig war der 03.12.2026',
         },
         {
           id: 'l2',
           tax: false,
-          text: 'Holzhandel Beispiel, R-1042: 312,40 €, fällig war der 28.11.2026',
+          what: 'Holzhandel Beispiel',
+          text: '312,40 €, fällig war der 28.11.2026 (R-1042)',
         },
       ],
       more: { count: 4, cents: 96_250 },
@@ -527,6 +541,7 @@ export function overviewOf(w: World): Overview {
           {
             id: 9,
             overdue: true,
+            late: true,
             message:
               'Keine Zahlung an Finanzamt gefunden, fällig war sie am 10.03.2026. Der jüngste Umsatz, den ich kenne, ist vom 14.03.2026.',
           },

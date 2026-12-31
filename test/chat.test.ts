@@ -1790,12 +1790,12 @@ test('Umsatzsteuer vorbereiten: erst die Antwort, dann was fehlt, abgeben muss d
 });
 
 test('Umsatzsteuer vorbereiten: gibt die Kanzlei ab, redet er nicht vom Abgeben und fragt nicht noch einmal', async (t) => {
-  for (const [filer, before, clear] of [['advisor', 'Bevor deine Kanzlei die Zahlen bekommt', 'sie gibt die Voranmeldung ab'], ['elster', 'Bevor du sie bei ELSTER abgibst', 'das machst du bei ELSTER']] as const) {
+  for (const [filer, before, clear] of [['advisor', 'Bevor deine Kanzlei die Zahlen bekommt', 'sie gibt die Voranmeldung ab'], ['elster', 'Bevor du sie bei ELSTER abgibst', 'das machst du bei ELSTER'], ['none', 'Damit die Zahlen für die Umsatzsteuererklärung stimmen', 'Eine Voranmeldung gibst du nicht ab']] as const) {
     const { workbench, order, last } = setUp(t);
     Object.assign(workbench, { taxes: () => ({ filer }) });
     await order({ command: 'prepareVat', period: { from: '2026-11', to: '2026-11' } });
     assert.ok(last().text.includes(before), last().text);
-    assert.match(last().items!.at(-1)!, /PDF der Voranmeldung/);
+    assert.match(last().items!.at(-1)!, filer === 'none' ? /Post vom Finanzamt/ : /PDF der Voranmeldung/);
     await order({ command: 'prepareVat', period: { from: '2026-07', to: '2026-09' } });
     assert.ok(last().text.includes(clear), last().text);
   }

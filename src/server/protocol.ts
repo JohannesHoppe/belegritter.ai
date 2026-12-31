@@ -101,9 +101,10 @@ export interface Overview {
   paidTwice: string[];
 }
 /** `id` ist die Kennung des Belegs in Lexware, `text` nennt Empfänger, Betrag und Tag. */
-export interface LateRow { id: string; text: string; tax: boolean }
+/** `what` steht vorn: bei Steuern die Steuerart, sonst der Empfänger. */
+export interface LateRow { id: string; what: string; text: string; tax: boolean }
 /** `id` ist die Nummer der Regel. */
-export interface MissingRow { id: number; overdue: boolean; message: string }
+export interface MissingRow { id: number; overdue: boolean; /** Steht schon unter `late`. */ late?: true; message: string }
 
 export interface Share { category: string; grossCents: number; taxPercent: number; /** Der Betrieb schuldet diese Steuer selbst, sie steckt nicht im Betrag (§ 13b). */ owed?: true; /** Der Betrieb bekommt sie nicht zurück, weil er Kleinunternehmer ist oder steuerfrei arbeitet. Der volle Betrag ist die Ausgabe. */ lost?: true }
 
@@ -145,8 +146,8 @@ export interface Prompt { text: string; usual: string }
 export interface NewBusiness { trades: string[]; text: string }
 /** Eine Vorauszahlung laut Bescheid. `income`: Einkommensteuer samt Soli und Kirchensteuer, bei einer GmbH Körperschaftsteuer. `trade`: Gewerbesteuer. `paid` hat der Nutzer selbst gesagt. */
 export interface TaxRate { tax: 'income' | 'trade'; /** JJJJ-MM-TT */ day: string; cents: number; paid?: true | undefined }
-/** Wer die Umsatzsteuer-Voranmeldung abgibt: die Steuerkanzlei, der Nutzer in Lexware oder der Nutzer bei ELSTER. */
-export type VatFiler = 'advisor' | 'lexware' | 'elster';
+/** Wer die Umsatzsteuer-Voranmeldung abgibt: die Steuerkanzlei, der Nutzer in Lexware oder der Nutzer bei ELSTER. `none`: Das Finanzamt hat den Betrieb davon befreit. */
+export type VatFiler = 'advisor' | 'lexware' | 'elster' | 'none';
 /** Ersetzt die Raten dieses Jahres. */
 export interface NewTaxes { year: string; rates: TaxRate[]; filer?: VatFiler | undefined; /** Bis zu diesem Tag im Monat will die Kanzlei die Daten des Vormonats. */ handoverDay?: number | undefined }
 /** `days` sind die üblichen Termine der wählbaren Jahre. `unknown`: Der Tag ist vorbei, aber so neue Umsätze kennt der Belegritter noch nicht. */

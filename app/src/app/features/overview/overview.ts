@@ -82,8 +82,7 @@ export class OverviewPage {
   readonly lateRate = computed(
     () => !this.onPhone && !!this.overview()?.late.rows.some((r) => r.id.startsWith('rate:')),
   );
-  readonly overdue = computed(() => this.overview()?.missing.filter((m) => m.overdue) ?? []);
-  readonly soon = computed(() => this.overview()?.missing.filter((m) => !m.overdue) ?? []);
+  readonly soon = computed(() => this.overview()?.missing.filter((m) => !m.late) ?? []);
 
   readonly moreLate = computed(() => {
     const more = this.overview()?.late.more;

@@ -10,18 +10,15 @@
   <app-load-error page-banner [source]="books.overview" what="Die Zahlen für die Übersicht" />
 
   @if (overview(); as o) {
-    @if (o.late.rows.length || overdue().length) {
+    @if (o.late.rows.length) {
       <section class="missing" aria-labelledby="late-title" data-testid="late">
         <h2 id="late-title" class="box-title">Überfällig</h2>
         <ul class="plain-list">
           @for (l of o.late.rows; track l.id) {
             <li class="banner-error">
-              <span>{{ l.text }}</span>
-            </li>
-          }
-          @for (m of overdue(); track m.id) {
-            <li class="banner-error">
-              <span>{{ m.message }}</span>
+              <span
+                ><strong>{{ l.what }}:</strong> {{ l.text }}</span
+              >
             </li>
           }
         </ul>
@@ -31,22 +28,24 @@
           }
           Schon bezahlt? Dann ordne die Zahlung bitte dem Beleg zu.
         </p>
-        <a matButton="outlined" class="way" routerLink="/umsaetze"
-          >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
-        /></a>
-        @if (lateRate()) {
-          <a
-            matButton="outlined"
-            class="way"
-            routerLink="/berichte"
-            [queryParams]="{ ansicht: 'steuern' }"
-            data-testid="late-rates"
-            >Zu deinen Steuerterminen<mat-icon
-              iconPositionEnd
-              svgIcon="arrow_forward"
-              aria-hidden="true"
+        <div class="ways">
+          <a matButton="outlined" class="way" routerLink="/umsaetze"
+            >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
           /></a>
-        }
+          @if (lateRate()) {
+            <a
+              matButton="outlined"
+              class="way"
+              routerLink="/berichte"
+              [queryParams]="{ ansicht: 'steuern' }"
+              data-testid="late-rates"
+              >Zu deinen Steuerterminen<mat-icon
+                iconPositionEnd
+                svgIcon="arrow_forward"
+                aria-hidden="true"
+            /></a>
+          }
+        </div>
       </section>
     }
     <section class="arena" data-testid="arena">
@@ -79,7 +78,7 @@
             </li>
           }
         </ul>
-        @if (!o.paidTwice.length && !o.late.rows.length && !overdue().length) {
+        @if (!o.paidTwice.length && !o.late.rows.length) {
           <a matButton="outlined" class="way" routerLink="/umsaetze"
             >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
           /></a>
@@ -97,7 +96,7 @@
             </li>
           }
         </ul>
-        @if (!o.late.rows.length && !overdue().length) {
+        @if (!o.late.rows.length) {
           <a matButton="outlined" class="way" routerLink="/umsaetze"
             >Zu den Umsätzen<mat-icon iconPositionEnd svgIcon="arrow_forward" aria-hidden="true"
           /></a>

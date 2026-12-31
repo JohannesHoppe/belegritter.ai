@@ -1117,7 +1117,7 @@ Merkt sich, wer die Umsatzsteuer-Voranmeldung abgibt. Nimm es, sobald der Nutzer
 
 | Feld | Art | Bedeutung |
 |---|---|---|
-| `wer` | `steuerberater`, `lexware`, `elster` | steuerberater: die Kanzlei gibt sie ab. lexware oder elster: der Nutzer selbst |
+| `wer` | `steuerberater`, `lexware`, `elster`, `niemand` | steuerberater: die Kanzlei gibt sie ab. lexware oder elster: der Nutzer selbst. niemand: Das Finanzamt hat ihn von der Voranmeldung befreit |
 | `bisTag` | ganze Zahl, ab 1, bis 28 | Nur beim Steuerberater und nur, wenn der Nutzer es sagt: bis zu welchem Tag im Monat die Kanzlei die Daten haben will |
 
 ## merken

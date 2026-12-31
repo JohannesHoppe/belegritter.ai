@@ -1160,7 +1160,7 @@ export class Chat {
     ];
     const waiting = list('Noch Entwurf, der Kunde hat nichts davon', drafts.map(documentLabel));
     // Ob und wann er sie abgeben muss, steht nirgends in Lexware. Deshalb ist es ein Angebot und keine Mahnung.
-    const month = shiftMonth(this.#tools.today().slice(0, 7), -1), vat = workbench.taxFree || later.some((f) => /voranmeldung|umsatzsteuer/i.test(f.text)) ? [] : [`Ich rechne dir die Umsatzsteuer für ${monthLabel(month)} zusammen, bevor du sie abgibst`];
+    const month = shiftMonth(this.#tools.today().slice(0, 7), -1), filer = workbench.taxes().filer, vat = workbench.taxFree || filer === 'none' || later.some((f) => /voranmeldung|umsatzsteuer/i.test(f.text)) ? [] : [`Ich rechne dir die Umsatzsteuer für ${monthLabel(month)} zusammen${filer === 'advisor' ? ', bevor deine Kanzlei die Daten bekommt' : ', bevor du sie abgibst'}`];
     const under = (heading: string, all: string[]) => (all.length > 0 ? [heading, ...all] : []), unfinished = books.length + mine.length > 0;
     const items = [...under('Das musst du noch tun:', [...books, ...money]), ...under('Das erledige ich, sobald du es sagst:', [...mine, ...waiting, ...(unfinished && !transactionsRead ? ['Die Umsätze von der Bank holen und den Belegen zuordnen'] : [])]), ...under('Daran erinnere ich dich:', cut(later.map((f) => `${german(f.day)}: ${f.text}`))), ...under(unfinished ? 'Danach, wenn du magst:' : 'Wenn du magst:', vat)];
     this.#say({
@@ -1551,8 +1551,9 @@ export class Chat {
     if (vat.count === 0) return this.#say({ text: `Für ${time} gibt es keine gebuchten Belege.`, ...(vat.todos.length > 0 ? { items: cut(vat.todos) } : {}) });
     // Im Übungsbetrieb merkt er sich keine Angaben zum echten Betrieb und fragt deshalb auch nicht.
     const { filer, guess } = workbench.taxes(), ask = !filer && workbench.stage !== 'practice', advisor = filer === 'advisor';
-    const before = advisor ? 'Bevor deine Kanzlei die Zahlen bekommt' : filer === 'elster' ? 'Bevor du sie bei ELSTER abgibst' : 'Bevor du die Umsatzsteuer in Lexware abgibst';
-    const clear = advisor ? 'Deine Kanzlei kann die Daten haben, sie gibt die Voranmeldung ab.' : `Abgeben kann ich sie nicht, das machst du ${filer === 'elster' ? 'bei ELSTER' : 'in Lexware'}.`;
+    const none = filer === 'none';
+    const before = none ? 'Damit die Zahlen für die Umsatzsteuererklärung stimmen' : advisor ? 'Bevor deine Kanzlei die Zahlen bekommt' : filer === 'elster' ? 'Bevor du sie bei ELSTER abgibst' : 'Bevor du die Umsatzsteuer in Lexware abgibst';
+    const clear = none ? 'Eine Voranmeldung gibst du nicht ab. Der Betrag zählt für deine Umsatzsteuererklärung am Jahresende.' : advisor ? 'Deine Kanzlei kann die Daten haben, sie gibt die Voranmeldung ab.' : `Abgeben kann ich sie nicht, das machst du ${filer === 'elster' ? 'bei ELSTER' : 'in Lexware'}.`;
     const sum = vat.vatCents >= 0 ? `gehen geschätzt ${euro(vat.vatCents)} ans Finanzamt` : `kommen geschätzt ${euro(-vat.vatCents)} vom Finanzamt zurück`, open = vat.todos.length > 0;
     this.#say({
       // Die Antwort steht vorn. Ohne Tageseinnahmen gäbe es nur eine falsche Zahl, deshalb steht dann keine da.
@@ -1561,8 +1562,8 @@ export class Chat {
       items: [
         ...cut(vat.todos), ...(vat.withoutTakings ? [] : [`Umsatzsteuer aus Einnahmen: ${euro(vat.incomeTaxCents)}, aus Ausgaben: ${euro(vat.expenseTaxCents)}`,
           'Ich schätze nach Belegdatum. Zählt bei dir der Tag der Zahlung oder hast du Belege aus dem Ausland, kommt Lexware auf andere Zahlen.']),
-        filer === 'advisor' || filer === 'elster' ? 'Gib mir danach bitte das PDF der Voranmeldung. Es ist der Beleg für die Zahlung ans Finanzamt.' : 'Gibst du sie in Lexware ab, schreibt Lexware alle Buchungen dieser Zeit fest.',
-        ...(ask ? [`Sag mir bitte noch einmal kurz: Wer gibt deine Voranmeldung ab, dein Steuerberater, du mit Lexware oder du bei ELSTER?${guess === 'advisor' ? ' Ich vermute, dein Steuerberater, denn du exportierst die Monate für ihn.' : ''} Dann richte ich mich danach.`] : []),
+        none ? 'Bekommst du Post vom Finanzamt, dass du doch Voranmeldungen abgeben sollst, sag mir bitte Bescheid.' : filer === 'advisor' || filer === 'elster' ? 'Gib mir danach bitte das PDF der Voranmeldung. Es ist der Beleg für die Zahlung ans Finanzamt.' : 'Gibst du sie in Lexware ab, schreibt Lexware alle Buchungen dieser Zeit fest.',
+        ...(ask ? [`Sag mir bitte noch einmal kurz: Wer gibt deine Voranmeldung ab, dein Steuerberater, du mit Lexware oder du bei ELSTER? Oder hat dich das Finanzamt davon befreit?${guess === 'advisor' ? ' Ich vermute, dein Steuerberater, denn du exportierst die Monate für ihn.' : ''} Dann richte ich mich danach.`] : []),
       ],
     });
   }

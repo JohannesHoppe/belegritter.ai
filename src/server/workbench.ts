@@ -31,7 +31,7 @@ import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts
 import { bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { hotelAbroad, proofOfArrival, saleAbroad, vatIdFirst } from '../core/tripAbroad.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
-import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
+import { feeAccount, isFee, isTaxOffice, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
 import { parsePaypal, type PaypalFile } from '../core/paypalFile.ts';
 import { remarksOf } from '../core/remarks.ts';
@@ -40,8 +40,8 @@ import { planPayout, type FeeTax, type PayoutFound, type PayoutPlan } from '../c
 import type { Meal } from '../core/businessMeal.ts';
 import { cashSideOf, findTransit, near, otherSide, type Transit, transitAccount } from '../core/transit.ts';
 import { catalog } from '../core/catalog.ts';
-import { findMissing } from '../core/expected.ts';
-import { lateBills } from '../core/late.ts';
+import { findMissing, type Missing } from '../core/expected.ts';
+import { lateBills, lateLines, taxName, type LateItem } from '../core/late.ts';
 import { handoverNotice, plannedDays, taxNotices, type TaxNotice } from '../core/taxNotices.ts';
 import { readAccountMoney } from '../lexware/accountMoney.ts';
 import { dueTaxes, lateRates, rateDays, rateStates, type Filer, type RatedRate, type TaxPlan } from '../core/taxPlan.ts';
@@ -436,7 +436,7 @@ export class Workbench {
   }
 
   #dueTaxes(): ReturnType<typeof dueTaxes> {
-    return dueTaxes(this.#rated(), this.#owing().bills, isCorporation(this.#form)).map((d) => (/umsatzsteuer|voranmeldung/i.test(this.#tools.texts.ofVoucher(d.id) ?? '') ? { ...d, vat: true as const } : d));
+    return dueTaxes(this.#rated(), this.#owing().bills, isCorporation(this.#form), (id) => this.#tools.texts.ofVoucher(id));
   }
 
   /** Was zu Steuern und zur Kanzlei ansteht. Vom Kontostand geht ab, was in den nächsten Tagen ohnehin fällig wird. */
@@ -462,8 +462,13 @@ export class Workbench {
   }
 
   #late(open: Entry[]): Overview['late'] {
-    const bills = lateBills(open, this.#tools.today());
-    return { ...bills, rows: [...lateRates(this.#rated(), open, isCorporation(this.#form)), ...bills.rows] };
+    return lateLines([
+      ...lateRates(this.#rated(), open, isCorporation(this.#form)), ...lateBills(open, this.#tools.today(), (id) => this.#tools.texts.ofVoucher(id)),
+      ...this.#expected().filter((m) => m.certain).map(({ id, rule, dueDate }): LateItem => {
+        const to = rule.payees.join(' / '), tax = isTaxOffice({ name: to, purpose: '' });
+        return { id: `regel:${id}`, what: tax ? taxName(`${rule.name} ${rule.text}`) : to, due: dueDate, tax, expected: true, ...(tax ? { detail: to } : {}) };
+      }),
+    ]);
   }
 
   taxes(): TaxInfo {
@@ -497,12 +502,16 @@ export class Workbench {
     return this.taxes();
   }
 
-  #missing(): MissingRow[] {
+  #expected(): (Missing & { id: number })[] {
     const lines = this.#transactions.map((r) => r.transaction);
     const days = lines.map((l) => l.date).sort();
     const from = days[0], until = days.at(-1);
     const payments = lines.map(({ name, purpose, date, cents }) => ({ payee: `${name} ${purpose}`, date, cents }));
-    return this.#tools.rules.list().flatMap(({ id, rule }) => findMissing([rule], payments, this.#tools.today(), from && until ? { from, until } : undefined).map(({ overdue, message }) => ({ id, overdue, message })));
+    return this.#tools.rules.list().flatMap(({ id, rule }) => findMissing([rule], payments, this.#tools.today(), from && until ? { from, until } : undefined).map((m) => ({ id, ...m })));
+  }
+
+  #missing(): MissingRow[] {
+    return this.#expected().map(({ id, overdue, certain, message }) => ({ id, overdue, ...(certain ? { late: true as const } : {}), message }));
   }
 
   receipts(): ReceiptRow[] {
@@ -571,7 +580,7 @@ export class Workbench {
   situation(): Situation {
     const { open } = this.overview(), rows = this.transactions();
     return {
-      ...(this.#taxFree ? { taxFree: true as const } : {}),
+      ...(this.#taxFree || this.#taxPlan.filer === 'none' ? { taxFree: true as const } : {}),
       mayWrite: this.stage !== 'read', practice: this.stage === 'practice', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && t.match?.sure).length,
       withoutReceipt: rows.filter((t) => t.missing).length, amazon: rows.some((t) => t.missing && isAmazon(t)), mailbox: this.#tools.mail?.postbox.mailbox !== undefined, overdue: openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices).filter((i) => i.daysOverdue > 0).length, today: this.#tools.today(),
     };

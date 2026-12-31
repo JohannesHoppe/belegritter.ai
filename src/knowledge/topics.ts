@@ -545,6 +545,12 @@ export const topics = {
     sources: ['548344-die-grossten-buchhaltungs-irrtumer', 'estg/__4', 'estg/__12'],
     words: 'Strafzettel Knöllchen Blitzer Parken falsch geparkt Strafe absetzen Darlehen Irrtum',
   },
+  voranmeldung_wer: {
+    title: 'Wer eine Umsatzsteuer-Voranmeldung abgeben muss und wie oft',
+    words: 'muss ich Voranmeldung abgeben befreit Befreiung monatlich vierteljährlich 2.000 9.000 gar keine nötig',
+    text: 'Es kommt darauf an, wie viel Umsatzsteuer du im Vorjahr ans Finanzamt gezahlt hast, nicht auf deinen Umsatz. Mehr als 9.000 €: jeden Monat. Darunter: jedes Vierteljahr. Bis 2.000 € kann dich das Finanzamt ganz davon befreien, das entscheidet es selbst. Solange du nichts von ihm hast, gibst du weiter ab. Auch mit Befreiung gibst du einmal im Jahr die Umsatzsteuererklärung ab, und was dann zu zahlen ist, wird einen Monat danach auf einmal fällig. Kleinunternehmer geben in der Regel weder das eine noch das andere ab. Bist du unsicher, was für dich gilt, frag deinen Steuerberater.',
+    sources: ['ustg_1980/__18', 'ustg_1980/__19'],
+  },
   sondervorauszahlung: {
     title: 'Dauerfristverlängerung und Sondervorauszahlung zur Umsatzsteuer',
     words: 'ein Elftel 1/11 Dezember Voranmeldung verrechnen abziehen vergessen einen Monat länger Zeit Frist verlängern',

@@ -42,5 +42,5 @@ export const catalog: CatalogEntry[] = [
   { group: 'Vorlegen', state: 'offered', why: 'Versicherungen können betrieblich oder privat sein.',
     rule: { type: 'ask', name: 'Versicherungen', text: 'Bei Versicherungen fragst du mich, ob sie betrieblich oder privat sind.', when: { suppliers: ['Versicherung', 'Versicherungen', 'Versicherungs AG'] } } },
   { group: 'Fristen', state: 'offered', why: 'Passt, wenn du deine Voranmeldung jeden Monat ohne Dauerfristverlängerung abgibst. Sonst pass den Tag an.',
-    rule: { type: 'expect', name: 'Finanzamt', text: 'Das Finanzamt muss spätestens am 10. des Monats überwiesen sein.', payees: ['Finanzamt'], dueDay: 10 } },
+    rule: { type: 'expect', name: 'Finanzamt', text: 'Die Umsatzsteuer muss spätestens am 10. des Monats ans Finanzamt überwiesen sein.', payees: ['Finanzamt'], dueDay: 10 } },
 ];
