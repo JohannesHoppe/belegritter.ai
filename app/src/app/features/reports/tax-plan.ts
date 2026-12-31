@@ -1,13 +1,16 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import type { TaxInfo, TaxRate, VatFiler } from '@protocol';
+import type { TaxInfo, TaxNoticeInfo, TaxRate, VatFiler } from '@protocol';
 import { firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from '../../data/api';
+import { day } from '../../shared/format';
+import { plural } from '../../shared/plural';
 import { UiToast } from '../../ui/toast/ui-toast';
+import { PdfPages } from '../viewer/pdf-pages';
 
 type Tax = TaxRate['tax'];
 interface Field {
@@ -41,6 +44,7 @@ function amountOf(cents: number): string {
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    PdfPages,
   ],
   templateUrl: './tax-plan.html',
   styleUrl: './tax-plan.scss',
@@ -59,6 +63,10 @@ export class TaxPlan {
   ]);
   readonly fields = signal<{ tax: Tax; title: string; rows: Field[] }[]>([]);
   readonly years = computed(() => Object.keys(this.info()?.days ?? {}));
+  /** Der Bescheid, aus dem die Beträge stammen, zum Vergleichen. */
+  readonly notice = signal<{ file: File; pdf: boolean; url: string } | undefined>(undefined);
+  readonly result = signal('');
+  readonly reading = signal(false);
   readonly pending = signal(false);
   readonly error = signal('');
 
@@ -70,6 +78,7 @@ export class TaxPlan {
   ];
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.forget());
     void this.load();
   }
 
@@ -96,6 +105,78 @@ export class TaxPlan {
   repeat(rows: Field[]): void {
     const [first, ...others] = rows;
     if (first) for (const row of others) row.amount.setValue(first.amount.value);
+  }
+
+  /** Trägt ein, was im Bescheid steht. Gespeichert wird erst, wenn der Nutzer es verglichen hat. */
+  async read(picker: HTMLInputElement): Promise<void> {
+    const file = picker.files?.[0];
+    // Sonst löst dieselbe Auswahl beim nächsten Mal nichts aus.
+    picker.value = '';
+    if (!file || this.pending()) return;
+    this.forget();
+    this.pending.set(true);
+    this.reading.set(true);
+    this.error.set('');
+    try {
+      this.fill(await firstValueFrom(this.api.readTaxNotice(file)));
+      const pdf = !file.type.startsWith('image/');
+      this.notice.set({ file, pdf, url: pdf ? '' : URL.createObjectURL(file) });
+    } catch (error) {
+      this.error.set(errorMessage(error));
+    } finally {
+      this.reading.set(false);
+      this.pending.set(false);
+    }
+  }
+
+  private fill({ rates, unsure }: TaxNoticeInfo): void {
+    const shown = (d: { tax: Tax; day: string }) =>
+      this.years().includes(d.day.slice(0, 4)) && (d.tax === 'income' || !!this.info()?.trade);
+    const known = rates.filter(shown);
+    const open = unsure.filter(shown);
+    const year = [...known, ...open].map((d) => d.day.slice(0, 4)).sort()[0];
+    if (!year) {
+      this.result.set(
+        `Vorauszahlungen für ${this.years().join(' oder ')} finde ich darin nicht. Trag die Beträge bitte selbst ein.`,
+      );
+      return;
+    }
+    if (year !== this.year()) this.choose(year);
+    const usual = this.info()?.days[year];
+    const rowOf = ({ tax, day }: { tax: Tax; day: string }) =>
+      this.fields().find((f) => f.tax === tax)?.rows[usual?.[tax].indexOf(day) ?? -1];
+    let filled = 0;
+    for (const rate of known) {
+      const row = rowOf(rate);
+      if (!row) continue;
+      row.amount.setValue(amountOf(rate.cents));
+      filled++;
+    }
+    const left = open.filter((d) => {
+      const row = rowOf(d);
+      row?.amount.setValue('');
+      return row;
+    });
+    const missing = left.map((d) => day(d.day)).join(', ');
+    this.result.set(
+      [
+        filled > 0
+          ? `${plural(filled, 'Betrag ist', 'Beträge sind')} eingetragen. Vergleich bitte mit dem Bescheid und speichere dann.`
+          : '',
+        missing
+          ? `Hier bin ich mir nicht sicher, trag den Betrag bitte selbst ein: ${missing}.`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+  }
+
+  private forget(): void {
+    const url = this.notice()?.url;
+    if (url) URL.revokeObjectURL(url);
+    this.notice.set(undefined);
+    this.result.set('');
   }
 
   /** Gilt sofort. Klappt das Speichern nicht, bleibt alles, wie es war. */
@@ -138,6 +219,7 @@ export class TaxPlan {
           ...(handoverDay ? { handoverDay } : {}),
         }),
       );
+      this.forget();
       this.show(saved, this.year());
       this.toast.success('Gespeichert.');
       return true;

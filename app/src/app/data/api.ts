@@ -16,6 +16,7 @@ import type {
   NewBusiness,
   NewTaxes,
   TaxInfo,
+  TaxNoticeInfo,
   NewMind,
   NewJob,
   FollowUpRow,
@@ -99,6 +100,7 @@ export class Api {
   readonly signedIn = () => this.http.get<AssistantSetup>('/api/signin');
   readonly disconnectAssistant = () => this.http.delete<AssistantSetup>('/api/assistant');
   readonly taxes = () => this.http.get<TaxInfo>('/api/taxes');
+  readonly readTaxNotice = (file: File) => this.http.post<TaxNoticeInfo>('/api/taxes/draft', file);
   readonly saveTaxes = (taxes: NewTaxes) => this.http.post<TaxInfo>('/api/taxes', taxes);
   readonly business = () => this.http.get<BusinessInfo>('/api/business');
   readonly saveBusiness = (business: NewBusiness) =>

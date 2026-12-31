@@ -44,6 +44,7 @@ import { findMissing, type Missing } from '../core/expected.ts';
 import { lateBills, lateLines, taxName, type LateItem } from '../core/late.ts';
 import { handoverNotice, plannedDays, taxNotices, type TaxNotice } from '../core/taxNotices.ts';
 import { readAccountMoney } from '../lexware/accountMoney.ts';
+import { readAssessment, type Assessment } from '../core/assessment.ts';
 import { dueTaxes, lateRates, rateDays, rateStates, type Filer, type RatedRate, type TaxPlan } from '../core/taxPlan.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
@@ -491,6 +492,14 @@ export class Workbench {
     if (!taxes) throw new Refused('practice', 'Im Übungsbetrieb ist alles erfunden, hier merke ich mir das nicht.');
     taxes.own = JSON.stringify({ ...plan, filer, handoverDay: filer === 'advisor' ? handoverDay ?? plan.handoverDay : undefined });
     return this.taxes();
+  }
+
+  /** Sucht in einem Steuerbescheid die Vorauszahlungen. Darin stehen auch Einkommen und Konfession, deshalb liest ihn nur dieser Rechner und kein Modell. */
+  async readTaxNotice(file: Uint8Array): Promise<Assessment> {
+    const { taxes, readFile } = this.#tools;
+    if (!taxes) throw new Refused('practice', 'Im Übungsbetrieb ist alles erfunden, hier lese ich keine Bescheide.');
+    const text = await readFile(file).catch((error: unknown) => { throw new Refused('file', explain(error)); });
+    return readAssessment(text);
   }
 
   setTaxes({ year, rates, filer, handoverDay }: NewTaxes): TaxInfo {

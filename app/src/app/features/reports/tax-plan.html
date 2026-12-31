@@ -68,9 +68,42 @@
     <section class="card" aria-labelledby="rates-title">
       <h2 id="rates-title" class="box-title">Deine Vorauszahlungen {{ year() }}</h2>
       <p>
-        Trag die Beträge aus deinem Bescheid ein. Der Belegritter achtet dann auf die Termine und
-        sieht nach, ob bezahlt ist.
+        Trag die Beträge aus deinem Bescheid ein oder lass sie den Belegritter ablesen. Er achtet
+        dann auf die Termine und sieht nach, ob bezahlt ist.
       </p>
+      <div class="notice">
+        <button
+          type="button"
+          matButton="outlined"
+          [disabled]="pending()"
+          data-testid="tax-notice"
+          (click)="picker.click()"
+        >
+          Bescheid ablesen
+        </button>
+        <input
+          #picker
+          type="file"
+          hidden
+          accept=".pdf,.jpg,.jpeg,.png"
+          data-testid="tax-notice-file"
+          (change)="read(picker)"
+        />
+        <p class="muted small">Der Bescheid bleibt auf deinem Rechner. Keine KI bekommt ihn.</p>
+        @if (reading()) {
+          <mat-progress-bar mode="indeterminate" aria-label="Der Bescheid wird gelesen" />
+        }
+        <p role="status" class="result" data-testid="tax-notice-result">{{ result() }}</p>
+        @if (notice(); as n) {
+          <div class="sheet" tabindex="0" role="region" aria-label="Dein Bescheid">
+            @if (n.pdf) {
+              <app-pdf-pages [file]="n.file" label="deinem Bescheid" />
+            } @else {
+              <img [src]="n.url" alt="Dein Bescheid" />
+            }
+          </div>
+        }
+      </div>
       <div class="ui-seg years" role="group" aria-label="Welches Jahr">
         @for (y of years(); track y) {
           <button

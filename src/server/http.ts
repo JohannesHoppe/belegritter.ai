@@ -173,6 +173,7 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
       case 'GET business': return json(about().info);
       case 'POST business': return json(about().tell(newBusiness.parse(await body(req, 20_000))));
       case 'GET taxes': return json(workbench.taxes());
+      case 'POST taxes/draft': return json(await workbench.readTaxNotice(await bytes(req, maxFileBytes)));
       case 'POST taxes': return json(workbench.setTaxes(newTaxes.parse(await body(req))));
       case 'GET requests': return json(thinker.requests(sentFilter.parse(Object.fromEntries(url.searchParams)).before));
       case 'GET requests/:id': return json({ text: thinker.sent(number()) });

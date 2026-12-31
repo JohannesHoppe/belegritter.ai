@@ -871,6 +871,16 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     }
     case 'GET /api/taxes':
       return void json(taxes);
+    case 'POST /api/taxes/draft':
+      req.resume();
+      return void json({
+        rates: ['2027-02-15', '2027-05-18', '2027-08-16'].map((day) => ({
+          tax: 'trade',
+          day,
+          cents: 130_000,
+        })),
+        unsure: [{ tax: 'trade', day: '2027-11-15' }],
+      });
     case 'POST /api/taxes': {
       const { year, rates, filer } = (await body(req)) as unknown as NewTaxes;
       taxes = {

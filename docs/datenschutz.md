@@ -69,7 +69,7 @@ Art. 5 DSGVO verlangt, dass personenbezogene Daten „auf das für die Zwecke de
 
 **Amazon:** Belegritter blättert im Browserfenster in den Bestellungen des Nutzers, in dessen eigener Anmeldung. Amazon sieht dabei, welche Bestellungen und Rechnungen geöffnet werden, aber nichts aus der Buchhaltung. Behalten wird dasselbe wie beim Postfach.
 
-**Steuertermine:** Die Vorauszahlungen aus deinem Bescheid und wer deine Voranmeldung abgibt, speichert Belegritter auf diesem Rechner. Ist eine Steuer überfällig, sieht er in Lexware nach, ob auf einem Bankkonto genug Geld dafür liegt. Den Kontostand gibt er nicht weiter. Erinnert er dich an eine Steuer, steht der Satz mit Betrag und Tag im Gespräch, und das liest dein Modell bei der nächsten Nachricht mit.
+**Steuertermine:** Lässt du einen Steuerbescheid ablesen, geschieht das ganz auf diesem Rechner. Kein Modell bekommt ihn zu sehen, und Belegritter hebt ihn nicht auf. Die Vorauszahlungen daraus und wer deine Voranmeldung abgibt, speichert Belegritter auf diesem Rechner. Ist eine Steuer überfällig, sieht er in Lexware nach, ob auf einem Bankkonto genug Geld dafür liegt. Den Kontostand gibt er nicht weiter. Erinnert er dich an eine Steuer, steht der Satz mit Betrag und Tag im Gespräch, und das liest dein Modell bei der nächsten Nachricht mit.
 
 **Geschäftsessen:** Anlass und Teilnehmer, die der Nutzer einträgt, stehen danach in Lexware am Beleg und im Logbuch auf diesem Rechner. Ein Modell bekommt sie nur, wenn der Nutzer sie dem Assistenten sagt, statt sie an der Rückfrage einzutragen.
 

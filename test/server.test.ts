@@ -44,7 +44,7 @@ import { Stopped } from '../src/lexware/publicApi.ts';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 
-async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] as object[], gate = async () => {}, checkReading = () => {}, connected = true, aside = undefined as Tools['aside'] } = {}) {
+async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] as object[], gate = async () => {}, checkReading = () => {}, connected = true, aside = undefined as Tools['aside'], readFile = async () => '' } = {}) {
   const assets = await mkdtemp(join(tmpdir(), 'belegritter-'));
   await mkdir(join(assets, 'innen'));
   await writeFile(join(assets, 'index.html'), '<h1>Oberfläche</h1>');
@@ -56,7 +56,7 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   let reminded = false;
   const taxes = new OwnStore(':memory:', 'taxes');
   const restart = () => new Workbench({
-    ...stores, taxes, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile: async () => '', adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, taxes, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile, adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
@@ -363,7 +363,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 const harmless = [
   'pitfalls', 'look', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'taxFree', 'spent', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
   'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
-  'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'taxes', 'setTaxes', 'setFiler', 'taxNotices', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
+  'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'taxes', 'setTaxes', 'readTaxNotice', 'setFiler', 'taxNotices', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',
 ];
@@ -734,6 +734,18 @@ test('Steuertermine: vier je Steuer, ein Jahr ersetzt nur sich selbst, und Falsc
   assert.equal((await send({ year: '2027', rates: [] })).status, 200);
   assert.deepEqual((await get('/api/taxes') as TaxInfo).rates.map((r) => r.day), ['2026-12-10']);
   for (const wrong of [{ year: '2027', rates: [rate] }, { year: '2026', rates: [{ ...rate, cents: 0 }] }, { year: '2026', rates: [{ ...rate, cents: 1.5 }] }, { year: '2026', rates: [{ ...rate, day: '2026-02-30' }] }, { year: '2026', rates: [], filer: 'bank' }]) assert.equal((await send(wrong)).status, 400, JSON.stringify(wrong));
+});
+
+test('Steuerbescheid: liest die Vorauszahlungen, merkt sich nichts und sagt, warum eine Datei nicht geht', async (t) => {
+  let text: string | undefined = 'Vorauszahlungen zur Einkommensteuer 2027\n10.03.2027  500,00 €\n10.06.2027  500,00  700,00';
+  const { get, origin, cookie } = await setUp(t, { readFile: async () => { if (text === undefined) throw new Error('Das PDF ließ sich nicht lesen.'); return text; } });
+  const send = () => fetch(`${origin}/api/taxes/draft`, { method: 'POST', headers: { cookie, origin }, body: 'Datei' });
+  assert.deepEqual(await (await send()).json(), { rates: [{ tax: 'income', day: '2027-03-10', cents: 50_000 }], unsure: [{ tax: 'income', day: '2027-06-10' }] });
+  assert.deepEqual((await get('/api/taxes') as TaxInfo).rates, []);
+  text = undefined;
+  const failed = await send();
+  assert.equal(failed.status, 409);
+  assert.match(JSON.stringify(await failed.json()), /nicht lesen/);
 });
 
 test('Startprompt: vorausgefüllt, änderbar, und ein leeres Feld heißt zurück zum Standard', async (t) => {

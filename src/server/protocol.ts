@@ -30,6 +30,7 @@
  * POST /api/inbox/folder             → Inbox. Der Nutzer sucht im Fenster seines Betriebssystems einen Ordner aus.
  * GET  /api/taxes                    → TaxInfo
  * POST /api/taxes          NewTaxes → TaxInfo
+ * POST /api/taxes/draft    Datei    → TaxNoticeInfo. Sucht in einem Bescheid die Vorauszahlungen. Der Text bleibt auf dem Rechner, gemerkt wird nichts.
  * GET  /api/reports                  → Reports
  * POST /api/reports        TaxShare → Merkt sich den Einkommensteuersatz für die Rücklage, bis Belegritter schließt.
  * POST /api/reminders/:id            → Legt zu dieser Rechnung eine Zahlungserinnerung als Entwurf an. Kommt zurück, wenn sie in Lexware steht. Verschickt wird nichts.
@@ -150,6 +151,8 @@ export interface TaxRate { tax: 'income' | 'trade'; /** JJJJ-MM-TT */ day: strin
 export type VatFiler = 'advisor' | 'lexware' | 'elster' | 'none';
 /** Ersetzt die Raten dieses Jahres. */
 export interface NewTaxes { year: string; rates: TaxRate[]; filer?: VatFiler | undefined; /** Bis zu diesem Tag im Monat will die Kanzlei die Daten des Vormonats. */ handoverDay?: number | undefined }
+/** Was in einem Bescheid steht. `unsure` sind Termine, zu denen kein Betrag sicher zu erkennen war. */
+export interface TaxNoticeInfo { rates: TaxRate[]; unsure: { tax: TaxRate['tax']; day: string }[] }
 /** `days` sind die üblichen Termine der wählbaren Jahre. `unknown`: Der Tag ist vorbei, aber so neue Umsätze kennt der Belegritter noch nicht. */
 export interface TaxInfo { year: string; days: Record<string, { income: string[]; trade: string[] }>; rates: (TaxRate & { state: 'paid' | 'late' | 'unknown' | 'open' })[]; filer?: VatFiler; handoverDay?: number; /** Was die Umsätze und Exporte nahelegen. */ guess?: VatFiler; company: boolean; /** Freie Berufe zahlen keine Gewerbesteuer. */ trade: boolean; /** Ob der Betrieb Umsatzsteuer ausweist. */ vat: boolean }
 export interface BusinessInfo extends NewBusiness { choices: { id: string; name: string }[] }

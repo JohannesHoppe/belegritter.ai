@@ -17,6 +17,40 @@ section + section {
   margin: 4px 0 20px;
 }
 
+.notice {
+  margin: 16px 0 24px;
+
+  p {
+    margin: 8px 0 0;
+  }
+
+  mat-progress-bar {
+    margin-top: 12px;
+  }
+
+  .result {
+    margin-top: 20px;
+    font-weight: 600;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .sheet {
+    max-height: 420px;
+    margin-top: 12px;
+    overflow: auto;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-small);
+  }
+
+  img {
+    display: block;
+    width: 100%;
+  }
+}
+
 .tax-title {
   margin-bottom: 8px;
   font: var(--mat-sys-title-medium);

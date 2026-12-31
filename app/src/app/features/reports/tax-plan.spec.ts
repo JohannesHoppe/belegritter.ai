@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { TaxInfo } from '@protocol';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect, find, get, settle } from '../../testing';
 import { TaxPlan } from './tax-plan';
 
@@ -106,6 +106,52 @@ describe('Steuertermine', () => {
       rates: [{ tax: 'trade', day: '2026-02-16', cents: 50_000, paid: true, state: 'paid' }],
     });
     expect(get('tax-trade').textContent).toContain('Geschäftskonto');
+  });
+
+  it('trägt ein, was im Bescheid steht, lässt Unsicheres leer und speichert erst auf Klick', async () => {
+    const { http, fixture, value } = await open({ ...info, rates: [] });
+    URL.createObjectURL = vi.fn(() => 'blob:bescheid');
+    URL.revokeObjectURL = vi.fn();
+    const picker = get<HTMLInputElement>('tax-notice-file');
+    Object.defineProperty(picker, 'files', {
+      value: [new File(['x'], 'bescheid.png', { type: 'image/png' })],
+    });
+    picker.dispatchEvent(new Event('change'));
+    http.expectOne({ method: 'POST', url: '/api/taxes/draft' }).flush({
+      rates: [
+        { tax: 'trade', day: '2027-02-15', cents: 130_000 },
+        { tax: 'trade', day: '2027-05-18', cents: 130_000 },
+      ],
+      unsure: [{ tax: 'trade', day: '2027-08-16' }],
+    });
+    await settle(fixture);
+    expect(value('tax-day-trade-0')).toBe('2027-02-15');
+    expect(value('tax-amount-trade-1')).toBe('1.300,00');
+    expect(value('tax-amount-trade-2')).toBe('');
+    expect(get('tax-notice-result').textContent).toContain('2 Beträge sind eingetragen');
+    expect(get('tax-notice-result').textContent).toContain('16.08.2027');
+    expect(document.querySelector('.sheet img')).not.toBeNull();
+    http.expectNone({ method: 'POST', url: '/api/taxes' });
+    get('tax-save').click();
+    http.expectOne({ method: 'POST', url: '/api/taxes' }).flush(info);
+    await settle(fixture);
+    expect(document.querySelector('.sheet')).toBeNull();
+    expect(get('tax-notice-result').textContent).toBe('');
+  });
+
+  it('sagt, wenn im Bescheid keine Vorauszahlungen stehen, und ändert nichts', async () => {
+    const { http, fixture, value } = await open();
+    const picker = get<HTMLInputElement>('tax-notice-file');
+    Object.defineProperty(picker, 'files', {
+      value: [new File(['x'], 'b.png', { type: 'image/png' })],
+    });
+    URL.createObjectURL = vi.fn(() => 'blob:bescheid');
+    URL.revokeObjectURL = vi.fn();
+    picker.dispatchEvent(new Event('change'));
+    http.expectOne('/api/taxes/draft').flush({ rates: [], unsure: [] });
+    await settle(fixture);
+    expect(get('tax-notice-result').textContent).toContain('finde ich darin nicht');
+    expect(value('tax-amount-income-0')).toBe('1.250,50');
   });
 
   it('fragt nur beim Steuerberater, bis wann er die Daten will', async () => {
