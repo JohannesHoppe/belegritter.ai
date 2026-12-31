@@ -56,7 +56,7 @@ const uuid = /\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b/gi;
 const hasRealId = (line: string) => [...line.matchAll(uuid)].some(([id]) => new Set(id.toLowerCase().replaceAll('-', '')).size > 4);
 
 /** Hinein sieht das Skript in Binärdateien nicht. Deshalb dürfen sie nur dort liegen, wo die der Oberfläche und die veröffentlichten Muster hingehören. */
-const pictureFolders = /^(app\/dev\/frames|app\/public|desktop\/resources|landing\/(assets|ds\/fonts)|testdaten\/fremd)\//;
+const pictureFolders = /^(app\/dev\/frames|app\/public|desktop\/resources|docs\/bilder|landing\/(assets|ds\/fonts)|testdaten\/fremd)\//;
 export const isKnownPicture = (path: string) => pictureFolders.test(path);
 
 export const isForbiddenFile = (path: string) => forbiddenFiles.test(path);

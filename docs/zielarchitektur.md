@@ -201,7 +201,7 @@ Den Schlüssel prüft die Anwendung bei Lexware, bevor sie ihn annimmt. Er gehö
 | Linux | AppImage | |
 
 - Gebaut wird mit `electron-builder`, das DMG, NSIS-Setup und AppImage aus einer Konfiguration erzeugt ([Doku][eb]).
-- Gebaut wird ausschließlich in der CI aus dem öffentlichen Quellcode, jedes System auf seinem eigenen Betriebssystem. Zu jeder veröffentlichten Datei gehört ein von GitHub unterschriebener Herkunftsnachweis über Commit und Baulauf ([README](../README.md#herkunft-prüfen)). Bitgleiche Bauten sind ein Ziel, keine Zusage. Ablauf: [veroeffentlichen.md](veroeffentlichen.md).
+- Gebaut wird ausschließlich in der CI aus dem öffentlichen Quellcode, jedes System auf seinem eigenen Betriebssystem. Zu jeder veröffentlichten Datei gehört ein von GitHub unterschriebener Herkunftsnachweis über Commit und Baulauf ([herkunft.md](herkunft.md)). Bitgleiche Bauten sind ein Ziel, keine Zusage. Ablauf: [veroeffentlichen.md](veroeffentlichen.md).
 - Die Anwendung liegt unverpackt im Installer, ohne asar-Archiv: Der abgeschottete Leseprozess darf nur einzelne Ordner lesen, und jeder kann nachsehen, was läuft.
 - **Updates** bietet die Anwendung an und installiert sie nach Zustimmung. Die Prüfung überträgt keine Buchhaltungsdaten und lässt sich abschalten. Während einer laufenden Aktion gibt es kein Update.
 - Deinstallieren entfernt das Programm. Ob auch die Daten gelöscht werden, entscheidet der Nutzer; das Logbuch lässt sich vorher exportieren.

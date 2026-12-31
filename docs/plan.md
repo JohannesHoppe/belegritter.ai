@@ -1,66 +1,31 @@
 # Plan
 
-Stand: 2026-12-24. Jede Etappe liefert etwas, das für sich nützlich ist, und klärt die Fragen, von denen die nächste abhängt. Grundlagen: [architektur.md](architektur.md), [datenschutz.md](datenschutz.md), [harness.md](harness.md).
+Was es gibt, was als Nächstes kommt und in welcher Reihenfolge. Grundlagen: [architektur.md](architektur.md), [datenschutz.md](datenschutz.md), [harness.md](harness.md).
 
-## Reihenfolge
+## Das gibt es
 
-**Erst der Kern, dann die Oberfläche.** Der Kern ist eine TypeScript-Bibliothek mit Kommandozeile: Lexware-Zugang, Regeln, Prüfungen, [Logbuch](architektur.md#7-logbuch-jede-aktion-bleibt-nachvollziehbar). Server und Web-App setzen darauf auf. So steht die Fachlogik auf eigenen Tests, unabhängig von der Oberfläche.
+- **Lesen und prüfen:** Belege und Umsätze aus Lexware Office, Bestandsbericht, Ausreißer gegen die Historie.
+- **Texterkennung auf dem eigenen Rechner** für PDFs und Fotos. Bei E-Rechnungen (ZUGFeRD und XRechnung) gelten die eingebetteten Daten.
+- **Regeln in eigenen Worten,** dazu Vorschläge aus den schon gebuchten Belegen.
+- **Buchen und zuordnen:** Belege buchen und berichtigen, Zahlungen mit Belegen verknüpfen und wieder lösen. Jede Änderung steht im [Logbuch](architektur.md#7-logbuch-jede-aktion-bleibt-nachvollziehbar).
+- **Assistent im Gespräch** mit frei wählbarer KI, auch per Sprache. Seine [Werkzeuge](werkzeuge.md) reichen von der Rechnung bis zur Vorbereitung der Umsatzsteuer.
+- **Belege suchen** im Belegordner, in Gmail und bei Amazon; Berichte von PayPal einlesen.
+- **Handy:** Gespräch und Rückfragen unterwegs, Ende zu Ende verschlüsselt mit dem eigenen Rechner verbunden.
+- **Übungsbetrieb** mit erfundener Buchhaltung, ohne Lexware-Konto.
 
-| Etappe | Ergebnis | Schreibt in Lexware? | KI? |
-|---|---|---|---|
-| **1 Lesen** | Browser-Zugang nur zum Lesen: Belege und Kontoumsätze aus der Weboberfläche; dazu ein Bestandsbericht: wie viele Belege in welchem Status, welche Felder fehlen, welche Umsätze ohne Zuordnung | nein | nein |
-| **2 Prüfen** | Regeln, Vorschläge für neue Regeln aus dem Bestand und Ausreißer-Erkennung gegen die Historie; Liste mit *passt*, *falsch kategorisiert*, *bitte ansehen* | nein | nein |
-| **3 Text gewinnen** | Lokale Texterkennung für Scans und PDF-Textebene; Vergleich mit dem, was Lexware erkannt hat. Bei E-Rechnungen (ZUGFeRD und XRechnung) gelten die eingebetteten Daten | nein | nur lokal |
-| **4 Vorschlagen** | Das Modell bewertet anhand bereinigter Felder, was Regeln offenlassen. Anbieterschicht mit Stufen und Protokoll; Vergleich mehrerer Modelle an erfundenen Belegen | nein | ja |
-| **5 Korrigieren** | Änderungen an Belegen, jede einzeln gezeigt und freigegeben, mit Trockenlauf. Das Logbuch steht vor der ersten schreibenden Aktion | nach Freigabe | ja |
-| **6 Anwendung** | Erste öffentliche Version, signiert, mit Updates; Web-App am Desktop und wahlweise am Handy: Einrichtung, Anbieterwahl mit Stufen, offene Rückfragen, Logbuch, Sprache | nach Freigabe | ja |
-| **7 Kontoumsätze zuordnen** | Umsätze Belegen und Kategorien zuordnen, Zuordnungen auflösen | nach Freigabe | ja |
+## Als Nächstes
 
-**Installierbar von Anfang an.** Schon Etappe 1 liefert DMG, Setup-EXE und AppImage. Jede weitere Etappe wächst in dieser Hülle, statt am Ende hineinverpackt zu werden ([zielarchitektur.md](zielarchitektur.md#auslieferung)). Bis zur ersten öffentlichen Version sind die Installer unsigniert und nur zum Testen da.
+1. **Postfach, Amazon und PayPal** mit echten Konten erproben, gemeinsam mit einem Menschen und beobachtet über den [Mitschnitt](mitschnitt.md). Für Gmail muss Google die Anwendung vorher prüfen ([postfach.md](postfach.md#einmal-für-die-anwendung-einrichten)).
+2. **Erste signierte Version** für macOS ([veroeffentlichen.md](veroeffentlichen.md)), danach Updates in der Anwendung, dann signierte Fassungen für Windows.
+3. **Weitere Kundenportale,** jedes einzeln freigegeben, mit einem festen Rezept je Portal und eigener Anmeldung des Nutzers.
+4. **Andere Postfächer** über IMAP.
 
-**Erst erfundene, dann echte Daten.** Jede Etappe läuft zuerst mit den [Testszenarien](testszenarien.md) im Lexware-Testkonto. Ein echtes Konto kommt erst danach, zunächst mit *Nur ansehen*.
+## Später
 
-## Etappe 1 im Einzelnen
+- **Sammelauszahlungen** weiterer Zahlungsdienste, sobald es Beispiele gibt.
+- **Weitere Bildformate:** Andere Bilder als JPEG und PNG, etwa HEIC vom iPhone, soll der Belegritter vor dem Hochladen selbst umwandeln, auf jedem Betriebssystem gleich. Programme, die nur ein System mitbringt, kommen dafür nicht infrage.
 
-1. Projektgerüst und Browser-Steuerung mit eigenem Browser-Profil. Der Nutzer meldet sich dort selbst an, die Sitzung bleibt in diesem Profil auf seinem Rechner.
-2. Lesende Werkzeuge: Belegliste, einzelner Beleg, Kontoumsätze mit ihrer Zuordnung. Werkzeuge zum Schreiben gibt es in dieser Etappe nicht.
-3. Gelesen wird die sichtbare Oberfläche, nicht der interne Datenverkehr. Gelesene Daten landen nur in `data/`, von Git ausgeschlossen.
-4. Tests gegen nachgebaute Seiten mit erfundenen Daten; ebenso arbeitet der [Übungsbetrieb](zielarchitektur.md#vertrauen-in-stufen). Passt eine Seite nicht zur Erwartung, bricht das Werkzeug ab, statt zu raten.
-5. Desktop-Hülle mit Server und einfachem Fenster: anmelden, lesen, Bericht ansehen.
-6. CI auf macOS, Windows und Linux: Prüfungen nach [tests.md](tests.md), Bau der Installer, Start der installierten Anwendung.
-7. Bestandsbericht in der Anwendung und als lokale Datei.
+## Was dabei immer gilt
 
-**Fertig, wenn** sich die Anwendung auf einem fremden Rechner ohne weitere Programme installieren lässt, der Bericht über ein echtes Konto läuft, stichprobenartig mit der Oberfläche übereinstimmt und nichts in Lexware verändert hat.
-
-## Was vor welcher Etappe zu klären ist
-
-| Vor Etappe | Frage |
-|---|---|
-| 3 | Wahl der lokalen Texterkennung nach Vergleich ([harness.md](harness.md#texterkennung-lokal)) |
-| 4 | Prototyp mit Vercel AI SDK, AG-UI und Handy an erfundenen Belegen ([harness.md](harness.md#offene-fragen)); Zugang zu mindestens einem Anbieter der Stufe 2 |
-| 5 | Welche Felder eines Belegs lässt die Oberfläche in welchem Status ändern? |
-| 6 | Signaturen für macOS und Windows, Verbindung vom Handy ([architektur.md](architektur.md#offene-fragen-zur-architektur)); fachkundige Prüfung der Warntexte ([datenschutz.md](datenschutz.md)) |
-| 7 | Wie importiert Belegritter Umsätze und wie bedient er das Kassenbuch? Lassen sich Zuordnungen in der Oberfläche folgenlos wieder auflösen? |
-
-## Als Nächstes: Belegritter wird von selbst aktiv
-
-Die ersten Läufe mit echtem Postfach, Amazon-Konto und PayPal-Bericht geschehen gemeinsam mit Johannes, beobachtet über den [Mitschnitt](mitschnitt.md).
-
-In dieser Reihenfolge, nach der laufenden Durchsicht von Tests und Code:
-
-1. **Postfach.** Gmail ist eingebaut, die Anmeldung ist ein Klick. Dafür fehlt noch die Kennung von Google ([postfach.md](postfach.md#einmal-für-die-anwendung-einrichten)), danach kommt der erste Lauf mit einem echten Postfach. Vor der Veröffentlichung muss Google die Anwendung prüfen. Danach andere Postfächer über IMAP.
-2. **Kundenportale,** jedes einzeln freigegeben, mit einem festen Rezept je Portal und eigener Anmeldung des Nutzers. Amazon ist eingebaut ([belegjagd.md](belegjagd.md#amazon)), der erste Lauf mit einem echten Konto steht aus. Telekom folgt, sobald die echten Seiten zu sehen waren.
-3. **Sammelauszahlungen** von Zahlungsdiensten. PayPal ist eingebaut, der erste Lauf mit einem frischen Bericht steht aus. Andere Dienste folgen, wenn es Beispiele gibt.
-
-## Zurückgestellt: die erste signierte Version
-
-Der [Ablauf zum Veröffentlichen](veroeffentlichen.md) steht. Bis Johannes die Zugangsdaten hinterlegt hat, ruht dieser Punkt. Danach in dieser Reihenfolge:
-
-1. Zertifikat *Developer ID Application* und einen eigenen Apple-API-Schlüssel für Belegritter anlegen und hochladen ([Zugangsdaten](veroeffentlichen.md#zugangsdaten)), nicht vom Entwicklungsrechner aus.
-2. Signierter Probelauf mit `gh workflow run release.yml -f signed=true`, einmal freigeben. Er zeigt, ob Signieren und Apples Prüfung gelingen.
-3. Das DMG auf einem fremden Mac installieren und starten.
-4. Erste Version veröffentlichen, danach Updates in der Anwendung bauen.
-
-## Später, mit niedriger Priorität
-
-- **Weitere Bildformate:** Gelesen werden PDF, JPEG, PNG und E-Rechnungen als XML. Andere Bilder, etwa HEIC vom iPhone, soll Belegritter vor dem Hochladen selbst umwandeln, auf jedem Betriebssystem gleich. Programme, die nur ein System mitbringt, kommen dafür nicht infrage.
+- **Erst erfundene, dann echte Daten.** Alles läuft zuerst mit den [Testszenarien](testszenarien.md) im Lexware-Testkonto. Ein echtes Konto beginnt mit *Nur ansehen*.
+- **Gelesen wird die sichtbare Oberfläche,** nicht der interne Datenverkehr. Passt eine Seite nicht zur Erwartung, bricht das Werkzeug ab, statt zu raten.

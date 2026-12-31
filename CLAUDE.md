@@ -48,9 +48,9 @@ Was wir über Lexware gesammelt haben (Public API, Abläufe in der Weboberfläch
 - [`docs/werkzeuge.md`](docs/werkzeuge.md): alle Werkzeuge des Assistenten. Entsteht aus `src/agent/tools.ts`, nie von Hand ändern.
 - [`docs/harness.md`](docs/harness.md): dünner eigener Harness auf dem Vercel AI SDK mit AG-UI zur Oberfläche, Voreinstellungen fertiger Bausteine, lokale Modelle.
 - [`docs/datenschutz.md`](docs/datenschutz.md): Souveränität, Stufen für KI-Anbieter, Datensparsamkeit, rechtliche Grenzen.
-- [`docs/plan.md`](docs/plan.md): Etappen und was vor jeder zu klären ist.
+- [`docs/plan.md`](docs/plan.md): was es gibt und was als Nächstes kommt.
 - [`docs/mitschnitt.md`](docs/mitschnitt.md): Werkzeug nur für die Entwicklung, das festhält, was Belegritter sieht und tut. Kein Teil der Anwendung.
-- [`docs/figuren.md`](docs/figuren.md): Ritter und Zetteldrache, wo ihre Bilder liegen und wem sie gehören.
+- [`docs/figuren.md`](docs/figuren.md): Ritter und Bürokratiemonster, wo ihre Bilder liegen und wem sie gehören.
 - [`landing/design-system/`](landing/design-system/index.html): das Design-Handbuch mit Farben, Schrift, Bausteinen, Figuren und Prompts, veröffentlicht unter `belegritter.ai/design-system/`.
 
 ## Arbeitsregeln für dieses Repo

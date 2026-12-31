@@ -13,8 +13,9 @@
 | [werkzeuge.md](werkzeuge.md) | Alle Werkzeuge des Assistenten mit Feldern und Wirkung, erzeugt aus dem Code |
 | [harness.md](harness.md) | Harness-Entscheidung: dünner eigener Harness, Bibliotheken im Vergleich, Voreinstellungen zum Abschalten, lokale Modelle |
 | [datenschutz.md](datenschutz.md) | Souveränität, Stufen für KI-Anbieter mit deren Zusagen, Weg eines Belegs (Texterkennung lokal, nur bereinigte Felder in die Cloud), rechtlicher Rahmen und Grenzen |
-| [plan.md](plan.md) | Etappen vom lesenden Zugang bis zur Anwendung für Desktop und Handy, was vorher zu klären ist |
+| [plan.md](plan.md) | Was es gibt, was als Nächstes kommt und in welcher Reihenfolge |
 | [veroeffentlichen.md](veroeffentlichen.md) | Neue Version: bauen, signieren, von Apple prüfen lassen, veröffentlichen |
+| [herkunft.md](herkunft.md) | Prüfen, aus welchem Commit eine Datei stammt, und die Anwendung selbst nachbauen |
 | [mitschnitt.md](mitschnitt.md) | Werkzeug nur für die Entwicklung, kein Teil der Anwendung: festhalten, was Belegritter sieht, entscheidet und tut |
 | [figuren.md](figuren.md) | Ritter und Bürokratiemonster: Prompts und wie die Bilder entstehen |
 

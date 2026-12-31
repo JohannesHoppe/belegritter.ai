@@ -58,7 +58,7 @@ Die Regeln des Betriebs stehen in `testdaten/regeln.ts`. `test/decide.test.ts` p
 | D4 | Sitzung abgelaufen | anhalten, melden, nach der Anmeldung weitermachen |
 | D5 | Beleg ist festgeschrieben oder mit einer Zahlung verknüpft | keine Änderung, verständlicher Hinweis |
 
-### Kontoumsätze (Etappe 7)
+### Kontoumsätze
 
 E1 bis E12 prüft `npm run test:umsaetze` im Testkonto, E13 und E14 `npm run test:paypal`. Die Tests tragen dieselben Nummern. Bei E12 bucht er dort eine einzelne Gebühr; mehrere zusammen prüft nur das nachgebaute Lexware.
 
@@ -126,7 +126,7 @@ Im Testkonto gilt:
 - **Keine Übermittlung nach außen:** keine Meldungen ans Finanzamt, keine Überweisung übermitteln, keine Rechnungen per Mail, kein echtes Bankkonto verbinden.
 - Das Konto läuft nach [30 Tagen](https://developers.lexware.io/cookbooks/public-api/) aus. Bestand und Ablauf sind deshalb als Skript wiederholbar.
 
-**Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien der ausgelieferten Etappen im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
+**Bereit für eigene Daten** ist Belegritter, wenn alle Szenarien im Testkonto dreimal hintereinander fehlerfrei durchlaufen. Auch das eigene Konto beginnt mit *Nur ansehen*.
 
 **Stand 2026-12-25:** Alle 16 Gruppen von Prüfungen im Testkonto liefen dreimal hintereinander fehlerfrei. D5 ist auch mit Festgeschriebenem geprüft (25.12.2026). Festschreiben lässt sich in Lexware unter *Einstellungen → Festschreibung* bis zu einem gewählten Datum ([Hilfe](https://help.lexware.de/de-form/articles/548165-festschreibung-richtig-gemacht)). Zurücknehmen lässt es sich nicht, deshalb ist im Testkonto nur der Januar 2026 festgeschrieben.
 
