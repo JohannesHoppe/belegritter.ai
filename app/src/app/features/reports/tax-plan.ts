@@ -1,7 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -14,9 +13,9 @@ type Tax = TaxRate['tax'];
 interface Field {
   day: FormControl<string>;
   amount: FormControl<string>;
-  paid: FormControl<boolean>;
-  /** Der Termin ist vorbei, und eine Zahlung dazu ist nicht bekannt. */
-  askPaid: boolean;
+  state?: TaxInfo['rates'][number]['state'];
+  /** Der Nutzer hat gesagt, dass er von einem Konto gezahlt hat, das nicht in Lexware steht. */
+  elsewhere: boolean;
   note: string;
 }
 
@@ -39,7 +38,6 @@ function amountOf(cents: number): string {
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
-    MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
@@ -100,7 +98,14 @@ export class TaxPlan {
     if (first) for (const row of others) row.amount.setValue(first.amount.value);
   }
 
-  async save(event: Event): Promise<void> {
+  /** Gilt sofort. Klappt das Speichern nicht, bleibt alles, wie es war. */
+  async settle(row: Field, elsewhere: boolean, event: Event): Promise<void> {
+    const before = row.elsewhere;
+    row.elsewhere = elsewhere;
+    if (!(await this.save(event))) row.elsewhere = before;
+  }
+
+  async save(event: Event): Promise<boolean> {
     event.preventDefault();
     const all = this.fields().flatMap(({ tax, rows }) => rows.map((row) => ({ tax, row })));
     for (const { row } of all) {
@@ -109,14 +114,15 @@ export class TaxPlan {
     }
     this.handover.markAsTouched();
     const advisor = this.filer() === 'advisor';
-    if (advisor && this.handover.invalid) return;
-    if (this.pending() || all.some(({ row }) => row.day.invalid || row.amount.invalid)) return;
+    if (advisor && this.handover.invalid) return false;
+    if (this.pending() || all.some(({ row }) => row.day.invalid || row.amount.invalid))
+      return false;
     const rates = all
       .map(({ tax, row }): TaxRate => ({
         tax,
         day: row.day.value,
         cents: centsOf(row.amount.value),
-        ...(row.askPaid && row.paid.value ? { paid: true } : {}),
+        ...(row.elsewhere ? { paid: true } : {}),
       }))
       .filter((rate) => rate.cents > 0);
     const filer = this.filer(),
@@ -134,8 +140,10 @@ export class TaxPlan {
       );
       this.show(saved, this.year());
       this.toast.success('Gespeichert.');
+      return true;
     } catch (error) {
       this.error.set(errorMessage(error));
+      return false;
     } finally {
       this.pending.set(false);
     }
@@ -166,9 +174,9 @@ export class TaxPlan {
             nonNullable: true,
             validators: Validators.pattern(AMOUNT),
           }),
-          paid: new FormControl(!!rate?.paid, { nonNullable: true }),
-          askPaid: !!rate && (!!rate.paid || rate.state === 'late' || rate.state === 'unknown'),
-          note: rate && !rate.paid ? NOTES[rate.state] : '',
+          ...(rate ? { state: rate.state } : {}),
+          elsewhere: !!rate?.paid,
+          note: rate ? NOTES[rate.state] : '',
         };
       });
     };

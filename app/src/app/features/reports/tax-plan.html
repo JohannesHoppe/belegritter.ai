@@ -127,23 +127,37 @@
                   <mat-error>Bitte einen Betrag wie 1.250,00.</mat-error>
                 }
               </mat-form-field>
-              @if (row.note || row.askPaid) {
-                <div class="state">
-                  @if (row.note) {
-                    <span class="chip" [class.chip-error]="row.note === 'Überfällig'">{{
-                      row.note
-                    }}</span>
-                  }
-                  @if (row.askPaid) {
-                    <mat-checkbox
-                      [attr.data-testid]="'tax-paid-' + group.tax + '-' + $index"
-                      [formControl]="row.paid"
-                      >Bezahlt</mat-checkbox
-                    >
-                  }
-                </div>
+              @if (row.note) {
+                <span class="chip" [class.chip-error]="row.state === 'late'">{{ row.note }}</span>
               }
             </div>
+            @if (row.state === 'late') {
+              <div class="late" [attr.data-testid]="'tax-late-' + group.tax + '-' + $index">
+                <p>In deinen Umsätzen finde ich dazu keine Zahlung.</p>
+                <button
+                  type="button"
+                  matButton="outlined"
+                  [disabled]="pending()"
+                  [attr.data-testid]="'tax-paid-' + group.tax + '-' + $index"
+                  (click)="settle(row, true, $event)"
+                >
+                  Vom Privatkonto bezahlt
+                </button>
+              </div>
+            } @else if (row.elsewhere) {
+              <div class="late">
+                <p>Du hast vom Privatkonto bezahlt.</p>
+                <button
+                  type="button"
+                  matButton="outlined"
+                  [disabled]="pending()"
+                  [attr.data-testid]="'tax-unpaid-' + group.tax + '-' + $index"
+                  (click)="settle(row, false, $event)"
+                >
+                  Doch noch offen
+                </button>
+              </div>
+            }
             @if ($first && repeats(group.rows)) {
               <button
                 type="button"

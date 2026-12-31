@@ -29,17 +29,23 @@ section + section {
 /* Drei feste Spalten, damit alle Felder untereinander gleich breit sind. */
 .rate {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 164px)) 1fr;
+  justify-items: start;
+  grid-template-columns: repeat(2, minmax(0, 200px)) 1fr;
   align-items: center;
   gap: 12px;
   margin: 12px 0;
 }
 
-.state {
+.late {
   display: flex;
-  white-space: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 16px;
+  margin: 0 0 20px;
+
+  p {
+    margin: 0;
+  }
 }
 
 h2.box-title {
@@ -59,12 +65,17 @@ h2.box-title {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .state {
+  .rate .chip {
     grid-column: 1 / -1;
+    margin-bottom: 8px;
   }
 }
 
 :host {
   container-type: inline-size;
   display: block;
+}
+
+.rate mat-form-field {
+  width: 100%;
 }

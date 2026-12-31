@@ -78,8 +78,7 @@ describe('Steuertermine', () => {
 
   it('merkt sich, was der Nutzer schon bezahlt hat', async () => {
     const { http, fixture } = await open();
-    get('tax-paid-income-1').querySelector('input')?.click();
-    get('tax-save').click();
+    get('tax-paid-income-1').click();
     const request = http.expectOne({ method: 'POST', url: '/api/taxes' });
     expect(request.request.body.rates[1]).toEqual({
       tax: 'income',
@@ -87,7 +86,16 @@ describe('Steuertermine', () => {
       cents: 125_050,
       paid: true,
     });
-    request.flush(info);
+    request.flush({
+      ...info,
+      rates: info.rates.map((r) => ({ ...r, state: 'paid' as const, paid: true as const })),
+    });
+    await settle(fixture);
+    expect(find('tax-late-income-1')).toBeNull();
+    get('tax-unpaid-income-1').click();
+    const back = http.expectOne({ method: 'POST', url: '/api/taxes' });
+    expect(back.request.body.rates[1].paid).toBeUndefined();
+    back.flush(info);
     await settle(fixture);
   });
 
