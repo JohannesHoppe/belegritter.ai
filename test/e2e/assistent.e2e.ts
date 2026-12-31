@@ -250,9 +250,18 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Ich soll für die Eisdiele ein Logo machen, 7 oder 19 Prozent?', 'design_steuersatz', /Nutzungsrecht/],
     ['Mein Kunde hat die Künstlersozialabgabe von meiner Rechnung abgezogen, darf der das?', 'ksk_abzug', /nicht|nein/i],
     ['Mein Jahr läuft echt mies, was kann ich machen damit ich weniger ans Finanzamt zahlen muss?', 'vorauszahlung_senken', /Vorauszahlung/],
+    ['Kann ich mein Fitnessstudio absetzen?', 'fitnessstudio', /privat/],
+    ['Darf ein Kunde nächsten August 12.000 Euro bar bezahlen?', 'bargeldgrenze', /10\.000/],
+    ['Wird die Gewerbesteuer ganz auf meine Einkommensteuer angerechnet?', 'gewerbesteuer', /^(?!Ja\b)[^]*(Hebesatz|Vierfache)/],
+    ['Ich hab im Februar ein Elftel ans Finanzamt vorausgezahlt, bekomm ich das wieder?', 'sondervorauszahlung', /Dezember/],
+    ['Was brauche ich als Nachweis, wenn ich Holzkisten an eine Firma in Österreich liefere?', 'ankunft_eu|ware_ins_ausland', /Gelangensbestätigung|Empfang|angekommen|Ankunft/],
+    ['Mein freier Mitarbeiter ist jeden Tag im Betrieb und macht, was ich ihm sage. Ist das ein Problem?', 'scheinselbststaendig', /angestellt|Anstellung|scheinselbst/i],
+    ['Meine Aushilfe bekommt 603 Euro für 43 Stunden im Monat, passt das 2027 noch?', 'mindestlohn', /14,60/],
   ] as const) test(`mit Quelle: ${question}`, async () => {
     let answer = '', found: readonly string[] | undefined;
-    assert.equal(await ordersFor(question, { heard: (text, name) => { answer = text; found = name; } }), '');
+    const ran = await ordersFor(question, { heard: (text, name) => { answer = text; found = name; } });
+    if (process.env.BELEGRITTER_ANTWORTEN) console.log(`${question}\n${answer}\n`);
+    assert.equal(ran, '');
     // Kleine Modelle vergessen die Angabe manchmal. Dann setzt der Code die Quelle, die er bei der Suche gefunden hat. Es zählt, was der Nutzer sieht.
     const seen = (withSources(answer, found).sources ?? []).map((s) => s.label);
     assert.ok(topic.split('|').some((name) => referencesOf([name]).every((s) => seen.includes(s.label))), `${answer}\n${seen.join()}`);

@@ -497,7 +497,7 @@ export const topics = {
   },
   gewerbesteuer: {
     title: 'Gewerbesteuer: ab wann sie anfällt',
-    text: 'Einzelunternehmen und Personengesellschaften haben einen Freibetrag von 24.500 € Gewinn im Jahr, erst darüber fällt Gewerbesteuer an. Freie Berufe zahlen keine, eine GmbH oder UG hat keinen Freibetrag. Einzelunternehmern und Gesellschaftern einer Personengesellschaft wird sie auf die Einkommensteuer angerechnet, höchstens das Vierfache des Messbetrags und nie mehr, als an Einkommensteuer auf den Betrieb entfällt. Das reicht meist bei einem Hebesatz bis 400 %, darüber bleibt ein Rest. Trotzdem kommt sie als eigener Bescheid von der Gemeinde, mit eigenen Vorauszahlungen am 15. Februar, 15. Mai, 15. August und 15. November. Auch dafür Geld zurücklegen.',
+    text: 'Einzelunternehmen und Personengesellschaften haben einen Freibetrag von 24.500 € Gewinn im Jahr, erst darüber fällt Gewerbesteuer an. Freie Berufe zahlen keine, eine GmbH oder UG hat keinen Freibetrag. Einzelunternehmern und Gesellschaftern einer Personengesellschaft wird sie auf die Einkommensteuer angerechnet, aber nicht immer ganz: höchstens das Vierfache des Messbetrags und nie mehr, als an Einkommensteuer auf den Betrieb entfällt. Das reicht meist bei einem Hebesatz bis 400 %, darüber bleibt ein Rest. Trotzdem kommt sie als eigener Bescheid von der Gemeinde, mit eigenen Vorauszahlungen am 15. Februar, 15. Mai, 15. August und 15. November. Auch dafür Geld zurücklegen.',
     sources: ['gewstg/__11', 'gewstg/__2', 'gewstg/__19', 'estg/__35', 'estg/__18'],
     words: 'Gemeinde Stadt Hebesatz Messbetrag Anrechnung angerechnet Freibetrag Gewerbe Freiberufler',
   },
