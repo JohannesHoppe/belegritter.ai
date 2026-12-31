@@ -2,10 +2,10 @@
 
 /** Der Anfang, noch unverschlüsselt: nur öffentliche Schlüssel. Danach ist jedes Paket verschlüsselt. */
 export interface Hello { own: string; fresh: string; /** Dieses Handy koppelt sich gerade mit dem Geheimnis aus dem QR-Code. */ pairing?: true; /** Die App auf dem Startbildschirm übernimmt die Kopplung des Browsers, der ihr den Code mitgegeben hat. */ moving?: true }
-export interface HelloBack { fresh: string; /** Fehlt sie, ist es die erste. */ version?: number }
+export interface HelloBack { fresh: string; /** Fehlt sie, ist es die erste. */ version?: number | undefined }
 
 /** Beide Seiten müssen dieselbe Sprache sprechen, denn das Handy bekommt eine neue Oberfläche oft früher als der Rechner. Eins höher, sobald eine Seite die andere nicht mehr versteht, ob durch diese Datei, die erlaubten Wege oder `protocol.ts`. */
-export const version = 1;
+export const version = 2;
 
 /** Das erste verschlüsselte Paket des Handys. Lässt es sich öffnen, kennt es das Geheimnis oder ist schon gekoppelt. */
 export interface Name { name: string }

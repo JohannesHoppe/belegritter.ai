@@ -13,7 +13,7 @@ export function readCode(code: string): (Computer & { secret: string; moving?: t
   return room && shared && secret ? { room, shared, secret, ...(moving ? { moving: true } : {}) } : undefined;
 }
 
-export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln und beim Umzug. */ secret?: string; moving?: true; /** Wie der Rechner dieses Handy nennt. */ name: string; fetch?: typeof fetch; /** Nur beim Koppeln: die Zahl, die auch der Rechner zeigt. Danach wartet das Handy, bis der Nutzer dort bestätigt. */ compare?: (number: string) => void; /** Die Verbindung ist zu Ende. */ ended?: () => void; /** Tests warten kürzer. */ patience?: Partial<typeof patience> }
+export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln und beim Umzug. */ secret?: string; moving?: true; /** Wie der Rechner dieses Handy nennt. */ name: string; /** Nur Tests spielen eine andere Fassung nach. */ version?: number; fetch?: typeof fetch; /** Nur beim Koppeln: die Zahl, die auch der Rechner zeigt. Danach wartet das Handy, bis der Nutzer dort bestätigt. */ compare?: (number: string) => void; /** Die Verbindung ist zu Ende. */ ended?: () => void; /** Tests warten kürzer. */ patience?: Partial<typeof patience> }
 
 interface Waiting { head: (head: { status: number; type?: string }) => void; body: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>; fail: (error: Error) => void }
 export const away = 'Dein Rechner ist gerade nicht erreichbar. Ist er an und der Belegritter offen, verbinde ich dich von selbst.';
@@ -68,10 +68,10 @@ export class PhoneLine {
       const hello: Hello = { own: tools.own.shared, fresh: fresh.shared, ...(tools.moving ? { moving: true } : tools.secret ? { pairing: true } : {}) };
       const send = (body: string) => get(address, { method: 'POST', body, signal: end.signal });
       await send(toText(new TextEncoder().encode(JSON.stringify(hello))));
-      const back = JSON.parse(new TextDecoder().decode(toBytes(await packet()))) as HelloBack, theirs = back.version ?? 1;
+      const back = JSON.parse(new TextDecoder().decode(toBytes(await packet()))) as HelloBack, theirs = back.version ?? 1, ours = tools.version ?? version;
       // Noch bevor der Rechner den Namen erfährt. Sonst stünde dort ein Handy, das nichts lesen kann.
-      if (theirs < version) throw new Outdated('Der Belegritter an deinem Rechner ist älter als der auf dem Handy. Bring ihn dort bitte auf den neuesten Stand.');
-      if (theirs > version) throw new Outdated('Der Belegritter auf dem Handy ist älter als der am Rechner. Schließ ihn hier bitte ganz und öffne ihn neu.');
+      if (theirs < ours) throw new Outdated('Der Belegritter an deinem Rechner ist älter als der auf dem Handy. Bring ihn dort bitte auf den neuesten Stand.');
+      if (theirs > ours) throw new Outdated('Der Belegritter auf dem Handy ist älter als der am Rechner. Schließ ihn hier bitte ganz und öffne ihn neu.');
       const channel = await Channel.open({ side: 'phone', own: tools.own, fresh, peer: { own: tools.computer.shared, fresh: back.fresh }, ...(tools.secret ? { secret: tools.secret } : {}) });
       await send(toText(await channel.seal(JSON.stringify({ name: tools.name }))));
       if (tools.secret && !tools.moving) {

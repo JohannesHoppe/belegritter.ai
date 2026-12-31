@@ -47,7 +47,7 @@ interface Pairing { secret: string; until: number; tries: number }
 interface Moving extends Pairing { from: string }
 interface Session { /** Das Handy zeigt den Belegritter gerade nicht an, etwa weil es gesperrt ist. */ hidden?: boolean; channel?: Channel; phone?: PairedPhone; /** Der QR-Code, mit dem es sich koppeln will. */ pairing?: Pairing; moving?: Moving; /** Läuft ab, wenn es sich nicht rechtzeitig ausweist. */ late: NodeJS.Timeout; /** Wer sich ausweisen will, ehe das erste Paket aufgeht. */ claims?: Hello; requests: Map<number, { abort: AbortController; head?: Extract<ToComputer, { method: string }>; parts: Uint8Array[]; size: number }>; /** Pakete gehen nacheinander hinaus. */ sending: Promise<unknown>; turn: Promise<unknown> }
 
-export interface HostTools { relay: string; /** Nur Tests stellen hier einen Push-Dienst nach. */ push?: { fetch: typeof fetch }; access: PhoneAccess; /** Ein Handy kommt dazu. `saved` läuft, sobald `next` gespeichert ist, sonst gilt `before` weiter. */ keep: (next: () => PhoneAccess, saved: () => void, before: () => PhoneAccess) => Promise<void>; /** Ein Handy ist entfernt, `rest` liefert den Stand ohne es. */ forget: (rest: () => PhoneAccess) => void; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; version?: number; nameMs?: number; confirmMs?: number }
+export interface HostTools { relay: string; /** Nur Tests stellen hier einen Push-Dienst nach. */ push?: { fetch: typeof fetch }; access: PhoneAccess; /** Ein Handy kommt dazu. `saved` läuft, sobald `next` gespeichert ist, sonst gilt `before` weiter. */ keep: (next: () => PhoneAccess, saved: () => void, before: () => PhoneAccess) => Promise<void>; /** Ein Handy ist entfernt, `rest` liefert den Stand ohne es. */ forget: (rest: () => PhoneAccess) => void; local: Local; changed?: () => void; today: () => string; fetch?: typeof fetch; retryMs?: number; version?: number | undefined; nameMs?: number; confirmMs?: number }
 
 /** Hält am Rechner die Verbindung zum Vermittler und beantwortet, was gekoppelte Handys fragen. */
 export class PhoneHost {
@@ -256,7 +256,7 @@ export class PhoneHost {
     const fresh = await newPair();
     session.channel = await Channel.open({ side: 'computer', own: await this.#own, fresh, peer: hello, ...(code ? { secret: code.secret } : {}) });
     session.claims = hello;
-    await this.#post(id, session, () => Promise.resolve(Buffer.from(JSON.stringify({ fresh: fresh.shared, version: this.#tools.version ?? version } satisfies HelloBack)).toString('base64url')));
+    await this.#post(id, session, () => Promise.resolve(Buffer.from(JSON.stringify({ fresh: fresh.shared, version: 'version' in this.#tools ? this.#tools.version : version } satisfies HelloBack)).toString('base64url')));
   }
 
   /** Das Geheimnis aus dem QR-Code, solange es gilt. */

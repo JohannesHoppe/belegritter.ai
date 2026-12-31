@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -20,7 +21,8 @@ async function setUp(t: TestContext, local: Local = () => Promise.resolve(Respon
   await once(server, 'listening');
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, passed: string[] = [];
   let access = await newPhoneAccess();
-  const listening = (get: PhoneAccess) => new PhoneHost({ relay: address, access: get, keep: (next, saved) => { access = next(); saved(); return Promise.resolve(); }, forget: (rest) => { access = rest(); }, local, today: () => '2026-12-29', retryMs: 20, ...tools });
+  // In `tools` selbst, damit ein Test dem Rechner später eine andere Fassung geben kann.
+  const listening = (get: PhoneAccess) => new PhoneHost(Object.assign<Partial<HostTools>, HostTools>(tools, { relay: address, access: get, keep: (next, saved) => { access = next(); saved(); return Promise.resolve(); }, forget: (rest) => { access = rest(); }, local, today: () => '2026-12-29', retryMs: 20, ...tools }));
   const host = listening(access);
   void host.run();
   t.after(() => { host.close(); server.close(); server.closeAllConnections(); });
@@ -71,12 +73,36 @@ test('wird das Handy entfernt, während seine Anfrage gerade aufgeht, führt der
   assert.deepEqual([asked, host.phones], [['/api/chat'], []]);
 });
 
-test('sprechen Handy und Rechner verschiedene Fassungen, sagt das Handy, welches älter ist, und koppelt nicht', async (t) => {
-  for (const [theirs, says] of [[version - 1, /an deinem Rechner ist älter/], [version + 1, /auf dem Handy ist älter/]] as const) {
-    const { host, connect, access } = await setUp(t, undefined, { version: theirs });
-    await assert.rejects(connect(), (error) => error instanceof Outdated && says.test(error.message));
-    assert.deepEqual([host.asking, host.phones, access().phones], [undefined, [], []]);
+test('sprechen Handy und Rechner verschiedene Fassungen, sagt das Handy, welches älter ist, und fragt nichts ab', async (t) => {
+  const older = /an deinem Rechner ist älter/, newer = /auf dem Handy ist älter/;
+  // Die ersten Rechner nennen gar keine Nummer.
+  for (const [phone, computer, says] of [[2, undefined, older], [2, 1, older], [1, 2, newer], [version, version - 1, older], [version, version + 1, newer]] as const) {
+    const asked: string[] = [], tools: Partial<HostTools> = {};
+    const { host, address, access } = await setUp(t, ({ path }) => { asked.push(path); return Promise.resolve(Response.json({ ok: true })); }, tools);
+    const fits = (error: unknown) => error instanceof Outdated && says.test(error.message);
+    const open = (code: string, own: Pair, extra: { secret?: string; moving?: true; version?: number }) => { const { room, shared } = readCode(code)!; return PhoneLine.open({ relay: address, computer: { room, shared }, own, name: 'Mein Handy', compare: (number) => { void until(() => !!host.asking).then(() => host.confirm(number)); }, ...extra }); };
+    const [own, app] = [await newPair(), await newPair()];
+
+    // Zum Vergleich mit derselben Fassung: Koppeln klappt, und danach gibt es einen Code für den Umzug.
+    const first = host.pair(), line = await open(first, own, { secret: readCode(first)!.secret, version });
+    const move = (await (await line.request('/api/move', { method: 'POST' })).json() as { code: string }).code, before = access().phones;
+    asked.length = 0;
+
+    tools.version = computer;
+    await assert.rejects(open(move, own, { version: phone }), fits, 'gekoppelt');
+    await assert.rejects(open(move, app, { secret: readCode(move)!.secret, moving: true, version: phone }), fits, 'beim Umzug');
+    const code = host.pair();
+    await assert.rejects(open(code, await newPair(), { secret: readCode(code)!.secret, version: phone }), fits, 'beim ersten Koppeln');
+    assert.deepEqual([asked, host.asking, access().phones], [[], undefined, before]);
   }
+});
+
+test('ändert sich, was Handy und Rechner austauschen, fällt es hier auf', async () => {
+  // Kommentare und Leerraum zählen nicht mit.
+  const text = (await Promise.all(['../src/server/protocol.ts', '../src/remote/wire.ts'].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))).join('\n').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  assert.deepEqual({ version, sum: createHash('sha256').update(text).digest('hex').slice(0, 16) }, { version: 2, sum: 'a17763f524cc7454' }, `Was Handy und Rechner austauschen, hat sich geändert.
+Die Nummer \`version\` in src/remote/wire.ts muss steigen, wenn eine Seite die andere nicht mehr versteht: Das Handy liest ein neues Feld, das ein älterer Rechner nicht schickt, oder ein Feld oder ein Weg fällt weg oder bedeutet etwas anderes.
+Nur die Prüfsumme hier ändert sich, wenn beide Seiten ohne das Neue auskommen.`);
 });
 
 test('große Inhalte kommen vollständig an, in beide Richtungen und nebeneinander', async (t) => {

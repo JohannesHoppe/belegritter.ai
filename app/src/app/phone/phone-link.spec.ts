@@ -441,6 +441,38 @@ describe('Koppeln am Handy', () => {
     expect([link.state(), link.message()]).toEqual(['outdated', 'Der Rechner ist älter.']);
   });
 
+  it.each([
+    ['ist schon gekoppelt', false, '', paired('A')],
+    ['koppelt zum ersten Mal', false, code('B'), undefined],
+    ['zieht auf den Startbildschirm um', true, moving, undefined],
+  ])(
+    'fragt nicht noch einmal, wenn Handy und Rechner nicht zusammenpassen: %s',
+    async (_, home, hash, before) => {
+      vi.useFakeTimers();
+      try {
+        if (home) iPhone(true);
+        const { link, open, kept } = setUp(before);
+        open.mockRejectedValue(new Outdated('Der Rechner ist älter.'));
+        location.hash = hash;
+        await link.begin();
+        if (link.offer()) await link.accept();
+        // Jeder Versuch beim Umzug zählt am Rechner, und nach fünf gilt der Code nicht mehr.
+        await vi.advanceTimersByTimeAsync(30 * 60_000);
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect([link.state(), link.message(), open.mock.calls.length]).toEqual([
+          'outdated',
+          'Der Rechner ist älter.',
+          1,
+        ]);
+        expect(kept()).toEqual(before);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('warnt nicht, wenn es derselbe Rechner ist', async () => {
     const { link } = setUp(paired('A'));
     location.hash = code('A');
