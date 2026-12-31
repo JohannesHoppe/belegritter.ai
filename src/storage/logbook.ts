@@ -73,9 +73,9 @@ export interface DraftChanged { draftChange: { id: string; kind: 'invoice' | 'qu
 export interface Cancelled { cancelled: { id: string; number: string; /** Der Grund, der in Lexware steht. */ note: string }; subject: string; trigger: Trigger; reason: string }
 /** Eine Fahrt mit dem privaten Auto, gebucht als Ausgabe und meist auch als Privateinlage. */
 export interface TripBooked { trip: Trip & { number: string }; subject: string; trigger: Trigger; reason: string }
-/** Eine Ausgabe ohne Beleg, gebucht mit einem Eigenbeleg. */
 /** Der Beleg zu einer Steuervorauszahlung. */
 export interface TaxBooked { taxBill: { number: string; name: string; cents: number; /** JJJJ-MM-TT */ due: string }; subject: string; trigger: Trigger; reason: string }
+/** Eine Ausgabe ohne Beleg, gebucht mit einem Eigenbeleg. */
 export interface OwnBooked { own: OwnReceipt & { number: string; category: string }; subject: string; trigger: Trigger; reason: string }
 /** Einnahmenbelege nach dem Kassenbericht eines Tages. */
 export interface TakingsBooked { takings: { date: string; vouchers: { number: string; cents: number; /** Betrag vor der Berichtigung. */ wasCents?: number }[] }; subject: string; trigger: Trigger; reason: string }
@@ -112,7 +112,7 @@ export type OwnEntry = OwnBooked & Recorded;
 export type TaxEntry = TaxBooked & Recorded;
 export type AnyEntry = LogEntry | OwnEntry | TaxEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | HidingEntry | ArchivingEntry | ContactEditedEntry | FinishedDraftEntry | DeletedEntry | CashCancelledEntry | QuoteMarkedEntry | SeriesChangedEntry | DraftChangedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry | TakingsEntry;
 
-const migrations = [`
+export const logMigrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
   CREATE TABLE results (id INTEGER PRIMARY KEY, intent_id INTEGER NOT NULL REFERENCES intents (id), at TEXT NOT NULL, outcome TEXT NOT NULL CHECK (outcome IN ('done', 'failed', 'unclear')), detail TEXT NOT NULL) STRICT;
   ${appendOnly('intents', ['id'], 'Logbucheinträge')}
@@ -137,7 +137,7 @@ export class Logbook {
 
   constructor(path: string, now: () => Date = () => new Date()) {
     this.#now = now;
-    this.#db = openDatabase(path, migrations);
+    this.#db = openDatabase(path, logMigrations);
   }
 
   intend(intent: Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | QuoteMarked | SeriesChanged | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked | OwnBooked | TaxBooked): number {

@@ -82,9 +82,9 @@ export const mainMigrations = [`
 `, `
   CREATE TABLE voucher_shares (id TEXT PRIMARY KEY, updated TEXT NOT NULL, shares TEXT NOT NULL) STRICT;
 `, `
-  CREATE TABLE tax_plan (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- Vorauszahlungen laut Bescheid und wer die Voranmeldung abgibt, als JSON
-`, `
   ALTER TABLE notes ADD COLUMN mutes TEXT; -- was der Belegritter wegen dieser Zeile nicht mehr von sich aus vorschlägt
+`, `
+  CREATE TABLE tax_plan (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- Vorauszahlungen laut Bescheid und wer die Voranmeldung abgibt, als JSON
 `, `
   CREATE TABLE tax_papers (tax TEXT NOT NULL, year TEXT NOT NULL, type TEXT NOT NULL, file BLOB NOT NULL, PRIMARY KEY (tax, year)) STRICT; -- der Steuerbescheid, der in Lexware an die Belege der Vorauszahlungen kommt
 `];

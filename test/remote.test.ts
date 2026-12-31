@@ -162,6 +162,18 @@ test('ist das Handy inzwischen entfernt, nützt ihm der Code für den Startbilds
   assert.deepEqual(host.phones, []);
 });
 
+test('wird das bisherige Handy zwischen zwei Versuchen entfernt, kommt die App auf keinem Weg mehr herein', async (t) => {
+  const { host, address, connect, again } = await setUp(t), browser = await connect(), app = await newPair();
+  const { code } = await (await browser.request('/api/move', { method: 'POST' })).json() as { code: string }, { secret, room, shared } = readCode(code)!;
+  const lost: typeof fetch = async (url, init) => init?.method === 'POST' ? new Response(null, { status: 204 }) : fetch(url, init);
+  await assert.rejects(PhoneLine.open({ relay: address, computer: { room, shared }, own: app, secret, moving: true, name: 'egal', fetch: lost, patience: { connect: 300 } }), { message: away });
+  host.remove(host.phones[0]!.shared);
+  // So versucht es die App ein zweites Mal: erst ohne Code, dann mit ihm.
+  await assert.rejects(again(app), { message: refused });
+  await assert.rejects(connect(code, app), { message: refused });
+  assert.deepEqual(host.phones, []);
+});
+
 test('ein Strom von Ereignissen kommt laufend an und endet am Rechner, wenn das Handy ihn schließt', async (t) => {
   let ended = false;
   const { connect } = await setUp(t, ({ signal }) => {

@@ -101,8 +101,7 @@ export interface Overview {
   /** Abbuchungen, von denen eine zu viel sein könnte, je ein Satz. */
   paidTwice: string[];
 }
-/** `id` ist die Kennung des Belegs in Lexware, `text` nennt Empfänger, Betrag und Tag. */
-/** `what` steht vorn: bei Steuern die Steuerart, sonst der Empfänger. */
+/** `id` ist die Kennung des Belegs in Lexware, `text` nennt Empfänger, Betrag und Tag. `what` steht vorn: bei Steuern die Steuerart, sonst der Empfänger. */
 export interface LateRow { id: string; what: string; text: string; tax: boolean }
 /** `id` ist die Nummer der Regel. */
 export interface MissingRow { id: number; overdue: boolean; /** Steht schon unter `late`. */ late?: true; message: string }
