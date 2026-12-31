@@ -56,6 +56,7 @@ interface Fields {
   bookPayout: { /** Belegnummern aus der Auszahlung. */ numbers: string[]; /** Der Nutzer hat die Abrechnung eingefügt. Sie bleibt auf diesem Rechner, denn darin stehen fremde Kunden. */ pasted?: true; day?: string; cents?: number; provider?: string; tax?: FeeTax };
   bookTrip: { facts: TripFacts; /** Warum es keine solche Fahrt ist. */ no?: string };
   ownReceipt: { own: OwnReceipt; category: string };
+  taxReceipt: Nothing;
   bookTakings: { takings: Takings };
   /** `why` geht als Grund an Lexware. */
   cancelCash: Which & { on?: string; why?: string };

@@ -1,3 +1,4 @@
+import { paperType } from '../core/paperType.ts';
 import { german } from '../core/day.ts';
 import { euro, owesTax, storedAmount } from '../core/decide.ts';
 import { discountCents, itemCents } from '../core/salesDraft.ts';
@@ -87,14 +88,12 @@ export async function readDetails(api: Api, entry: Entry): Promise<{ files: stri
   return { files, shares, ...(files.length === 0 ? { why: 'An diesem Beleg hängt in Lexware keine Datei.' } : {}) };
 }
 
-const kinds: [string, number[]][] = [['application/pdf', [0x25, 0x50, 0x44, 0x46]], ['image/jpeg', [0xff, 0xd8, 0xff]], ['image/png', [0x89, 0x50, 0x4e, 0x47]]];
-
 /** Eine Datei zum Ansehen. Die Art bestimmt ihr Inhalt, denn was ein Lieferant schickt, darf sich nicht als etwas anderes ausgeben. Eine XRechnung zeigt Lexware als PDF. */
 export async function readFileOf(api: Api, { type }: Entry, file: string): Promise<ViewedFile> {
   const resource = written[type];
   let bytes = await api.download(file, resource);
   if (isXml(bytes)) bytes = await api.download(file, resource, 'application/pdf');
-  const kind = kinds.find(([, start]) => start.every((b, i) => bytes[i] === b));
+  const kind = paperType(bytes);
   if (!kind) throw new Error('Diese Datei kann ich nicht anzeigen. Öffne den Beleg bitte in Lexware.');
-  return { bytes, type: kind[0] };
+  return { bytes, type: kind };
 }

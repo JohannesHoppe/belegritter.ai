@@ -15,6 +15,10 @@ test('fragt zuerst nach fehlendem Geld, dann nach Aufträgen ohne Rechnung, dann
   }), ['overdue:2', 'overdue:1', 'accepted:4', 'unanswered:3']);
 });
 
+test('eine Steuer mit festem Termin kommt vor allem anderen', () => {
+  assert.deepEqual(keys({ taxes: ['income:2027-03-10'], invoices: [invoice('1', 8, 5000)] }), ['steuerbeleg:income:2027-03-10', 'overdue:1']);
+});
+
 test('lässt in Ruhe, was noch läuft, schon erinnert oder längst vergessen ist', () => {
   assert.deepEqual(keys({
     invoices: [invoice('1', 6, 5000), { ...invoice('2', 30, 5000), reminder: 'done' }],

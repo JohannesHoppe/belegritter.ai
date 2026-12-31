@@ -134,6 +134,8 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     },
     planTakings: async (takings: object) => ({ takings, vouchers: [{ side: 'cash', number: 'KASSE-1', name: 'Tageseinnahmen bar', cents: 23100, items: [{ category: 'Einnahmen', taxPercent: 7, cents: 23100, taxCents: 1511 }] }] }),
     bookTakings: async ({ vouchers }: { vouchers: { cents: number }[] }) => { did.push(`takings ${vouchers[0]!.cents}`); },
+    planTaxReceipts: async () => [{ rate: { tax: 'income', day: '2026-12-10', cents: 50000 }, number: 'Einkommensteuer-2026-12-10', name: 'Einkommensteuer', payee: 'Finanzamt', begun: false }],
+    bookTaxReceipt: async ({ number }: { number: string }) => { did.push(`tax ${number}`); return 'b9'; },
     planOwn: async (own: object, category: string) => ({ own, category, number: 'EIGEN-1', begun: false }),
     bookOwn: async ({ own, category }: { own: { cents: number }; category: string }) => { did.push(`own ${own.cents} ${category}`); },
     planTrip: async (trip: object) => ({ trip, number: 'FAHRT-1', begun: did.includes('trip kaputt'), others: [] }),
@@ -271,6 +273,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'cancelCash', name: 'Marken', why: 'Doppelt' }, 'cancelCash k1 Doppelt'],
   [{ command: 'undoPrivate', name: 'Kerzenladen' }, 'undo b5 700'],
   [{ command: 'ownReceipt', own: { date: '2026-12-23', cents: 1800, what: '60 Eier', payee: 'Hof Zinnfeld', why: 'der Hof gibt keine Belege' }, category: 'Wareneinkauf' }, 'own 1800 Wareneinkauf'],
+  [{ command: 'taxReceipt' }, 'tax Einkommensteuer-2026-12-10'],
   [{ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Aufmaß' } }, 'trip 80 true'],
   [{ command: 'bookTakings', takings: { date: '2026-12-23', cash: { at19: 0, at7: 23100, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' } }, 'takings 23100'],
   [{ command: 'bookPayout', provider: 'Stripe', numbers: ['RE-1', 'GU-1'], tax: 'with' }, 'payout z 2 500 with'],
@@ -1104,6 +1107,38 @@ test('fragt von sich aus nach Erinnerung oder Rechnung, aber nie neben einer off
   chat.suggest([quote], done);
   await chat.settled();
   assert.deepEqual([seen.length, chat.page().waiting], [2, []], 'darauf kommt er am vereinbarten Tag zurück');
+});
+
+test('Steuerbeleg: fragt von sich aus zu genau einer Rate, und Privates erfasst er nur ohne Gesellschaft als privat bezahlt', async (t) => {
+  const plan = (tax: 'income' | 'trade', day: string, paid?: true) => ({ rate: { tax, day, cents: 41200, ...(paid ? { paid } : {}) }, number: `${tax}-${day}`, name: tax === 'income' ? 'Einkommensteuer' : 'Gewerbesteuer', payee: 'Finanzamt', begun: false });
+  for (const company of [false, true]) {
+    const { chat, workbench, did, last, say } = setUp(t), seen: [string, boolean][] = [];
+    let plans = [plan('income', '2027-01-04'), plan('trade', '2026-11-16', true)];
+    Object.assign(workbench, { planTaxReceipts: async () => plans, taxes: () => ({ company, rates: [], papers: [] }) });
+    chat.suggest([{ key: 'steuerbeleg:trade:2026-11-16', id: 'trade:2026-11-16', about: 'taxReceipt' }], (key, asked) => { seen.push([key, asked]); });
+    await chat.settled();
+    assert.deepEqual(seen, [['steuerbeleg:trade:2026-11-16', true]]);
+    assert.match(last().text, /den Beleg für deine Vorauszahlung zur Gewerbesteuer anlegen\? Dein Bescheid kommt daran\.$/);
+    assert.deepEqual([last().items, did], [['Gewerbesteuer: 412,00 €, fällig am 16.11.2026, vom Privatkonto bezahlt'], []]);
+    await say('Ja');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(did, ['tax trade-2026-11-16', ...(company ? [] : ['privately b9 41200 2026-11-16'])]);
+    assert.equal(/klär bitte mit deinem Steuerberater/.test(last().text), company);
+    plans = [];
+  }
+});
+
+test('Steuerbeleg: ohne Bescheid sagt er, wo er ihn braucht', async (t) => {
+  const { workbench, order, last } = setUp(t);
+  Object.assign(workbench, { planTaxReceipts: async () => [], taxes: () => ({ rates: [], papers: [] }) });
+  await order({ command: 'taxReceipt' });
+  assert.match(last().text, /brauche ich deinen Steuerbescheid/);
+  Object.assign(workbench, { taxes: () => ({ rates: [{ state: 'unknown' }], papers: [{}] }) });
+  await order({ command: 'taxReceipt' });
+  assert.match(last().text, /schon abgebucht ist, weiß ich noch nicht/);
+  Object.assign(workbench, { taxes: () => ({ rates: [{}], papers: [{}] }) });
+  await order({ command: 'taxReceipt' });
+  assert.match(last().text, /fehlt kein Beleg/);
 });
 
 test('was der Nutzer nicht vorgeschlagen haben will, fragt auch das Programm nicht, bis die Zeile vom Merkzettel gelöscht ist', async (t) => {

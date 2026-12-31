@@ -1,4 +1,6 @@
 import type { OwnPlan } from '../lexware/ownReceipt.ts';
+import type { TaxReceiptPlan } from '../lexware/taxReceipt.ts';
+import { rateId } from '../core/taxPlan.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isStatement, type FeeTax, type PayoutPlan } from '../core/payout.ts';
 import type { Assistant, Lacks, OpenWork, Past, Shown, Steps } from '../agent/assistant.ts';
@@ -103,6 +105,7 @@ export type ChatTask =
   | { kind: 'paidPrivately'; vouchers: { id: string; label: string; cents: number; date: string }[] }
   | { kind: 'trip'; plan: TripPlan }
   | { kind: 'own'; plan: OwnPlan }
+  | { kind: 'taxReceipt'; plans: TaxReceiptPlan[] }
   | { kind: 'takings'; plan: TakingsPlan }
   | { kind: 'payout'; plan: PayoutPlan<Transaction>; tax: FeeTax }
   | { kind: 'transit'; transfers: string[][]; enter: boolean; /** So viel weniger kam auf der Bank an, als aus der Kasse ging. */ lost?: number }
@@ -752,6 +755,12 @@ export class Chat {
       await this.#offerReminder(invoice, { kind: 'reminder', feeCents: 0 }, `${invoice.number ? `Die Rechnung ${invoice.number}` : 'Eine Rechnung'} ist seit ${nudge.days} Tagen überfällig, und in Lexware ist sie noch nicht bezahlt. `);
       return true;
     }
+    if (nudge.about === 'taxReceipt') {
+      const plan = (await workbench.planTaxReceipts()).find((p) => rateId(p.rate) === nudge.id);
+      if (!plan) return false;
+      this.#askTaxReceipts([plan]);
+      return true;
+    }
     const quote = workbench.sources('invoice').find((q) => q.id === nudge.id);
     if (!quote) return false;
     const which = `${quote.number ? `Das Angebot ${quote.number}` : 'Ein Angebot'} an ${quote.name}`;
@@ -895,6 +904,7 @@ export class Chat {
       case 'bookPayout': return this.#payout(order);
       case 'bookTrip': return this.#trip(order);
       case 'ownReceipt': return this.#own(order);
+      case 'taxReceipt': return this.#taxReceipt();
       case 'bookTakings': return this.#takings(order);
       case 'downPayment': case 'closingInvoice': return this.#projectInvoice(order);
       case 'complain': return this.#complain(order);
@@ -1980,6 +1990,27 @@ export class Chat {
     }, { kind: 'own', plan });
   }
 
+  async #taxReceipt(): Promise<void> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const plans = await workbench.planTaxReceipts();
+    if (plans.length > 0) return this.#askTaxReceipts(plans);
+    const { rates, papers } = workbench.taxes(), page = 'reports';
+    if (rates.length === 0 || papers.length === 0) return this.#lack('missing', { text: 'Dafür brauche ich deinen Steuerbescheid. Lies ihn bitte am Rechner unter Berichte bei den Steuern ein und speichere die Beträge.', page });
+    // Ist sie schon ohne Beleg gebucht, stünde sie mit einem neuen doppelt in den Büchern.
+    if (rates.some((r) => r.state === 'unknown')) return this.#lack('missing', { text: 'Ob deine letzte Vorauszahlung schon abgebucht ist, weiß ich noch nicht. Sag „Wo fehlt mir noch ein Beleg?“, dann sehe ich in deinen Umsätzen nach.', page: 'transactions' });
+    this.#say({ text: 'Zu den Vorauszahlungen, die gerade anstehen, fehlt kein Beleg. Zwei Wochen vor dem nächsten Termin frage ich dich von selbst.', page });
+  }
+
+  #askTaxReceipts(plans: TaxReceiptPlan[]): void {
+    const [first] = plans, one = plans.length === 1, own = plans.some((p) => p.rate.paid), there = plans.some((p) => p.debited);
+    this.#ask({
+      text: `${one ? `Soll ich den Beleg für deine Vorauszahlung zur ${first!.name} anlegen` : `Soll ich diese ${plans.length} Belege für deine Vorauszahlungen anlegen`}? Dein Bescheid kommt daran.${own || there ? '' : ` Kommt die Abbuchung, ordne ich sie ${one ? 'ihm' : 'ihnen'} zu.`}`,
+      items: plans.map(({ name, rate, debited }) => `${name}: ${euro(rate.cents)}, fällig am ${german(rate.day)}${rate.paid ? ', vom Privatkonto bezahlt' : debited ? ', schon abgebucht' : ''}`),
+      yes: one ? 'Beleg anlegen' : `${allOf(plans.length)} anlegen`,
+    }, { kind: 'taxReceipt', plans });
+  }
+
   async #trip({ facts, no }: OrderOf<'bookTrip'>): Promise<void> {
     if (no) return this.#say({ text: no });
     // Wer eine Bilanz macht, braucht die Einlage nicht, die bucht Lexware selbst.
@@ -2480,6 +2511,25 @@ export class Chat {
       case 'own':
         await workbench.bookOwn(task.plan);
         return this.#say({ text: `Der Eigenbeleg ${task.plan.number} ist gebucht und hängt als PDF daran. Wie hast du bezahlt: aus der Kasse, vom Geschäftskonto oder aus eigener Tasche?`, page: 'log' });
+      case 'taxReceipt': {
+        const done: string[] = [], { company } = workbench.taxes();
+        let left = false;
+        try {
+          for (const plan of task.plans) {
+            const { name, rate } = plan, id = await workbench.bookTaxReceipt(plan), today = this.#tools.today();
+            done.push(`${name}, ${euro(rate.cents)}, fällig am ${german(rate.day)}`);
+            // Bei einer GmbH ist privates Geld eine Einlage oder ein Darlehen. Das entscheidet der Steuerberater.
+            if (rate.paid && !company) await workbench.payPrivately(id, rate.cents, rate.day < today ? rate.day : today);
+            if (rate.paid && !company) done.push(`${done.pop()}, als privat bezahlt erfasst`);
+            left ||= !!rate.paid && company;
+          }
+        } catch (error) {
+          if (done.length > 0) this.#say({ text: 'Bis hierhin sind die Belege angelegt:', items: done, page: 'log' });
+          throw error;
+        }
+        const debited = task.plans.some((p) => p.debited);
+        return this.#say({ text: `${done.length === 1 ? 'Der Beleg ist' : `Die ${done.length} Belege sind`} angelegt, mit deinem Bescheid daran.${left ? ' Das Geld kam nicht vom Geschäftskonto. Wie das bei einer Gesellschaft gebucht wird, klär bitte mit deinem Steuerberater.' : ''}${debited ? ' Sag „Ordne die Zahlungen zu“, dann verknüpfe ich die Abbuchung damit.' : ''}`, items: done, page: 'log' });
+      }
       case 'trip': {
         const { trip } = task.plan;
         try { await workbench.bookTrip(task.plan); } catch (error) {

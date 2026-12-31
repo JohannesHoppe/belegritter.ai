@@ -5,12 +5,12 @@ import { describeOwn, ownNumber, ownPaper, type OwnReceipt } from '../core/ownRe
 import { targetCategory } from '../core/targetCategory.ts';
 import { isBusinessMeal } from '../core/businessMeal.ts';
 import { isPrivate } from '../core/rules.ts';
-import { explain } from '../core/words.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
-import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
+import { noon, type PublicApi } from './publicApi.ts';
 import type { Assigned } from './transactions.ts';
 import { voucherByNumber } from './trip.ts';
+import { bookWithFile } from './voucherWithFile.ts';
 
 type Reader = Pick<PublicApi, 'get'>;
 /** `begun`: Der Beleg steht schon in Lexware, nur die Datei fehlt noch. */
@@ -41,16 +41,8 @@ export async function bookOwn(api: Pick<PublicApi, 'get' | 'post' | 'attach'>, l
   if (!plan.begun && logbook.open().some((e) => 'own' in e && e.own.date === own.date && e.own.cents === own.cents && recent(e, Date.now()))) throw new Error('Nicht gebucht: Beim letzten Versuch blieb offen, ob es geklappt hat. Versuch es in zehn Minuten noch einmal.');
   const categoryId = (await outgoing(api)).find((c) => c.name === category)!.id, amount = own.cents / 100;
   const entry = logbook.intend({ own: { ...own, number, category }, subject: `${own.payee}, ${german(own.date)}, ${euro(own.cents)}`, trigger, reason: `Von dir bestätigt. ${describeOwn(own)}` });
-  let written = plan.begun, result: Assigned = { outcome: 'done', detail: '' };
-  try {
-    const id = (await voucherByNumber(api, number))?.id ?? (await api.post<{ id: string }>('/vouchers', {
-      type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: number, voucherDate: noon(own.date), dueDate: noon(own.date), totalGrossAmount: amount, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true, contactName: own.payee, remark: describeOwn(own),
-      voucherItems: [{ amount, taxAmount: 0, taxRatePercent: 0, categoryId }],
-    })).id;
-    written = true;
-    await api.attach(id, textPdf(ownPaper(own, number, company, today)), `Eigenbeleg ${number}.pdf`, 'application/pdf');
-  } catch (error) {
-    result = { outcome: !written && certainlyNot(error) ? 'failed' : 'unclear', detail: explain(error) };
-  }
-  return logbook.finish(entry, result);
+  return logbook.finish(entry, await bookWithFile(api, number, plan.begun, {
+    type: 'purchaseinvoice', voucherStatus: 'open', voucherDate: noon(own.date), dueDate: noon(own.date), totalGrossAmount: amount, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true, contactName: own.payee, remark: describeOwn(own),
+    voucherItems: [{ amount, taxAmount: 0, taxRatePercent: 0, categoryId }],
+  }, { bytes: textPdf(ownPaper(own, number, company, today)), name: `Eigenbeleg ${number}.pdf`, type: 'application/pdf' }));
 }

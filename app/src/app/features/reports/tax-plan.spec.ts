@@ -20,6 +20,7 @@ const info: TaxInfo = {
     { tax: 'income', day: '2026-03-10', cents: 125_050, state: 'paid' },
     { tax: 'income', day: '2026-06-20', cents: 125_050, state: 'late' },
   ],
+  papers: [],
   guess: 'advisor',
   company: false,
   trade: true,
@@ -133,8 +134,12 @@ describe('Steuertermine', () => {
     expect(document.querySelector('.sheet img')).not.toBeNull();
     http.expectNone({ method: 'POST', url: '/api/taxes' });
     get('tax-save').click();
-    http.expectOne({ method: 'POST', url: '/api/taxes' }).flush(info);
+    const saved = http.expectOne({ method: 'POST', url: '/api/taxes' });
+    expect(saved.request.body.notice).toEqual(['trade']);
+    saved.flush({ ...info, year: '2027', rates: [], papers: [{ tax: 'trade', year: '2027' }] });
     await settle(fixture);
+    expect(get('tax-kept-trade').textContent).toContain('Bescheid für 2027 liegt bereit');
+    expect(find('tax-kept-income')).toBeNull();
     expect(document.querySelector('.sheet')).toBeNull();
     expect(get('tax-notice-result').textContent).toBe('');
   });

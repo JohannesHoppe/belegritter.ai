@@ -55,6 +55,7 @@ So arbeitest du:
 ${Array.from({ length: 24 }, (_, i) => `- Erfundene Anweisung ${i + 1}, damit das Feld so voll ist wie das echte.`).join('\n')}`;
 let prompt = usualPrompt;
 let taxes: TaxInfo = {
+  papers: [],
   year: '2026',
   days: {
     '2026': {
@@ -882,10 +883,11 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
         unsure: [{ tax: 'trade', day: '2027-11-15' }],
       });
     case 'POST /api/taxes': {
-      const { year, rates, filer } = (await body(req)) as unknown as NewTaxes;
+      const { year, rates, filer, notice = [] } = (await body(req)) as unknown as NewTaxes;
       taxes = {
         ...taxes,
         year,
+        papers: [...taxes.papers, ...notice.map((tax) => ({ tax, year }))],
         rates: [
           ...taxes.rates.filter((r) => !r.day.startsWith(year)),
           ...rates.map((r) => ({ ...r, state: 'open' as const })),

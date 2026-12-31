@@ -1,6 +1,9 @@
 import { isTaxFree, type TaxSettings } from '../core/taxFree.ts';
 import type { OwnReceipt } from '../core/ownReceipt.ts';
 import { bookOwn, planOwn, type OwnPlan } from '../lexware/ownReceipt.ts';
+import { bookTaxReceipt, planTaxReceipt, type TaxReceiptPlan } from '../lexware/taxReceipt.ts';
+import type { PaperStore } from '../storage/paperStore.ts';
+import { paperType } from '../core/paperType.ts';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -45,7 +48,7 @@ import { lateBills, lateLines, taxName, type LateItem } from '../core/late.ts';
 import { handoverNotice, plannedDays, taxNotices, type TaxNotice } from '../core/taxNotices.ts';
 import { readAccountMoney } from '../lexware/accountMoney.ts';
 import { readAssessment, type Assessment } from '../core/assessment.ts';
-import { dueTaxes, lateRates, rateDays, rateStates, type Filer, type RatedRate, type TaxPlan } from '../core/taxPlan.ts';
+import { dueTaxes, lateRates, rateDays, rateStates, withoutReceipt, type Filer, type PlannedTax, type RatedRate, type TaxPlan } from '../core/taxPlan.ts';
 import { describeRule } from '../core/describeRule.ts';
 import { suggestRules, type Suggestion } from '../core/learn.ts';
 import { fixRule } from '../core/fixRule.ts';
@@ -105,7 +108,7 @@ import { markQuote, type QuoteAnswer } from '../lexware/markQuote.ts';
 import { payPrivately, readOwnPayment, undoPrivatePayment, type OwnPayment } from '../lexware/payPrivately.ts';
 import type { Balance, Moved } from '../core/balance.ts';
 import { createTakings, planTakings, type TakingsPlan } from '../lexware/takings.ts';
-import { bookTrip, planTrip, type TripPlan } from '../lexware/trip.ts';
+import { bookTrip, planTrip, voucherByNumber, type TripPlan } from '../lexware/trip.ts';
 import type { Trip } from '../core/trip.ts';
 import type { Letter, ReminderWish } from '../core/reminder.ts';
 import { copySales, createSalesDraft, planSales, readSaleAbroad, taxRateOf, viewTemplate, type SalesPlan, type Template } from '../lexware/salesDraft.ts';
@@ -157,6 +160,8 @@ export interface Tools {
   company?: Pick<OwnStore, 'own'>;
   /** Die Vorauszahlungen laut Bescheid und wer die Voranmeldung abgibt. */
   taxes?: Pick<OwnStore, 'own'>;
+  /** Die Steuerbescheide, die an die Belege der Vorauszahlungen kommen. */
+  papers?: PaperStore;
   /** Welche Version von Lexware Office gebucht ist. Fehlt es, prüft er sie nicht. */
   tariff?: Pick<OwnStore, 'own'>;
   /** Die Kategorien schon gelesener Belege. Fehlt es, merkt er sie sich nur bis zum Beenden. */
@@ -426,6 +431,9 @@ export class Workbench {
     };
   }
 
+  /** Der zuletzt abgelesene Bescheid. Erst beim Speichern hebt er ihn auf. */
+  #notice: Uint8Array<ArrayBuffer> | undefined;
+
   get #taxPlan(): TaxPlan {
     const own = this.#tools.taxes?.own;
     return own === undefined ? { rates: [] } : JSON.parse(own) as TaxPlan;
@@ -478,6 +486,7 @@ export class Workbench {
     return {
       year: today > rateDays('income', now).at(-1)! ? next : now, days: Object.fromEntries([now, next].map((year) => [year, { income: rateDays('income', year), trade: rateDays('trade', year) }])), rates: this.#rated(),
       ...(filer ? { filer } : guess ? { guess } : {}), ...(handoverDay ? { handoverDay } : {}), company: isCorporation(this.#form), trade: this.#facts?.facts.legalForm !== 'Freiberufler', vat: !this.#taxFree,
+      papers: [now, next].flatMap((year) => (['income', 'trade'] as const).filter((tax) => this.#tools.papers?.has(tax, year)).map((tax) => ({ tax, year }))),
     };
   }
 
@@ -495,18 +504,59 @@ export class Workbench {
   }
 
   /** Sucht in einem Steuerbescheid die Vorauszahlungen. Darin stehen auch Einkommen und Konfession, deshalb liest ihn nur dieser Rechner und kein Modell. */
-  async readTaxNotice(file: Uint8Array): Promise<Assessment> {
+  async readTaxNotice(file: Uint8Array<ArrayBuffer>): Promise<Assessment> {
     const { taxes, readFile } = this.#tools;
     if (!taxes) throw new Refused('practice', 'Im Übungsbetrieb ist alles erfunden, hier lese ich keine Bescheide.');
     const text = await readFile(file).catch((error: unknown) => { throw new Refused('file', explain(error)); });
+    this.#notice = file;
     return readAssessment(text);
   }
 
-  setTaxes({ year, rates, filer, handoverDay }: NewTaxes): TaxInfo {
-    const { live, taxes } = this.#tools;
+  /** Zu diesen Raten fehlt der Beleg in Lexware, und der Bescheid dafür liegt bereit. */
+  missingTaxReceipts(): RatedRate[] {
+    const open = this.#entries.filter((e) => e.type === 'purchaseinvoice');
+    return withoutReceipt(this.#rated(), open, this.#tools.today()).filter((r) => this.#tools.papers?.has(r.tax, r.day.slice(0, 4)));
+  }
+
+  /** Was davon noch anzulegen ist. Eben erst angelegte Belege nennt die Liste von Lexware noch nicht, deshalb fragt er nach ihrer Nummer. */
+  async planTaxReceipts(): Promise<TaxReceiptPlan[]> {
+    this.#mustMayWrite();
+    const plans: TaxReceiptPlan[] = [];
+    for (const { state: _, debited, ...rate } of this.missingTaxReceipts()) {
+      const plan = await planTaxReceipt(this.#tools.api, rate, isCorporation(this.#form));
+      if (plan) plans.push(debited ? { ...plan, debited } : plan);
+    }
+    return plans;
+  }
+
+  /** Legt den Beleg zu einer Rate an, mit dem Bescheid daran. Zurück kommt seine ID. */
+  async bookTaxReceipt(plan: TaxReceiptPlan): Promise<string> {
+    this.#mustMayWrite();
+    const { live, api, logbook, papers } = this.#tools, { rate, name, number } = plan, year = rate.day.slice(0, 4), paper = papers?.of(rate.tax, year);
+    if (!paper) throw new Refused('missing', 'Den Bescheid dazu habe ich nicht mehr. Lies ihn bitte noch einmal ein.');
+    try {
+      const file = { ...paper, name: `Bescheid ${name} ${year}.${{ 'application/pdf': 'pdf', 'image/jpeg': 'jpg' }[paper.type] ?? 'png'}` };
+      const { outcome, detail } = await this.#safely(() => live.step('local', `Ich lege den Beleg zur ${name} über ${euro(rate.cents)} an.`, () => bookTaxReceipt(api, logbook, { plan, company: isCorporation(this.#form), paper: file, trigger: { kind: 'user', device: 'desktop' } })), { after: async () => { await this.#refresh(); await this.#rematch(); } });
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht angelegt: ${detail}` : `Unklar, ob der Beleg fertig ist: ${detail} Sag es mir bitte noch einmal, dann sehe ich nach.`);
+      const found = await this.#safely(() => voucherByNumber(api, number));
+      if (!found) throw new Refused('notBooked', 'Der Beleg ist angelegt, aber Lexware zeigt ihn mir gerade nicht.');
+      return found.id;
+    } finally {
+      live.send({ type: 'changed', what: ['overview', 'receipts', 'log'] });
+    }
+  }
+
+  setTaxes({ year, rates, filer, handoverDay, notice = [] }: NewTaxes): TaxInfo {
+    const { live, taxes, papers } = this.#tools, file = this.#notice, type = file && paperType(file);
     if (!taxes) throw new Refused('practice', 'Im Übungsbetrieb ist alles erfunden, hier merke ich mir keine Steuertermine.');
+    if (notice.length > 0 && !(file && type)) throw new Refused('missing', 'Den Bescheid habe ich nicht mehr. Lies ihn bitte noch einmal ein und speichere dann.');
     const plan: TaxPlan = { rates: [...this.#taxPlan.rates.filter((r) => !r.day.startsWith(year)), ...rates], filer, handoverDay };
     taxes.own = JSON.stringify(plan);
+    for (const tax of ['income', 'trade'] satisfies PlannedTax[]) {
+      if (!rates.some((r) => r.tax === tax)) papers?.remove(tax, year);
+      else if (file && type && notice.includes(tax)) papers?.put(tax, year, { type, bytes: file });
+    }
+    this.#notice = undefined;
     live.send({ type: 'changed', what: ['overview'] });
     return this.taxes();
   }

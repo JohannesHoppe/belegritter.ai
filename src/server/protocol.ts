@@ -150,11 +150,11 @@ export interface TaxRate { tax: 'income' | 'trade'; /** JJJJ-MM-TT */ day: strin
 /** Wer die Umsatzsteuer-Voranmeldung abgibt: die Steuerkanzlei, der Nutzer in Lexware oder der Nutzer bei ELSTER. `none`: Das Finanzamt hat den Betrieb davon befreit. */
 export type VatFiler = 'advisor' | 'lexware' | 'elster' | 'none';
 /** Ersetzt die Raten dieses Jahres. */
-export interface NewTaxes { year: string; rates: TaxRate[]; filer?: VatFiler | undefined; /** Bis zu diesem Tag im Monat will die Kanzlei die Daten des Vormonats. */ handoverDay?: number | undefined }
+export interface NewTaxes { year: string; rates: TaxRate[]; filer?: VatFiler | undefined; /** Bis zu diesem Tag im Monat will die Kanzlei die Daten des Vormonats. */ handoverDay?: number | undefined; /** Zu diesen Steuern gehört der eben abgelesene Bescheid. Er bleibt auf dem Rechner, bis er an einen Beleg kommt. */ notice?: TaxRate['tax'][] | undefined }
 /** Was in einem Bescheid steht. `unsure` sind Termine, zu denen kein Betrag sicher zu erkennen war. */
 export interface TaxNoticeInfo { rates: TaxRate[]; unsure: { tax: TaxRate['tax']; day: string }[] }
 /** `days` sind die üblichen Termine der wählbaren Jahre. `unknown`: Der Tag ist vorbei, aber so neue Umsätze kennt der Belegritter noch nicht. */
-export interface TaxInfo { year: string; days: Record<string, { income: string[]; trade: string[] }>; rates: (TaxRate & { state: 'paid' | 'late' | 'unknown' | 'open' })[]; filer?: VatFiler; handoverDay?: number; /** Was die Umsätze und Exporte nahelegen. */ guess?: VatFiler; company: boolean; /** Freie Berufe zahlen keine Gewerbesteuer. */ trade: boolean; /** Ob der Betrieb Umsatzsteuer ausweist. */ vat: boolean }
+export interface TaxInfo { year: string; days: Record<string, { income: string[]; trade: string[] }>; rates: (TaxRate & { state: 'paid' | 'late' | 'unknown' | 'open' })[]; /** Diese Bescheide liegen auf dem Rechner. */ papers: { tax: TaxRate['tax']; year: string }[]; filer?: VatFiler; handoverDay?: number; /** Was die Umsätze und Exporte nahelegen. */ guess?: VatFiler; company: boolean; /** Freie Berufe zahlen keine Gewerbesteuer. */ trade: boolean; /** Ob der Betrieb Umsatzsteuer ausweist. */ vat: boolean }
 export interface BusinessInfo extends NewBusiness { choices: { id: string; name: string }[] }
 /** Eine Anfrage an den KI-Anbieter. `cost` in millionstel Dollar, fehlt ohne Antwort. */
 export interface SentRow { id: number; at: string; host: string; model: string; purpose: string; cost?: number; /** Worum es ging, in einer Zeile. */ gist: string }

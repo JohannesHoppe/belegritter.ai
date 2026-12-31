@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
-import { dueTaxes, lateRates, rateDays, rateStates, type Rate } from '../src/core/taxPlan.ts';
+import { dueTaxes, lateRates, rateDays, rateStates, withoutReceipt, type Rate } from '../src/core/taxPlan.ts';
 
 const rate = (tax: Rate['tax'], day: string, euros: number, paid = false): Rate => ({ tax, day, cents: euros * 100, ...(paid ? { paid: true as const } : {}) });
 const line = (date: string, euros: number, purpose = '', name = 'Finanzamt Musterstadt') => ({ name, purpose, date, cents: -euros * 100 });
@@ -33,6 +33,16 @@ test('eine andere Steuer, ein anderer Empfänger oder Betrag zählt nicht', () =
   assert.deepEqual(states(rates, [line('2026-12-28', 300, 'EINKOMMENSTEUER IV/26', 'Landeskasse')], '2026-12-31', '2026-12-30'), ['paid']);
   assert.deepEqual(states([rate('income', '2026-12-10', 300, true)], [], '2026-12-31', '2026-12-30'), ['paid'], 'der Nutzer sagt, dass sie bezahlt ist');
   assert.deepEqual(states(rates, [], '2026-12-31', '2026-12-30', [bill('paid', 300, '2026-12-10')]), ['paid']);
+});
+
+test('ein Beleg fehlt ab zwei Wochen vor dem Termin, bis einer da ist', () => {
+  const rates = [rate('income', '2026-12-10', 300), rate('trade', '2026-11-16', 200, true), rate('income', '2026-09-10', 300, true), rate('income', '2027-03-10', 300)];
+  const missing = (today: string, entries: Entry[] = []) => withoutReceipt(rateStates({ rates }, [], entries, today, today), entries, today).map((r) => `${r.tax} ${r.day}`);
+  assert.deepEqual(missing('2026-11-25'), ['trade 2026-11-16'], 'privat bezahlte Gewerbesteuer braucht einen Beleg, Einkommensteuer nicht');
+  assert.deepEqual(missing('2026-11-26'), ['trade 2026-11-16', 'income 2026-12-10']);
+  const debit = (state: string) => withoutReceipt(rateStates({ rates: [rate('income', '2026-12-10', 300)] }, [{ ...line('2026-12-10', 300, 'Steuer', 'Finanzamt Musterstadt'), state }], [], '2026-12-31', '2026-12-30'), [], '2026-12-31').length;
+  assert.deepEqual([debit('open'), debit('assigned')], [1, 0], 'war die Abbuchung schneller, braucht sie ihren Beleg noch');
+  assert.deepEqual(missing('2026-12-31', [bill('open', 300, '2026-12-10'), bill('paid', 200, '2026-11-16')]), []);
 });
 
 test('dieselbe Rate steht nicht zweimal als überfällig da', () => {

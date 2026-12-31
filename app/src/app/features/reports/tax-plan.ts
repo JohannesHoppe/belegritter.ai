@@ -66,6 +66,8 @@ export class TaxPlan {
   /** Der Bescheid, aus dem die Beträge stammen, zum Vergleichen. */
   readonly notice = signal<{ file: File; pdf: boolean; url: string } | undefined>(undefined);
   readonly result = signal('');
+  /** Diese Steuern standen im Bescheid. */
+  private readonly found = new Set<Tax>();
   readonly reading = signal(false);
   readonly pending = signal(false);
   readonly error = signal('');
@@ -141,6 +143,7 @@ export class TaxPlan {
       );
       return;
     }
+    for (const d of [...known, ...open]) if (d.day.startsWith(year)) this.found.add(d.tax);
     if (year !== this.year()) this.choose(year);
     const usual = this.info()?.days[year];
     const rowOf = ({ tax, day }: { tax: Tax; day: string }) =>
@@ -176,7 +179,22 @@ export class TaxPlan {
     const url = this.notice()?.url;
     if (url) URL.revokeObjectURL(url);
     this.notice.set(undefined);
+    this.found.clear();
     this.result.set('');
+  }
+
+  /** Ob zu dieser Steuer schon ein Bescheid auf dem Rechner liegt. */
+  kept(tax: Tax): boolean {
+    return !!this.info()?.papers.some((p) => p.tax === tax && p.year === this.year());
+  }
+
+  /** Zu welchen Steuern der offene Bescheid gehört. Was er nicht ablesen konnte, hat der Nutzer daraus eingetippt. */
+  private noticeFor(): Tax[] {
+    if (!this.notice()) return [];
+    return this.fields()
+      .filter(({ tax, rows }) => this.found.has(tax) || rows.some((r) => r.amount.dirty))
+      .filter(({ rows }) => rows.some((r) => centsOf(r.amount.value) > 0))
+      .map(({ tax }) => tax);
   }
 
   /** Gilt sofort. Klappt das Speichern nicht, bleibt alles, wie es war. */
@@ -206,6 +224,7 @@ export class TaxPlan {
         ...(row.elsewhere ? { paid: true } : {}),
       }))
       .filter((rate) => rate.cents > 0);
+    const notice = this.noticeFor();
     const filer = this.filer(),
       handoverDay = advisor ? this.handover.value : null;
     this.pending.set(true);
@@ -215,6 +234,7 @@ export class TaxPlan {
         this.api.saveTaxes({
           year: this.year(),
           rates,
+          ...(notice.length > 0 ? { notice } : {}),
           ...(filer ? { filer } : {}),
           ...(handoverDay ? { handoverDay } : {}),
         }),

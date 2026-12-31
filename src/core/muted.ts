@@ -8,6 +8,7 @@ export const proposals = {
   gutschrift: { what: 'Gutschriften', tools: ['gutschrift'], nudges: [] },
   ausbuchen: { what: 'das Ausbuchen von Rechnungen', tools: ['forderung_ausbuchen'], nudges: [] },
   verschicken: { what: 'das Fertigstellen und Verschicken von Belegen', tools: ['beleg_verschicken', 'entwurf_fertigstellen'], nudges: [] },
+  steuerbeleg: { what: 'Belege für deine Steuervorauszahlungen', tools: [], nudges: ['taxReceipt'] },
   tipps: { what: 'Tipps und Hinweise', tools: [], nudges: [] },
 } satisfies Record<string, { what: string; tools: string[]; nudges: Nudge['about'][] }>;
 export type Proposal = keyof typeof proposals;

@@ -68,8 +68,9 @@
     <section class="card" aria-labelledby="rates-title">
       <h2 id="rates-title" class="box-title">Deine Vorauszahlungen {{ year() }}</h2>
       <p>
-        Trag die Beträge aus deinem Bescheid ein oder lass sie den Belegritter ablesen. Er achtet
-        dann auf die Termine und sieht nach, ob bezahlt ist.
+        Lass den Belegritter deinen Bescheid ablesen oder trag die Beträge selbst ein. Er achtet auf
+        die Termine und sieht nach, ob bezahlt ist. Mit Bescheid legt er dir vor jedem Termin auch
+        den Beleg in Lexware an, sobald du Ja sagst.
       </p>
       <div class="notice">
         <button
@@ -89,7 +90,9 @@
           data-testid="tax-notice-file"
           (change)="read(picker)"
         />
-        <p class="muted small">Der Bescheid bleibt auf deinem Rechner. Keine KI bekommt ihn.</p>
+        <p class="muted small">
+          Der Belegritter liest ihn auf deinem Rechner. Keine KI bekommt ihn.
+        </p>
         @if (reading()) {
           <mat-progress-bar mode="indeterminate" aria-label="Der Bescheid wird gelesen" />
         }
@@ -126,6 +129,11 @@
             <p class="muted small">
               Zusammen mit Solidaritätszuschlag{{ i.company ? '' : ' und Kirchensteuer' }}, so wie
               du es überweist.
+            </p>
+          }
+          @if (kept(group.tax)) {
+            <p class="muted small" [attr.data-testid]="'tax-kept-' + group.tax">
+              Dein Bescheid für {{ year() }} liegt bereit.
             </p>
           }
           @for (row of group.rows; track $index) {
@@ -182,8 +190,14 @@
                 <p>
                   Du hast vom Privatkonto bezahlt.
                   @if (group.tax === 'trade') {
-                    Erfass den Bescheid in Lexware bitte trotzdem, als privat bezahlt. Nimm nächstes
-                    Mal am besten das Geschäftskonto, dann finde ich die Zahlung von selbst.
+                    In Lexware gehört dazu trotzdem ein Beleg.
+                    {{
+                      kept('trade')
+                        ? 'Sag mir im Gespräch Bescheid, dann lege ich ihn an.'
+                        : 'Lies dafür bitte deinen Bescheid ein und speichere.'
+                    }}
+                    Nimm nächstes Mal am besten das Geschäftskonto, dann finde ich die Zahlung von
+                    selbst.
                   }
                 </p>
                 <button

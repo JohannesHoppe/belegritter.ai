@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { PaperStore } from '../src/storage/paperStore.ts';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { Server, type AddressInfo } from 'node:net';
@@ -54,9 +55,9 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const list = ['a', 'b'].map((id) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: `T-${id}`, voucherDate: '2026-12-01T00:00:00.000+01:00', createdDate: '2026-12-01T00:00:00.000+01:00', updatedDate: '2026-12-01T00:00:00.000+01:00', contactName: 'Turmfunk', totalAmount: 39.9, currency: 'EUR', archived: false }) as object).concat(more);
   let seen = 0;
   let reminded = false;
-  const taxes = new OwnStore(':memory:', 'taxes');
+  const taxes = new OwnStore(':memory:', 'taxes'), papers = new PaperStore(':memory:');
   const restart = () => new Workbench({
-    ...stores, taxes, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile, adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
+    ...stores, taxes, papers, live, ...(aside ? { aside } : {}), inbox: join(assets, 'ordner'), today: () => '2026-12-24', checkReading, loadReading: async () => {}, readFile, adaptTexts: async () => ({ left: [] }), page: () => Promise.reject(new Error('Kein Fenster im Test.')),
     api: watchedApi({
       get: async <T>(path: string) => {
         if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
@@ -320,6 +321,8 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
   viewInvoice: (w) => w.viewInvoice('r1'),
   planOwn: (w) => w.planOwn({ date: '2026-12-01', cents: 100, what: 'a', payee: 'b', why: 'c' }, 'Porto'),
   bookOwn: (w) => w.bookOwn({ own: { date: '2026-12-01', cents: 100, what: 'a', payee: 'b', why: 'c' }, category: 'Porto', number: 'x', begun: false }),
+  planTaxReceipts: (w) => w.planTaxReceipts(),
+  bookTaxReceipt: (w) => w.bookTaxReceipt({ rate: { tax: 'income', day: '2026-12-10', cents: 50000 }, number: 'Einkommensteuer-2026-12-10', name: 'Einkommensteuer', payee: 'Finanzamt', begun: false }),
   planTrip: (w) => w.planTrip({ km: 1, date: '2026-12-01', route: 'a', hours: '', why: 'b', deposit: true }),
   planTakings: (w) => w.planTakings({ date: '2026-12-01', cash: { at19: 100, at7: 0, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' }),
   bookTakings: (w) => w.bookTakings({ takings: { date: '2026-12-01', cash: { at19: 100, at7: 0, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' }, vouchers: [] }),
@@ -363,7 +366,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 const harmless = [
   'pitfalls', 'look', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'limitNotice', 'taxFree', 'spent', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
   'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
-  'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'taxes', 'setTaxes', 'readTaxNotice', 'setFiler', 'taxNotices', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
+  'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'taxes', 'setTaxes', 'readTaxNotice', 'missingTaxReceipts', 'setFiler', 'taxNotices', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',
 ];
@@ -734,6 +737,22 @@ test('Steuertermine: vier je Steuer, ein Jahr ersetzt nur sich selbst, und Falsc
   assert.equal((await send({ year: '2027', rates: [] })).status, 200);
   assert.deepEqual((await get('/api/taxes') as TaxInfo).rates.map((r) => r.day), ['2026-12-10']);
   for (const wrong of [{ year: '2027', rates: [rate] }, { year: '2026', rates: [{ ...rate, cents: 0 }] }, { year: '2026', rates: [{ ...rate, cents: 1.5 }] }, { year: '2026', rates: [{ ...rate, day: '2026-02-30' }] }, { year: '2026', rates: [], filer: 'bank' }]) assert.equal((await send(wrong)).status, 400, JSON.stringify(wrong));
+});
+
+test('Steuerbescheid: aufgehoben wird er erst beim Speichern, und ohne Raten verschwindet er wieder', async (t) => {
+  const { get, call, origin, cookie } = await setUp(t, { readFile: async () => 'Vorauszahlungen zur Einkommensteuer 2027\n10.03.2027  500,00 €' });
+  const read = (body: string) => fetch(`${origin}/api/taxes/draft`, { method: 'POST', headers: { cookie, origin }, body });
+  const save = (rates: unknown[], notice?: string[]) => call('/api/taxes', { method: 'POST', body: { year: '2027', rates, ...(notice ? { notice } : {}) } });
+  const kept = async () => (await get('/api/taxes') as TaxInfo).papers, rate = { tax: 'income', day: '2027-03-10', cents: 50_000 };
+  assert.equal((await save([rate], ['income'])).status, 409, 'ohne gelesenen Bescheid gibt es nichts aufzuheben');
+  await read('%PDF-1.4 Bescheid');
+  assert.deepEqual(await kept(), []);
+  assert.equal((await save([rate], ['income'])).status, 200);
+  assert.deepEqual(await kept(), [{ tax: 'income', year: '2027' }]);
+  assert.equal((await save([{ ...rate, cents: 60_000 }])).status, 200);
+  assert.equal((await kept()).length, 1, 'ein anderer Betrag ändert am Bescheid nichts');
+  await save([]);
+  assert.deepEqual(await kept(), []);
 });
 
 test('Steuerbescheid: liest die Vorauszahlungen, merkt sich nichts und sagt, warum eine Datei nicht geht', async (t) => {
