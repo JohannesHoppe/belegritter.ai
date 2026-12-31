@@ -10,7 +10,8 @@ test('die Voranmeldung ist am Zehnten fällig, am Wochenende und an Feiertagen a
   assert.equal(filingDay('2018-04'), '2018-05-11', 'Himmelfahrt');
   assert.equal(filingDay('2019-05'), '2019-06-11', 'Pfingstmontag');
   assert.equal(filingDay('2026-11', true), '2027-01-11', 'mit Dauerfristverlängerung einen Monat später');
-  assert.deepEqual(filingDays('2026-12-29').slice(1), ['November 2026: 10.12.2026, mit Dauerfristverlängerung 11.01.2027', 'Dezember 2026: 11.01.2027, mit Dauerfristverlängerung 10.02.2027']);
+  assert.deepEqual(filingDays('2026-12-29').slice(1), ['November 2026: 10.12.2026 (schon vorbei), nur mit Dauerfristverlängerung 11.01.2027', 'Dezember 2026: 11.01.2027, nur mit Dauerfristverlängerung 10.02.2027']);
+  assert.match(filingDays('2026-12-10')[1]!, /^November 2026: 10\.12\.2026, nur/, 'am letzten Tag ist sie noch nicht vorbei');
 });
 
 test('Steuertermine der nächsten zehn Wochen stehen nach Datum sortiert, jeder mit seiner Bedingung', () => {

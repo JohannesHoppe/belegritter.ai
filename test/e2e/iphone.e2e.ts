@@ -99,11 +99,11 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   }
   console.log('SCHRITT Safari ist bereit');
 
-  let before = 0;
+  let before = 0, /** Der Teil eines Handgriffs, der gerade läuft. */ part = '';
   const acts: Record<string, (given: { text?: string }) => Promise<unknown>> = {
     open: () => simctl('openurl', iPhone, base),
     // Wie die Kamera: Sie öffnet die Adresse aus dem QR-Code in Safari. Die Adresse selbst bleibt hier und steht in keinem Protokoll.
-    scan: async () => { await simctl('openurl', iPhone, await pairingUrl(computer)).catch(() => { throw new Error('Das iPhone öffnet die Adresse aus dem QR-Code nicht.'); }); },
+    scan: async () => { part = 'QR-Code am Rechner holen'; const url = await pairingUrl(computer); part = 'Adresse am iPhone öffnen'; await simctl('openurl', iPhone, url).catch(() => { throw new Error('Das iPhone öffnet die Adresse aus dem QR-Code nicht.'); }); },
     accept: async ({ text }) => {
       assert.equal((await computer.getByTestId('phone-number').textContent())?.trim(), text, 'Beide zeigen dieselbe Zahl.');
       await computer.getByTestId('phone-accept').click();
@@ -141,12 +141,16 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   let trouble: unknown;
   const helper = createServer((req, res) => {
     const act = acts[req.url!.slice(1)];
+    part = '';
+    const state = async () => (await stage.state().catch(() => 'Der Zustand ließ sich nicht feststellen.')).replace(/^/gm, 'ZUSTAND ');
+    // Das iPhone wartet höchstens 60 s. Hängt ein Handgriff, stünde sonst nirgends, woran.
+    const slow = setTimeout(() => { const at = part; void state().then((text) => console.log(`HÄNGT seit 45 s: ${req.url}${at ? `, ${at}` : ''}\n${text}`)); }, 45_000);
     void (async () => { if (!act) throw new Error(`Unbekannt: ${req.url}`); await act(await json(req) as { text?: string }); })()
       .then(() => res.end(), async (error: unknown) => {
         trouble ??= error;
-        console.log((await stage.state().catch(() => 'Der Zustand ließ sich nicht feststellen.')).replace(/^/gm, 'ZUSTAND '));
+        console.log(await state());
         res.writeHead(500).end();
-      });
+      }).finally(() => clearTimeout(slow));
   });
   const at = await listen(helper);
   t.after(() => { helper.close(); helper.closeAllConnections(); });

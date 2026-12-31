@@ -23,10 +23,11 @@ export function workingDay(day: string): string {
 /** Bis wann die Voranmeldung für diesen Monat da sein muss: am zehnten Tag danach (§ 18 UStG). */
 export const filingDay = (month: string, extended = false): string => workingDay(`${shiftMonth(month, extended ? 2 : 1)}-10`);
 
-/** Die Termine, nach denen jemand heute fragt. Ein Modell übersieht leicht, dass der Zehnte ein Sonntag ist. */
+/** Die Termine, nach denen jemand heute fragt. Ein Modell übersieht leicht, dass der Zehnte ein Sonntag ist oder dass die Frist ohne Verlängerung schon vorbei ist. */
 export const filingDays = (today: string): string[] => [-2, -1, 0].map((by) => {
   const month = shiftMonth(today.slice(0, 7), by);
-  return `${monthLabel(month)}: ${german(filingDay(month))}, mit Dauerfristverlängerung ${german(filingDay(month, true))}`;
+  const due = (extended: boolean) => { const day = filingDay(month, extended); return `${german(day)}${day < today ? ' (schon vorbei)' : ''}`; };
+  return `${monthLabel(month)}: ${due(false)}, nur mit Dauerfristverlängerung ${due(true)}`;
 });
 
 /** Steuertermine der nächsten zehn Wochen. Welche davon den Betrieb treffen, steht in seinen Bescheiden, deshalb nennt jeder seine Bedingung. */

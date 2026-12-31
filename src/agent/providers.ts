@@ -179,7 +179,7 @@ export const providers = {
       { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', price: { input: 0.1, written: 0.2, read: 0.01, output: 0.5, long: haikuLong } },
       { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', price: { input: 2, written: 4, read: 0.1, output: 10 } }, { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', price: { input: 4, written: 8, read: 0.2, output: 20 } },
     ],
-    make: ({ key, base, fetch }, model) => createAnthropic({ apiKey: key, baseURL: base, fetch })(model),
+    make: ({ key, base, fetch }, model) => createAnthropic({ apiKey: key, baseURL: base, fetch: evenUnbound(fetch) })(model),
   },
   google: {
     name: 'Google', place: 'in den USA', country: 'us', contract: 'https://business.safety.google/processorterms/', base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), readsFiles: true,
@@ -337,6 +337,21 @@ const patiently = (steadily: Steadily, overhear?: Overheard, tries?: number, loa
     throw error;
   }
 };
+/**
+ * Bei Sonnet und Opus schickt das Paket eine Kennung für Vorabfunktionen mit, und die kann Anthropic abschalten. Das Programm erneuert sich nicht von selbst, deshalb fragt es dann einmal ohne die Kennung und ohne frühere Gedanken nach. Ebenso, wenn Anthropic einen Gedanken ablehnt, weil sich davor etwas geändert hat.
+ * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks, gelesen am 31.12.2026: Alle Gedanken wegzulassen ist erlaubt, einzelne mittendrin nicht.
+ */
+function evenUnbound(load: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const response = await load(input, init);
+    if (response.status !== 400 || !/thinking-binding-controls|block_binding: Extra inputs/.test(await response.clone().text())) return response;
+    const { thinking, messages = [], ...rest } = json(init?.body) as { thinking?: Record<string, unknown>; messages?: { content: unknown }[] }, { block_binding: _, ...plain } = thinking ?? {};
+    const forgotten = messages.map((m) => (Array.isArray(m.content) ? { ...m, content: (m.content as { type: string }[]).filter(({ type }) => type !== 'thinking' && type !== 'redacted_thinking') } : m)).filter((m) => !Array.isArray(m.content) || m.content.length > 0);
+    const headers = new Headers(init?.headers), others = (headers.get('anthropic-beta') ?? '').split(',').map((name) => name.trim()).filter((name) => name && !name.startsWith('thinking-binding-controls'));
+    if (others.length > 0) headers.set('anthropic-beta', others.join(',')); else headers.delete('anthropic-beta');
+    return load(input, { ...init, headers, body: JSON.stringify({ ...rest, ...(thinking ? { thinking: plain } : {}), messages: forgotten }) });
+  };
+}
 const outOfMoney = (text = '') => /insufficient_quota|credit_balance_exhausted|credit balance is too low/.test(text);
 /** Das Limit, das der Nutzer oder der Anbieter für die Ausgaben gesetzt hat. OpenAI, Anthropic und Hetzner melden es mit demselben Status wie zu viele Anfragen, OpenAI dazu noch als leeres Guthaben. */
 const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend_limit_reached|reached your (?:specified )?(?:workspace )?API usage limits|ResourceExhausted - token limit exceeded/.test(text);
@@ -423,8 +438,6 @@ export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), ov
         const stops = [given.abortSignal, ledger?.signal].filter((s) => s !== undefined), params = stops.length > 0 ? { ...given, abortSignal: AbortSignal.any(stops) } : given;
         // OpenAI bewahrt Antworten sonst zum späteren Abruf auf.
         if (mind.provider === 'openai' || mind.provider === 'chatgpt') return { ...params, providerOptions: { ...params.providerOptions, openai: { ...params.providerOptions?.openai, store: false } } };
-        // Anthropic nimmt frühere Gedanken nur an, solange davor alles gleich geblieben ist. Eine laufende Meldung wird aber später durch ihr Ergebnis ersetzt. Dann lässt Anthropic diese Gedanken weg, statt die Frage abzulehnen.
-        if (mind.provider === 'anthropic') return { ...params, providerOptions: { ...params.providerOptions, anthropic: { ...params.providerOptions?.anthropic, thinking: { type: 'adaptive', blockBinding: { prefixMismatchBehavior: 'drop_block' } } } } };
         return mind.provider === 'mistral' ? { ...params, prompt: asMistralLikes(params.prompt) } : params;
       },
       wrapGenerate: async ({ doGenerate, params }) => {

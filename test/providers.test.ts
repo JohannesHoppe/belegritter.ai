@@ -173,15 +173,62 @@ test('auf diesem Rechner stehen nur Modelle zur Wahl, die Werkzeuge benutzen kö
   assert.equal(await withRoom(choices[1]!, load), 'openai/gpt-oss-20b', 'LM Studio stellt der Nutzer selbst ein');
 });
 
-test('ändert sich eine frühere Meldung, lässt Anthropic die Gedanken danach weg, statt die Frage abzulehnen', async (t) => {
-  for (const { id } of providers.anthropic.models) {
-    let body = '', headers = new Headers();
-    t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); headers = new Headers(init.headers); return reply(wrapped.anthropic({ text: 'Gern.' })); });
-    await generateText({ model: thinkingWith({ provider: 'anthropic', model: id, key: 'k' }), prompt: 'Hallo', maxRetries: 0 });
-    assert.deepEqual((JSON.parse(body) as { thinking?: unknown }).thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, id);
-    assert.match(headers.get('anthropic-beta') ?? '', /thinking-binding-controls/, id);
+test('aus früheren Runden gehen an Anthropic keine Gedanken mit, innerhalb einer Runde bleiben sie', async (t) => {
+  const sent: { messages: { role: string; content: string | { type: string; thinking?: string }[] }[] }[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)));
+    const answer = wrapped.anthropic(sent.length === 1 ? { call: { name: 'zeigen', input: { was: 'ueberblick' } } } : { text: 'Zwanzig.' }) as { content: unknown[] };
+    return reply({ ...answer, content: [...(sent.length === 1 ? [{ type: 'thinking', thinking: 'neu', signature: 'n' }] : []), ...answer.content] });
+  });
+  const early = [
+    { role: 'assistant' as const, content: [{ type: 'reasoning' as const, text: 'alt', providerOptions: { anthropic: { signature: 'a' } } }, { type: 'tool-call' as const, toolCallId: 'a', toolName: 'zeigen', input: { was: 'ueberblick' } }] },
+    { role: 'tool' as const, content: [{ type: 'tool-result' as const, toolCallId: 'a', toolName: 'zeigen', output: { type: 'json' as const, value: { offen: 20 } } }] },
+    { role: 'assistant' as const, content: [{ type: 'reasoning' as const, text: 'nur gedacht', providerOptions: { anthropic: { signature: 'b' } } }] },
+  ];
+  await assistantWith(thinkingWith(mindAt('anthropic')))({ ...turn([]), before: [{ by: 'user', text: 'Was ist offen?' }, { steps: early }, { by: 'user', text: 'Und jetzt?' }] });
+  const thoughts = sent.map(({ messages }) => messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.flatMap((c) => c.thinking ?? []))));
+  assert.deepEqual(thoughts, [[], ['neu']]);
+  assert.ok(sent.every(({ messages }) => messages.every((m) => m.content.length > 0)), 'Leere Nachrichten nimmt Anthropic nicht an.');
+});
+
+test('schaltet Anthropic die Kennung für Sonnet und Opus ab, fragt er einmal ohne sie und ohne frühere Gedanken', async (t) => {
+  const sent: { beta: string | null; body: { thinking?: unknown; messages: { role: string; content: { type: string }[] }[] } }[] = [];
+  let stubborn = false;
+  let refusal: string | undefined = 'Unexpected value(s) `thinking-binding-controls-2026-08-01` for the `anthropic-beta` header.';
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    sent.push({ beta: new Headers(init.headers).get('anthropic-beta'), body: JSON.parse(String(init.body)) });
+    return refusal !== undefined && (stubborn || sent.length === 1 || !refusal.includes('thinking-binding')) ? reply({ type: 'error', error: { type: 'invalid_request_error', message: refusal } }, 400) : reply(wrapped.anthropic({ text: 'Gern.' }));
+  });
+  const messages = [
+    { role: 'user' as const, content: 'Was ist offen?' },
+    { role: 'assistant' as const, content: [{ type: 'reasoning' as const, text: '', providerOptions: { anthropic: { signature: 'x' } } }, { type: 'tool-call' as const, toolCallId: 'a', toolName: 'zeigen', input: {} }] },
+    { role: 'tool' as const, content: [{ type: 'tool-result' as const, toolCallId: 'a', toolName: 'zeigen', output: { type: 'text' as const, value: '3' } }] },
+  ];
+  const ask = () => generateText({ model: thinkingWith({ provider: 'anthropic', model: 'claude-sonnet-5-6', key: 'k' }), messages, maxRetries: 0 });
+  assert.equal((await ask()).text, 'Gern.');
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent.map(({ body }) => body.messages[1]!.content.map((c) => c.type)), [['thinking', 'tool_use'], ['tool_use']]);
+  assert.match(sent[0]!.beta ?? '', /thinking-binding-controls/);
+  assert.doesNotMatch(sent[1]!.beta ?? '', /thinking-binding-controls/);
+  assert.deepEqual(sent[1]!.body.thinking, { type: 'adaptive' });
+  // Auch ein abgelehnter Gedanke nennt die Kennung.
+  sent.length = 0;
+  refusal = 'messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. That setting requires the `thinking-binding-controls-2026-08-01` value in the `anthropic-beta` header.';
+  assert.equal((await ask()).text, 'Gern.');
+  assert.deepEqual(sent.map(({ body }) => body.messages[1]!.content.map((c) => c.type)), [['thinking', 'tool_use'], ['tool_use']]);
+  // Hilft es nicht, bleibt es bei dem einen Versuch.
+  sent.length = 0;
+  stubborn = true;
+  await assert.rejects(ask(), /Anthropic hat die Anfrage abgelehnt/);
+  assert.equal(sent.length, 2);
+  // Jede andere Ablehnung bleibt eine.
+  for (refusal of ['max_tokens: Field required', 'Unexpected value(s) `files-api` for the `anthropic-beta` header.']) {
+    sent.length = 0;
+    await assert.rejects(ask(), /Anthropic hat die Anfrage abgelehnt/);
+    assert.equal(sent.length, 1, refusal);
   }
 });
+
 test('wer mitten im Gespräch zu Mistral wechselt, bringt Aufrufe mit Kennungen mit, die Mistral annimmt', async (t) => {
   let body = '';
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { body = String(init.body); return reply(wrapped.mistral({ text: 'Gern.' })); });

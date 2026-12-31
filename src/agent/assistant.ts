@@ -110,13 +110,19 @@ function without(steps: ModelMessage[], hide: (text: string) => string): ModelMe
   });
 }
 
+/**
+ * Ohne das, was das Modell sich dabei dachte. Anthropic nimmt Gedanken nur an, solange davor alles gleich geblieben ist. Zwischen zwei Runden ändert sich aber immer etwas: Fragen sind beantwortet, Meldungen durch ihr Ergebnis ersetzt, neue Namen verdeckt.
+ * Für diesen Fall rät Anthropic, sie wegzulassen: https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions, gelesen am 31.12.2026.
+ */
+const withoutThoughts = (steps: ModelMessage[]): ModelMessage[] => steps.map((m) => (m.role === 'assistant' && typeof m.content !== 'string' ? { ...m, content: m.content.filter((part) => part.type !== 'reasoning') } : m)).filter((m) => m.content.length > 0);
+
 /** Das Gespräch, wie es das Modell liest. Einen Aufruf ohne Nachricht davor nehmen nicht alle Anbieter an. */
-function conversation(before: Past[], hide: (text: string) => string): ModelMessage[] {
+function conversation(before: Past[], hide: (text: string) => string, forgets: boolean): ModelMessage[] {
   const all: ModelMessage[] = [];
   for (const past of before) {
     if (!('steps' in past)) { all.push(past.by === 'program' ? { role: 'user', content: `(Meldung vom Belegritter, der Nutzer sieht sie: ${hide(past.text)})` } : { role: past.by === 'user' ? 'user' : 'assistant', content: hide(past.text) }); continue; }
     if (all.at(-1)?.role !== 'user') all.push(onward);
-    all.push(...without(past.steps, hide));
+    all.push(...without(forgets ? withoutThoughts(past.steps) : past.steps, hide));
   }
   return all;
 }
@@ -194,7 +200,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       heard.add(JSON.stringify(answer));
       return await relearned() ? everyText(wichtig || vorschlag ? { ergebnis: answer, ...(wichtig ? { wichtig } : {}), ...(vorschlag ? { vorschlag } : {}) } : answer, hide) : unseen;
     });
-    const said = conversation(before, hide), opened = fewTools ? openAreas(said) : undefined;
+    const forgets = model.provider.startsWith('anthropic'), said = conversation(before, hide, forgets), opened = fewTools ? openAreas(said) : undefined;
     // Jeder Schritt wird gleich festgehalten. Hält der Nutzer an oder bricht die Verbindung ab, weiß der Assistent danach noch, was er schon getan hat.
     let earlier: ModelMessage[] = [];
     const keepSoFar = (now: ModelMessage[]) => { const steps = [...earlier, ...now]; if (steps.length > 0) keep?.(everyText(steps, (text) => aliases.show(text)) as ModelMessage[]); };
@@ -238,7 +244,9 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     // Manche Modelle hören mitten im Satz oder ganz ohne Antwort auf. Einmal macht er dann von selbst weiter, mit allem, was er schon weiß. Zwei halbe Antworten passen selten aneinander, deshalb schreibt er sie neu.
     const cut = result.finishReason === 'length', silent = result.text.trim() === '' && result.finishReason !== 'tool-calls';
     if (!waiting && (cut || silent)) {
+      // Zurufe stehen jetzt an anderer Stelle als eben.
       earlier = stepsOf(result.responseMessages);
+      if (forgets) earlier = withoutThoughts(earlier);
       result = await think([...talk, ...earlier, ...asUser(called), { role: 'user', content: cut ? '(Hinweis vom Belegritter: Deine Antwort war zu lang und ist nicht angekommen. Antworte dem Nutzer noch einmal, kürzer und vollständig.)' : '(Hinweis vom Belegritter: Von dir kam keine Antwort. Mach bitte weiter und antworte dem Nutzer.)' }]);
     }
     keepSoFar(stepsOf(result.responseMessages));
