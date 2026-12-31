@@ -33,9 +33,9 @@ const paths = { invoice: '/invoices', quotation: '/quotations' };
 
 /** Angebot oder Rechnung, wie sie in Lexware stehen. Fehlt, wenn der Kunde in Deutschland sitzt. */
 export async function readSaleAbroad(api: Pick<PublicApi, 'get'>, { id, kind }: { id: string; kind: SalesWish['kind'] }): Promise<SaleAbroad | undefined> {
-  const { address, lineItems, introduction, remark } = await api.get<{ address?: { name?: string; countryCode?: string }; lineItems?: { name?: string; description?: string }[]; introduction?: string; remark?: string }>(`${paths[kind]}/${encodeURIComponent(id)}`);
+  const { address, lineItems, introduction, remark, taxConditions } = await api.get<{ taxConditions?: { taxType?: string }; address?: { name?: string; countryCode?: string }; lineItems?: { name?: string; description?: string }[]; introduction?: string; remark?: string }>(`${paths[kind]}/${encodeURIComponent(id)}`);
   if (!address?.name || !address.countryCode || address.countryCode === 'DE') return undefined;
-  return { customer: address.name, country: address.countryCode, kind, text: wording({ items: lineItems ?? [], ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) }) };
+  return { customer: address.name, country: address.countryCode, kind, text: wording({ items: lineItems ?? [], ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) }), ...(taxConditions?.taxType === 'intraCommunitySupply' ? { goodsInEu: true } : {}) };
 }
 
 /** Sucht den Kunden und rechnet aus, was herauskäme. Liest nur. */

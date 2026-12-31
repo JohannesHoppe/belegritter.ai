@@ -213,6 +213,12 @@ export const topics = {
     sources: ['ustg_1980/__4', 'ustg_1980/__6a', 'ustg_1980/__6', 'ustg_1980/__14a', '547981-wie-erstelle-ich-steuerlich-besondere-rechnungen', '548262-zusammenfassende-meldung-zm'],
     words: 'Österreich Schweiz EU Export Ausfuhr versenden verschicken innergemeinschaftliche Lieferung Zoll Kunde Firma Rechnung',
   },
+  ankunft_eu: {
+    title: 'Ware ins EU-Ausland: Nachweis, dass sie angekommen ist',
+    words: 'Gelangensbestätigung Gelangensnachweis Empfang bestätigen Zustellnachweis Paketdienst Spediteur Frachtbrief innergemeinschaftliche Lieferung Tracking',
+    text: 'Eine Lieferung an ein Unternehmen in einem anderen EU-Land ist nur steuerfrei, wenn du belegen kannst, dass die Ware dort angekommen ist. Am einfachsten bestätigt der Kunde den Empfang, das heißt Gelangensbestätigung. Hinein gehören sein Name und seine Anschrift, was und wie viel geliefert wurde, Ort und Monat der Ankunft, das Datum und seine Unterschrift. Kommt sie per E-Mail vom Kunden, geht es ohne Unterschrift. Eine Bestätigung darf alle Lieferungen eines Quartals zusammenfassen. Verschickst du mit einem Paketdienst, reichen auch der Auftrag und das Zustellprotokoll bis zum Empfänger. Heb den Nachweis zusammen mit der Rechnung auf. Ob deine Unterlagen genügen, weiß dein Steuerberater.',
+    sources: ['ustdv_1980/__17b', 'ustg_1980/__6a'],
+  },
   verkauf_eu: {
     title: 'Verkauf an Privatleute im EU-Ausland',
     text: 'Für Waren und elektronische Dienstleistungen gilt oft die Umsatzsteuer des Ziellands. Mit dem One-Stop-Shop meldet man sie einmal im Quartal beim Bundeszentralamt für Steuern statt in jedem Land. Lexware Office kennt die Steuersätze und stellt die Daten bereit, übertragen muss der Nutzer sie selbst.',
@@ -470,6 +476,12 @@ export const topics = {
     text: 'Freiwillig gesetzlich Versicherte zahlen erst einmal einen vorläufigen Beitrag, nach dem letzten Steuerbescheid oder am Anfang nach der eigenen Schätzung. Mit dem Steuerbescheid für das Jahr wird endgültig gerechnet. War der Gewinn höher, fordert die Kasse den Unterschied nach. Wer mehr verdient als geschätzt, legt also Geld zurück und spricht mit der Kasse. Den Bescheid will sie binnen drei Jahren nach Ende des Jahres sehen, sonst setzt sie den Höchstbeitrag fest. 2026 sind das im Schnitt rund 1.000 € im Monat, der Mindestbeitrag liegt bei rund 225 €, jeweils ohne Pflege. Auch im Nebenberuf aufpassen: Wird die Selbstständigkeit zum Hauptberuf, endet die Versicherung über die Anstellung oder die Familie. Die eigenen Beiträge sind keine Betriebsausgabe, sondern privat. Sie gehören als Sonderausgaben in die private Steuererklärung.',
     sources: ['sgb_5/__240', 'sgb_5/__5', 'sgb_5/__10', 'estg/__10', 'https://www.bundesgesundheitsministerium.de/beitraege', 'https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/krankenversicherung/freiwillig-versichert-in-der-gesetzlichen-krankenkasse-das-muessen-sie-wissen-83661', '548344-die-grossten-buchhaltungs-irrtumer'],
     words: 'Krankenversicherung GKV AOK TK Barmer Beitrag nebenberuflich Nebengewerbe Familienversicherung Rückzahlung',
+  },
+  scheinselbststaendig: {
+    title: 'Freie Mitarbeiter: wann sie als angestellt gelten',
+    words: 'Scheinselbstständigkeit scheinselbstständig Freelancer Subunternehmer Werkvertrag Statusfeststellung Statusfeststellungsverfahren Nachzahlung Sozialversicherung DRV',
+    text: 'Ob jemand selbstständig oder angestellt ist, entscheidet, wie wirklich gearbeitet wird. Der Vertrag allein zählt nicht. Für eine Anstellung spricht, dass jemand Anweisungen bekommt und in den Betrieb eingebunden ist. Stellt sich das später heraus, zahlt der Betrieb die Sozialbeiträge nach, in der Regel für bis zu vier Jahre nach dem Jahr, in dem sie fällig waren, bei Vorsatz für dreißig. Den Anteil der anderen Person kann er meist nur bei den nächsten drei Zahlungen abziehen. Gewissheit gibt die Statusfeststellung: Beide Seiten können sie bei der Deutschen Rentenversicherung Bund beantragen, auch schon vor dem Start. Am besten im ersten Monat, denn später kann es teurer werden, falls es doch eine Anstellung ist. Hol dir dazu Rat bei der Steuerberatung oder einer Anwaltskanzlei.',
+    sources: ['sgb_4/__7', 'sgb_4/__7a', 'sgb_4/__25', 'sgb_4/__28g'],
   },
   rente_selbst: {
     title: 'Rentenversicherung: wann Selbstständige einzahlen müssen',

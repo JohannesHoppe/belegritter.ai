@@ -61,8 +61,9 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
         if (path === '/profile') return { companyName: 'Elektro Ritterberg', organizationId: 'betrieb' } as T;
         if (path === '/posting-categories') return [] as T;
         if (path.startsWith('/voucherlist')) return { content: path.includes('page=0') || !path.includes('page=') ? list : [], totalPages: 1, last: true } as T;
-        if (path.startsWith('/contacts')) return { content: [...['Rabenpost', 'Rabenpost GmbH'].map((name, i) => ({ id: `k${i}`, archived: false, company: { name } })), { id: 'k9', archived: false, company: { name: 'Seilbahn Muster AG' }, addresses: { billing: [{ countryCode: 'CH' }] } }], last: true } as T;
+        if (path.startsWith('/contacts')) return { content: [...['Rabenpost', 'Rabenpost GmbH'].map((name, i) => ({ id: `k${i}`, archived: false, company: { name } })), { id: 'k9', archived: false, company: { name: 'Seilbahn Muster AG' }, addresses: { billing: [{ countryCode: 'CH' }] } }, { id: 'k10', archived: false, company: { name: 'Bergladen Muster GmbH' }, addresses: { billing: [{ countryCode: 'AT' }] } }], last: true } as T;
         if (path === '/invoices/r1') return { voucherStatus: 'overdue', voucherNumber: 'r1', voucherDate: '2026-11-30', dueDate: '2026-12-14', address: { name: 'Zugbrücke' }, taxConditions: { taxType: 'net' }, totalPrice: { currency: 'EUR', totalTaxAmount: 19 }, relatedVouchers: reminded ? [{ id: 'm', voucherType: 'dun' }] : [] } as T;
+        if (path === '/invoices/eu') return { address: { name: 'Bergladen Muster GmbH', countryCode: 'AT' }, taxConditions: { taxType: 'intraCommunitySupply' }, lineItems: [{ name: 'Holzkisten' }] } as T;
         if (path.startsWith('/quotations/')) return { address: { name: 'Seilbahn Muster AG', countryCode: 'CH' }, lineItems: [{ name: path.endsWith('fern') ? 'Schulung remote' : 'Schulung' }] } as T;
         if (path === '/payments/r1') return { openAmount: 100 } as T;
         if (path === '/vouchers/m1') return { totalTaxAmount: 3.8 } as T;
@@ -745,6 +746,11 @@ test('Assistent: ohne Zustimmung und gültigen Schlüssel geht er nicht an, und 
   assert.deepEqual(await get('/api/requests'), []);
   assert.equal((await call('/api/requests/7')).status, 409);
   assert.deepEqual(await (await call('/api/assistant', { method: 'DELETE' })).json(), { state: 'off' });
+});
+
+test('eine steuerfreie Lieferung ins EU-Ausland erinnert an den Nachweis der Ankunft', async (t) => {
+  const { workbench } = await setUp(t, { more: [{ id: 'eu', voucherType: 'invoice', voucherStatus: 'open', voucherNumber: 'eu', voucherDate: '2026-12-10T00:00:00.000+01:00', createdDate: '2026-12-10T00:00:00.000+01:00', updatedDate: '2026-12-10T00:00:00.000+01:00', contactName: 'Bergladen Muster GmbH', totalAmount: 900, openAmount: 900, currency: 'EUR', archived: false }] });
+  assert.deepEqual((await workbench.pitfalls()).filter((p) => ['ankunft_eu', 'reise_ausland'].includes(p.topic)).map((p) => p.key), ['ankunft:bergladen muster gmbh:2026']);
 });
 
 test('ein offenes Angebot an einen Kunden in der Schweiz erinnert an die A1-Bescheinigung, solange die Reise noch bevorsteht', async (t) => {

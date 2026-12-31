@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hotelAbroad, saleAbroad, stayedIn, worksThere } from '../src/core/tripAbroad.ts';
+import { hotelAbroad, proofOfArrival, saleAbroad, stayedIn, worksThere } from '../src/core/tripAbroad.ts';
 import { referencesOf } from '../src/knowledge/sources.ts';
 
 const guest = 'Elektro Ritterberg GmbH\nAm Wall 3\n12345 Musterstadt\nDeutschland';
@@ -42,4 +42,11 @@ test('beim Angebot rät er zum Antrag vor der Reise, bei Hotelbeleg und Rechnung
   assert.notEqual(hotel.key, swiss.key);
   assert.equal(hotel.key, offer('CH', 'Schulung', 'invoice')!.key, 'zu einer Reise gehört ein Hinweis');
   assert.equal(referencesOf([hotel.topic])[0]?.form, true, 'mit Knopf zum Antrag');
+});
+
+test('der Nachweis der Ankunft gehört nur zur steuerfreien Lieferung ins EU-Ausland', () => {
+  const sale = { customer: 'Bergladen Muster GmbH', country: 'AT', kind: 'invoice', text: 'Holzkisten' } as const;
+  assert.match(proofOfArrival({ ...sale, goodsInEu: true }, '2027-01-10')!.text, /Bergladen Muster GmbH.*angekommen.*Steuerberater/);
+  assert.equal(proofOfArrival(sale, '2027-01-10'), undefined, 'eine Dienstleistung');
+  assert.equal(proofOfArrival({ ...sale, kind: 'quotation', goodsInEu: true }, '2027-01-10'), undefined, 'noch nichts geliefert');
 });

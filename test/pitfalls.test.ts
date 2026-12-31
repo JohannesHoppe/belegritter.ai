@@ -207,3 +207,8 @@ test('bis zum 10. Februar erinnert er an die Sondervorauszahlung, wenn letztes J
   for (const purpose of ['UST 1/11', 'Umsatzsteuer 1/11 2026', 'UMS.ST 1/11']) assert.ok(at({ transactions: [paid('Landeskasse Beispiel', purpose, 1250, '2026-02-10')] }), purpose);
   for (const quiet of [{ today: '2027-02-11' }, { taxFree: true }, { transactions: [paid('Finanzkasse Beispielstadt', 'Umsatzsteuer 11/2026', 900, '2026-12-10')] }, { transactions: [{ ...deposit, date: '2025-02-10' }] }]) assert.equal(at(quiet), undefined, JSON.stringify(quiet));
 });
+
+test('sind freie Mitarbeiter gebucht, erklärt er, wann sie als angestellt gelten', () => {
+  assert.deepEqual(keys({ freelancers: true }), ['frei']);
+  assert.deepEqual(keys({}), []);
+});

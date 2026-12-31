@@ -65,7 +65,13 @@ const handsOn = /montage|montier|einbau|aufbau|installation|reparatur|wartung|sc
 export const worksThere = (text: string): boolean => travels.test(text) || (handsOn.test(text) && !remote.test(text));
 
 /** Was für einen Kunden im Ausland geschrieben wird. `text` sind Positionen, Einleitung und Schlusstext. */
-export interface SaleAbroad { customer: string; country: string; kind: 'quotation' | 'invoice'; text: string }
+export interface SaleAbroad { customer: string; country: string; kind: 'quotation' | 'invoice'; text: string; goodsInEu?: boolean }
+
+/** Steuerfrei ist Ware ins EU-Ausland nur mit Nachweis, und den stellt der Kunde am ehesten gleich nach der Lieferung aus, § 17b UStDV. */
+export function proofOfArrival({ customer, kind, goodsInEu }: SaleAbroad, today: string): Pitfall | undefined {
+  if (kind !== 'invoice' || !goodsInEu) return undefined;
+  return { key: `ankunft:${customer.toLowerCase()}:${today.slice(0, 4)}`, topic: 'ankunft_eu', text: `Deine Rechnung an ${customer.replace(/\.$/, '')} ist als Lieferung in ein anderes EU-Land steuerfrei. Dafür brauchst du einen Nachweis, dass die Ware dort angekommen ist. Lass dir den Empfang vom Kunden bestätigen oder heb das Zustellprotokoll des Paketdienstes auf. Fehlt der Nachweis, kann das Finanzamt die Umsatzsteuer von dir verlangen. Frag im Zweifel deinen Steuerberater.` };
+}
 
 /** Beim Angebot ist noch Zeit für den Antrag, bei der Rechnung ist die Reise meist vorbei. */
 export function saleAbroad({ customer, country: code, kind, text }: SaleAbroad, today: string): Pitfall | undefined {

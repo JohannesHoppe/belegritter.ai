@@ -29,7 +29,7 @@ import { ShareStore } from '../storage/shareStore.ts';
 import { apartFromCompanies, privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
 import { bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
-import { hotelAbroad, saleAbroad } from '../core/tripAbroad.ts';
+import { hotelAbroad, proofOfArrival, saleAbroad } from '../core/tripAbroad.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
 import { applyPrivateRules, privateAccount, type PrivatePayment } from '../core/privatePayments.ts';
@@ -1339,7 +1339,7 @@ export class Workbench {
   /** Fallstricke auf angesehenen Belegen: Handwerker ohne Freistellung, Hotels im Ausland, bloße PDF-Rechnungen. */
   readonly #onReceipts = new Map<string, Pitfall>();
   /** Angebote und Rechnungen, die schon angesehen sind, mit dem Hinweis dazu. */
-  readonly #seenSales = new Map<string, Pitfall | undefined>();
+  readonly #seenSales = new Map<string, Pitfall[]>();
   /** Kunden mit einer Anschrift im Ausland, einmal am Tag gelesen. */
   #abroad: { on: string; names: Set<string> } = { on: '', names: new Set() };
   /** Alle Kontakte, auch die im Archiv. */
@@ -1650,7 +1650,8 @@ export class Workbench {
   /** Was dieses Jahr nach einem bekannten Fallstrick aussieht. */
   async pitfalls(): Promise<Pitfall[]> {
     const today = this.#tools.today(), entries = await this.#countedOnce({ from: shiftMonth(today.slice(0, 7), -23), to: today.slice(0, 7) });
-    return [...await this.#lookAbroad(today), ...this.#onReceipts.values(), ...pitfallsFor({ advertised: this.log().some((e) => e.at.startsWith(String(Number(today.slice(0, 4)) - 1)) && e.outcome === 'done' && /Werbung|Marketing/i.test(e.change)), today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
+    const booked = (year: number, category: RegExp) => this.log().some((e) => e.at.startsWith(String(year)) && e.outcome === 'done' && category.test(e.change)), year = Number(today.slice(0, 4));
+    return [...await this.#lookAbroad(today), ...this.#onReceipts.values(), ...pitfallsFor({ advertised: booked(year - 1, /Werbung|Marketing/i), freelancers: booked(year, /Freelancer|Freie Mitarbeiter/i), today, entries, transactions: this.#transactions.map((r) => r.transaction), smallBusiness: this.#small, taxFree: this.#taxFree, company: isCorporation(this.#form), ...(this.#facts ? { freelance: this.#facts.facts.legalForm === 'Freiberufler', balance: this.#facts.facts.profit === 'balance' } : {}) })];
   }
 
   /** Auch was in Lexware selbst geschrieben wurde, kann zu einer Reise ins Ausland gehören. */
@@ -1659,7 +1660,7 @@ export class Workbench {
     if (recent.some((e) => !this.#seenSales.has(e.id)) && this.#abroad.on !== today) this.#abroad = { on: today, names: new Set((await readCustomers(api)).filter((c) => c.country && c.country !== 'DE').map((c) => c.name)) };
     for (const e of recent.filter((r) => this.#abroad.names.has(r.name) && !this.#seenSales.has(r.id))) {
       const sale = await readSaleAbroad(api, { id: e.id, kind: e.type === 'invoice' ? 'invoice' : 'quotation' });
-      this.#seenSales.set(e.id, sale && saleAbroad(sale, today));
+      this.#seenSales.set(e.id, sale ? [saleAbroad(sale, today), proofOfArrival(sale, today)].filter((p) => p !== undefined) : []);
     }
     return recent.flatMap((e) => this.#seenSales.get(e.id) ?? []);
   }
