@@ -20,6 +20,7 @@ import { RuleStore } from '../../src/storage/ruleStore.ts';
 import { receipts, type Receipt } from '../../testdaten/belege.ts';
 import { html } from '../../testdaten/erzeugen.ts';
 import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
+import { openChat } from '../fixtures/openChat.ts';
 
 const run = String(Date.now()).slice(-7);
 /** Der Server rechnet Fristen mit dem echten Tag. Beleg, Umsätze und Frist liegen deshalb auf heute. */
@@ -107,9 +108,7 @@ async function job(name: string): Promise<void> {
 }
 /** Sagt im Gespräch einen Satz. Dafür braucht der Test eine KI, siehe `BELEGRITTER_KI` in docs/tests.md. */
 async function say(text: string): Promise<void> {
-  await page.getByTestId('nav-gespraech').click();
-  // Auch die Übersicht hat ein Eingabefeld. Gemeint ist das auf dieser Seite.
-  await page.getByTestId('chat-search-toggle').waitFor();
+  await openChat(page);
   await page.getByTestId('chat-text').fill(text);
   await page.getByTestId('chat-send').click();
   await page.getByTestId('chat-user').getByText(text).last().waitFor();

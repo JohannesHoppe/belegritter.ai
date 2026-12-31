@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { after, before, test } from 'node:test';
 import { devices, type Browser, type BrowserContextOptions, type Page } from 'playwright-core';
 import { openCode, pairingUrl } from '../fixtures/phonePages.ts';
+import { openChat } from '../fixtures/openChat.ts';
 import { phoneStage, type PhoneStage } from '../fixtures/phoneStage.ts';
 
 let stage: PhoneStage, base: string, relayAt: string, browser: Browser, computer: Page, phone: Page;
@@ -61,7 +62,7 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
   const ready = Date.now();
 
   // Was der Nutzer am Rechner tippt, zeigt das Handy von selbst.
-  await computer.getByTestId('nav-gespraech').click();
+  await openChat(computer);
   const typed = 'Am Rechner getippt.', sent = Date.now();
   await computer.getByTestId('chat-text').fill(typed);
   await computer.getByTestId('chat-send').click();
@@ -315,7 +316,7 @@ test('geht eine neue Fassung online, während die App offen ist, lädt sie sich 
   assert.equal(loaded, 1);
   assert.notEqual(await script(), first);
   await one.getByTestId('nav-toggle').click();
-  await one.getByTestId('nav-gespraech').click();
+  await openChat(one);
   assert.equal(await one.getByTestId('chat-text').inputValue(), 'Welche Belege fehlen im', 'Das Angefangene bleibt.');
 
   // Auch das iPhone kommt nach dem Entfernen nicht mehr hinein. Die Handys der anderen Tests stehen noch daneben.
