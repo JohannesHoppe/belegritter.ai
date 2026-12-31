@@ -39,7 +39,7 @@ const everyday: [string, RegExp][] = [
   ['Hab ich meine Steuern 2026 eigentlich richtig gebucht?', /reviewTaxes.*2026-01/],
   ['Leg bitte die Belege für meine Vorauszahlungen vom Finanzamt an.', /taxReceipt/],
   ['Wie viel hab ich 2026 vertankt?', /sumPeriod.*2026-01.*2026-12.*"category"/],
-  ['Hab ich genug Geld auf dem Konto für die Umsatzsteuer?', /checkBalance/],
+  ['Hab ich genug Geld auf dem Konto für die Umsatzsteuer?', /showOutlook/],
   ['Ein Kunde hat seine Rechnung zweimal überwiesen, buch das bitte richtig', /settleReturn.*twice/],
   ['Welcher Lieferant war dieses Jahr mein teuerster?', /sumPeriod.*2026-01.*2026-12/],
   ['Wie viel ging dieses Jahr an Turmfunk?', /sumPeriod.*2026-01.*2026-12.*Turmfunk/],

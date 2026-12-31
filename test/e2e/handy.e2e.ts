@@ -329,3 +329,23 @@ test('geht eine neue Fassung online, während die App offen ist, lädt sie sich 
   await one.getByRole('heading', { name: 'Dein Rechner antwortet nicht' }).waitFor();
   await end();
 });
+
+test('antwortet der Server im Aufbau nicht, nennt das Protokoll die offene Anfrage', { skip: process.platform === 'win32' }, async (t) => {
+  const told: string[] = [];
+  t.mock.method(console, 'log', (text: string) => { told.push(text); });
+  await assert.rejects(phoneStage({ silentPath: '/uebersicht', patience: 8000, slow: 4000 }), (error: Error) => {
+    assert.match(error.message, /^Im Aufbau gescheitert nach \S+ s: Übersicht laden\. page\.goto: Timeout 8000ms/);
+    assert.match(error.message, /^Rechner: Last \d+ %/m);
+    assert.match(error.message, /^Rechner: am meisten beschäftigt: .*unser Server/m);
+    assert.match(error.message, /^Server: \/uebersicht direkt aus Node: keine Antwort/m);
+    // Der Server lebt und meldet sich, nur diese Anfrage bleibt liegen.
+    assert.match(error.message, /^Server: letzte Meldung vor [0-3]\.\d s/m);
+    assert.match(error.message, /^Server: offene Anfragen: .*GET \/uebersicht seit/m);
+    assert.match(error.message, /^Browser: wartet auf: GET \/uebersicht seit/m);
+    return true;
+  });
+  // Schon vorher steht es im Protokoll, auch wenn der Schritt am Ende doch noch gelingt.
+  const early = told.find((text) => text.startsWith('AUFBAU Übersicht laden dauert schon 4.0 s'));
+  assert.match(early ?? '', /^Browser: wartet auf: GET \/uebersicht seit/m);
+  assert.doesNotMatch([...told].join('\n'), /[?#]\S*[A-Za-z0-9_-]{20}/, 'Kein Schlüssel im Protokoll.');
+});

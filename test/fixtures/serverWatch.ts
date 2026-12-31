@@ -15,6 +15,8 @@ let slow: ServerReport['slow'] = [], stalls: ServerReport['stalls'] = [], last =
 const what = (req: IncomingMessage) => `${req.method} ${req.url?.split(/[?#]/)[0]}`;
 subscribe('http.server.request.start', (message) => {
   const { request, response } = message as { request: IncomingMessage; response: NodeJS.EventEmitter };
+  // Für die Gegenprobe: Auf diesen Weg geht nie eine Antwort hinaus.
+  if (process.env.STUMMER_WEG && request.url === process.env.STUMMER_WEG) Object.assign(response, { write: () => true, end: () => response, flushHeaders: () => {} });
   const from = performance.now();
   open.set(request, from);
   // Für das Handy fragt der eigene Rechner, nicht ein Browser.
