@@ -146,7 +146,13 @@
               </div>
             } @else if (row.elsewhere) {
               <div class="late">
-                <p>Du hast vom Privatkonto bezahlt.</p>
+                <p>
+                  Du hast vom Privatkonto bezahlt.
+                  @if (group.tax === 'trade') {
+                    Erfass den Bescheid in Lexware bitte trotzdem, als privat bezahlt. Nimm nächstes
+                    Mal am besten das Geschäftskonto, dann finde ich die Zahlung von selbst.
+                  }
+                </p>
                 <button
                   type="button"
                   matButton="outlined"

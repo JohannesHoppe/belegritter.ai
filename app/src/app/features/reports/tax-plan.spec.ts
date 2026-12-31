@@ -92,11 +92,20 @@ describe('Steuertermine', () => {
     });
     await settle(fixture);
     expect(find('tax-late-income-1')).toBeNull();
+    expect(get('tax-income').textContent).not.toContain('Geschäftskonto');
     get('tax-unpaid-income-1').click();
     const back = http.expectOne({ method: 'POST', url: '/api/taxes' });
     expect(back.request.body.rates[1].paid).toBeUndefined();
     back.flush(info);
     await settle(fixture);
+  });
+
+  it('rät bei privat bezahlter Gewerbesteuer zum Erfassen und zum Geschäftskonto', async () => {
+    await open({
+      ...info,
+      rates: [{ tax: 'trade', day: '2026-02-16', cents: 50_000, paid: true, state: 'paid' }],
+    });
+    expect(get('tax-trade').textContent).toContain('Geschäftskonto');
   });
 
   it('fragt nur beim Steuerberater, bis wann er die Daten will', async () => {

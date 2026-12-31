@@ -22,6 +22,8 @@ export const sources: Readonly<Record<string, Source>> = {
   'estg/__3b': { read: '2026-12-28' },
   'estg/__40': { read: '2026-12-28' },
   '626227-wo-finde-ich-meine-umsatzsteuerzahlungen-und-erstattungen-in-der-einnahmenuberschussrechnung-eur': { read: '2026-12-31', title: 'Umsatzsteuerzahlungen und -erstattungen in der EÜR' },
+  '547909-die-verschiedenen-belegstatus-in-der-belegerfassungsmaske-einfach-erklart': { read: '2026-12-31', title: 'Die verschiedenen Belegstatus in der Belegerfassungsmaske' },
+  '548152-wie-erfasse-ich-privatentnahmen-und-privateinlagen': { read: '2026-12-31', title: 'Wie erfasse ich Privatentnahmen und Privateinlagen?' },
   '548001-die-bwa-fur-eur-ler': { read: '2026-12-31', title: 'Die BWA für EÜR’ler' },
   'ustdv_1980/__17b': { read: '2026-12-31' },
   'ustdv_1980/__33': { read: '2026-12-28' },

@@ -448,6 +448,12 @@ export const topics = {
     sources: ['626227-wo-finde-ich-meine-umsatzsteuerzahlungen-und-erstattungen-in-der-einnahmenuberschussrechnung-eur', '548001-die-bwa-fur-eur-ler', 'estg/__12', 'estg/__4'],
     words: 'Vorauszahlung ans Finanzamt verbuchen Gemeinde Einkommensteuervorauszahlung Gewerbesteuervorauszahlung Privatsteuern bisher anders gebucht falsch',
   },
+  steuern_privatkonto: {
+    title: 'Steuern vom Privatkonto oder vom Geschäftskonto bezahlen',
+    text: 'Für Selbstständige ohne GmbH oder UG geht beides, und die Steuer wird dadurch weder höher noch niedriger. Gewerbesteuer am besten vom Geschäftskonto: Sie betrifft den Betrieb, und die Zahlung steht dann gleich in den Umsätzen. Vom Privatkonto wird sie leicht vergessen, und in der BWA fehlt eine Ausgabe. Ist es schon passiert, erfass den Bescheid in Lexware mit der Kategorie „Gewerbesteuer“ und dem Status „Betrag wurde bereits privat bezahlt“. Die Einkommensteuer ist privat. Zahlst du sie vom Privatkonto, ist in Lexware nichts zu buchen. Bei einer GmbH oder UG gibt es keine private Seite, dort zahlt die Firma ihre Steuern selbst. Frag im Zweifel deinen Steuerberater.',
+    sources: ['547909-die-verschiedenen-belegstatus-in-der-belegerfassungsmaske-einfach-erklart', '548152-wie-erfasse-ich-privatentnahmen-und-privateinlagen', '548001-die-bwa-fur-eur-ler', 'estg/__4', 'estg/__12'],
+    words: 'Gewerbesteuer privat bezahlt überwiesen Privatkonto Geschäftskonto falsches Konto privates Konto',
+  },
   papierbelege: {
     title: 'Papierbelege nach dem Scannen wegwerfen',
     words: 'Papier Kassenzettel Quittung Original vernichten schreddern einscannen fotografieren Foto Scan aufheben Ordner Karton Verfahrensdokumentation GoBD',
