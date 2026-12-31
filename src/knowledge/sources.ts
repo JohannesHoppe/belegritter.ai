@@ -114,6 +114,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://www.recht.bund.de/bgbl/1/2026/408/regelungstext.pdf?__blob=publicationFile': { read: '2026-12-31', title: 'Bundesgesetzblatt 2026 I Nr. 408: Jahressteuergesetz 2026, § 4 Abs. 5 Satz 1 Nr. 14 EStG' },
   'https://eur-lex.europa.eu/eli/reg/2024/1624/oj/deu': { read: '2026-12-31', title: 'Verordnung (EU) 2024/1624, Artikel 80: Grenze für Barzahlungen' },
   'https://www.recht.bund.de/bgbl/1/2026/412/regelungstext.pdf?__blob=publicationFile': { read: '2026-12-30', title: 'Bundesgesetzblatt 2026 I Nr. 412: Kassenpflicht, § 146b Abgabenordnung' },
+  'https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-11-19-bewirtungskosten-als-betriebsausgaben.pdf?__blob=publicationFile&v=3': { read: '2026-12-31', title: 'Bundesfinanzministerium: Bewirtung als Betriebsausgabe (2025)' },
   'https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html': { read: '2026-12-30', title: 'Bundesfinanzministerium: Fragen und Antworten zur E-Rechnung' },
   'bgb/__622': { read: '2026-12-29' },
   'svev/__1': { read: '2026-12-29' },

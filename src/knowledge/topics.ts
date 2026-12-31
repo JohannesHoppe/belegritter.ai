@@ -48,6 +48,7 @@ export const topics = {
   },
   trinkgeld: {
     title: 'Trinkgeld',
+    words: 'Trinkgeld von meinen Leuten Angestellte steuerfrei Trinkgeldkasse',
     text: 'Entscheidend ist, wer es bekommt. Geben Gäste oder Kunden den Angestellten freiwillig etwas dazu, ist das für die Angestellten steuerfrei, ohne Höchstbetrag im Gesetz. Der Betrieb zahlt darauf auch nichts: Es sind „Durchlaufende Posten“, beim Eingang und bei der Auszahlung. Kartentrinkgeld nur, wenn es sich jedem zuordnen lässt. Sonst ist es Einnahme mit Umsatzsteuer, und die Auszahlung an Angestellte ist Arbeitslohn. Trinkgeld für den Chef selbst ist immer Einnahme mit Umsatzsteuer.',
     sources: [register, 'estg/__3'],
   },
@@ -58,9 +59,9 @@ export const topics = {
   },
   bewirtung: {
     title: 'Bewirtung',
-    words: 'Bewirtungsbeleg Restaurant Essen Kunde Geschäftsessen Trinkgeld einladen zu viele',
-    text: 'Zählen darf nur ein Essen mit echtem geschäftlichem Anlass und angemessenem Preis. Essen mit Geschäftspartnern: Kategorie Bewirtungskosten (mit Geschäftspartnern). Lexware teilt selbst in 70 % abziehbar und 30 % nicht abziehbar, die Vorsteuer zählt ganz. Der Beleg braucht einen genauen Anlass („Geschäftsessen“ reicht nicht) und die Namen aller Teilnehmer. Essen nur mit Angestellten: Kategorie Bewirtungskosten (nur MA), voll abziehbar. Kaffee, Kekse oder ein belegtes Brötchen in der Besprechung sind keine Bewirtung, sondern Aufmerksamkeiten.',
-    sources: ['548227-was-sind-bewirtungskosten', '548207-wie-erfasse-ich-bewirtungskosten-als-ausgabe', 'estg/__4'],
+    words: 'Bewirtungsbeleg Restaurant Essen Kunde Geschäftsessen Trinkgeld einladen zu viele Quittung handschriftlich absetzen',
+    text: 'Zählen darf nur ein Essen mit geschäftlichem Anlass und angemessenem Preis. Mit Geschäftspartnern: Kategorie Bewirtungskosten (mit Geschäftspartnern). Lexware teilt selbst in 70 % abziehbar und 30 % nicht abziehbar, die Vorsteuer zählt ganz. Schreib gleich danach den genauen Anlass („Geschäftsessen“ reicht nicht) und alle Teilnehmer auf und unterschreib es. Vom Restaurant brauchst du den Kassenbeleg mit einzelnen Speisen, ein handgeschriebener zählt nicht. Über 250 € muss auch dein Name darauf stehen. Trinkgeld zählt mit, wenn es auf der Rechnung steht oder der Kellner es dort quittiert. Essen nur mit Angestellten: Kategorie Bewirtungskosten (nur MA), voll abziehbar. Kaffee, Kekse oder ein belegtes Brötchen in der Besprechung sind keine Bewirtung, sondern Aufmerksamkeiten.',
+    sources: ['548227-was-sind-bewirtungskosten', '548207-wie-erfasse-ich-bewirtungskosten-als-ausgabe', 'estg/__4', 'https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-11-19-bewirtungskosten-als-betriebsausgaben.pdf?__blob=publicationFile&v=3'],
   },
   personal_essen: {
     title: 'Essen für Angestellte im Betrieb',
@@ -486,7 +487,7 @@ export const topics = {
   scheinselbststaendig: {
     title: 'Freie Mitarbeiter: wann sie als angestellt gelten',
     words: 'Scheinselbstständigkeit scheinselbstständig Freelancer Subunternehmer Werkvertrag Statusfeststellung Statusfeststellungsverfahren Nachzahlung Sozialversicherung DRV',
-    text: 'Ob jemand selbstständig oder angestellt ist, entscheidet, wie wirklich gearbeitet wird. Der Vertrag allein zählt nicht. Für eine Anstellung spricht, dass jemand Anweisungen bekommt und in den Betrieb eingebunden ist. Stellt sich das später heraus, zahlt der Betrieb die Sozialbeiträge nach, in der Regel für bis zu vier Jahre nach dem Jahr, in dem sie fällig waren, bei Vorsatz für dreißig. Den Anteil der anderen Person kann er meist nur bei den nächsten drei Zahlungen abziehen. Gewissheit gibt die Statusfeststellung: Beide Seiten können sie bei der Deutschen Rentenversicherung Bund beantragen, auch schon vor dem Start. Am besten im ersten Monat, denn später kann es teurer werden, falls es doch eine Anstellung ist. Hol dir dazu Rat bei der Steuerberatung oder einer Anwaltskanzlei.',
+    text: 'Ob jemand selbstständig oder angestellt ist, entscheidet, wie wirklich gearbeitet wird. Der Vertrag allein zählt nicht. Für eine Anstellung spricht, dass jemand Anweisungen bekommt und in den Betrieb eingebunden ist. Stellt sich das später heraus, zahlt der Betrieb die Sozialbeiträge nach, in der Regel für bis zu vier Jahre nach dem Jahr, in dem sie fällig waren, bei Vorsatz für dreißig. Den Anteil der anderen Person kann er meist nur bei den nächsten drei Zahlungen abziehen. Die Rentenversicherung entscheidet darüber auch auf Antrag, das heißt Statusfeststellung. Vorsicht damit: Sie kann gegen euch ausgehen. Dann gilt die Arbeit als Anstellung, in der Regel vom ersten Tag an, und die Beiträge werden fällig. Stell den Antrag nie, ohne vorher mit der Steuerberatung oder einer Anwaltskanzlei zu sprechen.',
     sources: ['sgb_4/__7', 'sgb_4/__7a', 'sgb_4/__25', 'sgb_4/__28g'],
   },
   rente_selbst: {

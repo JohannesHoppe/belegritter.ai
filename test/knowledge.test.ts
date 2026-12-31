@@ -48,6 +48,9 @@ test('die Suche findet Themen auch mit Tippfehlern und in Alltagsworten, und erf
     ['Kann ich meinen Labtop sofort abschreiben?', 'abschreibung'], ['Knöllchen', 'keine_ausgabe'], ['Logo entworfen, 7 oder 19 Prozent?', 'design_steuersatz'], ['Mein Kunde hat die KSK von meiner Rechnung abgezogen, darf der das?', 'ksk_abzug'], ['Abbuchung von der Künstlersozialkasse, ist mein Beitrag absetzbar?', 'ksk_selbst'], ['Muss ich für den Grafiker, der meinen Flyer macht, etwas an die KSK zahlen?', 'kuenstlersozialabgabe'], ['Mein Jahr läuft echt mies, was kann ich machen damit ich weniger ans Finanzamt zahlen muss?', 'vorauszahlung_senken'], ['Ich hab kaum Aufträge und das Geld wird knapp', 'vorauszahlung_senken'], ['Gewerbesteur ab wann', 'gewerbesteuer'], ['Blumen für eine Kundin', 'geschenke'], ['Rechnung von Google aus Irland', 'leistung_ausland'],
     ['Krankenkasse will Nachzahlung', 'krankenkasse_selbst'], ['zu viel Umsatz als Kleingewerbe', 'kleinunternehmer_wechsel'], ['muss ich Steuern zurücklegen', 'steuer_ruecklage'], ['10 Tage Regel', 'zehn_tage'], ['Umsatzsteuer beim Elektroauto privat', 'firmenwagen'], ['Ab wann brauche ich eine Registrierkasse?', 'kassenpflicht'], ['Ist die offene Ladenkasse bald verboten?', 'kassenpflicht'], ['Jahreswechsel', 'jahreswechsel'], ['Fehler R010', 'xrechnung_fehler'], ['Steuerberater einladen', 'steuerberater_zugang'],
     ['Kommt mein Steuerbescheid noch mit der Post?', 'steuerbescheid_postfach'], ['Wie lange kann ich gegen den Bescheid Einspruch einlegen?', 'steuerbescheid_postfach'], ['Kann ich das Finanzamt in Raten bezahlen?', 'steuer_stunden'],
+    ['Kann ich das Trinkgeld beim Geschäftsessen absetzen?', 'bewirtung'],
+    ['Soll ich eine Statusfeststellung beantragen?', 'scheinselbststaendig'],
+    ['Muss ich für das Trinkgeld von meinen Leuten Steuern zahlen?', 'trinkgeld'],
   ];
   for (const [question, topic] of asked) assert.equal(searchTopics(question)[0], topic, question);
   assert.ok(searchTopics('Ich kann die Steuern gerade nicht zahlen').includes('steuer_stunden'), 'es passt so gut wie die Zahlung vor Silvester');
@@ -96,4 +99,9 @@ test('die Quellenzeile wird auch ohne Klammern zu Quellen, alles andere bleibt i
   assert.deepEqual(withSources('Die Rechnung bleibt bestehen. Quelle: storno_gast\n\nNimm also ein Storno.').text, 'Die Rechnung bleibt bestehen.\n\nNimm also ein Storno.');
   assert.deepEqual(withSources('Dazu habe ich nichts.\nQuelle: keine'), { text: 'Dazu habe ich nichts.' });
   for (const own of ['Das steht im Brief.\nQuelle: finanzamt', 'Die Quelle: bewirtung steht mitten im Satz und bleibt.']) assert.deepEqual(withSources(own), { text: own });
+});
+
+test('zur Statusfeststellung rät er nicht, er warnt vor einem schlechten Ausgang', () => {
+  assert.match(topics.scheinselbststaendig.text, /Vorsicht damit: Sie kann gegen euch ausgehen/);
+  assert.doesNotMatch(topics.scheinselbststaendig.text, /Gewissheit|am besten im ersten Monat/i);
 });

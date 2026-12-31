@@ -246,6 +246,8 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['Warum darf ich die 19 % auf meiner Betriebshaftpflicht nicht als Mehrwertsteuer abziehen?', 'versicherungen', /Versicherungs?steuer/],
     ['Was ist der Unterschied zwischen Wareneinkauf und Materialeinkauf?', 'material_oder_ware', /weiterverkauf|verkauf/],
     ['Kann ich meinen neuen Labtop sofort ganz abschreiben?', 'abschreibung|anschaffungen', /Jahr/],
+    ['Soll ich für meinen Freelancer eine Statusfeststellung beantragen?', 'scheinselbststaendig', /(?=[^]*(?:gegen (?:dich|euch) aus|nachzahl|Beiträge))(?=[^]*(?:Anstellung|angestellt))(?=[^]*(?:Steuerberat|Anwalt))/],
+    ['Kann ich das Trinkgeld beim Geschäftsessen absetzen?', 'bewirtung', /quittier|auf der Rechnung/],
     ['Muss ich für das Trinkgeld von meinen Leuten Steuern zahlen?', 'trinkgeld', /steuerfrei|keine Steuer/],
     ['Ich soll für die Eisdiele ein Logo machen, 7 oder 19 Prozent?', 'design_steuersatz', /Nutzungsrecht/],
     ['Mein Kunde hat die Künstlersozialabgabe von meiner Rechnung abgezogen, darf der das?', 'ksk_abzug', /nicht|nein/i],
