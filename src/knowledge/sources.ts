@@ -40,6 +40,11 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://www.ihk-muenchen.de/magazin/solo-selbststaendige/international/': { read: '2026-12-28', title: 'IHK München: A1-Bescheinigung' },
   'https://www.deutsche-rentenversicherung.de/SharedDocs/Downloads/DE/Fachliteratur_Kommentare_Gesetzestexte/A1-Bescheinigung-kurzfristig.pdf?__blob=publicationFile&v=1': { read: '2026-12-28', title: 'Bundesarbeitsministerium: A1-Bescheinigung bei kurzen Geschäftsreisen (2019)' },
   'https://www.gtai.de/de/trade/eu/recht/reform-a1-2030642': { read: '2026-12-28', title: 'Germany Trade & Invest: Reform der A1-Bescheinigung' },
+  'milog/__17': { read: '2026-12-31' },
+  'milog/__22': { read: '2026-12-31' },
+  'milov5/__1': { read: '2026-12-31' },
+  'sgb_4/__8': { read: '2026-12-31' },
+  'schwarzarbg_2004/__2a': { read: '2026-12-31' },
   'sgb_4/__7': { read: '2026-12-31' },
   'sgb_4/__7a': { read: '2026-12-31' },
   'sgb_4/__25': { read: '2026-12-31' },
@@ -223,7 +228,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', aoeg_1977: 'EGAO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', sgb_1: 'SGB I', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aoeg_1977: 'EGAO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', milog: 'MiLoG', milov5: 'MiLoV5', schwarzarbg_2004: 'SchwarzArbG', sgb_1: 'SGB I', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];

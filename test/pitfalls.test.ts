@@ -119,7 +119,7 @@ test('mit Angestellten erinnert er im Winter an die Erstattung bei Krankheit und
 test('mit Angestellten denkt er an Weihnachtsfeier und Zuschläge, auch bei einer GmbH', () => {
   const pay = [paid('Knappe Kuno', 'Gehalt November', 1800, '2026-11-30')];
   assert.deepEqual(keys({ today: '2026-12-02', transactions: pay, company: true }), ['zuschlaege', 'feier']);
-  assert.deepEqual(keys({ today: '2026-12-28', transactions: pay, company: true }), ['zuschlaege'], 'nach dem Fest nützt der Hinweis zur Feier nichts mehr');
+  assert.deepEqual(keys({ today: '2026-12-28', transactions: pay, company: true }), ['zuschlaege', 'mindestlohn'], 'nach dem Fest nützt der Hinweis zur Feier nichts mehr');
   assert.deepEqual(keys({ today: '2026-12-02', company: true }), []);
 });
 
@@ -211,4 +211,13 @@ test('bis zum 10. Februar erinnert er an die Sondervorauszahlung, wenn letztes J
 test('sind freie Mitarbeiter gebucht, erklärt er, wann sie als angestellt gelten', () => {
   assert.deepEqual(keys({ freelancers: true }), ['frei']);
   assert.deepEqual(keys({}), []);
+});
+
+test('zum Jahreswechsel nennt er den neuen Mindestlohn, auch wenn im Januar noch kein Lohn abgebucht ist', () => {
+  const wage = paid('Aushilfe Beispiel', 'Lohn November', 603, '2026-11-30');
+  const at = (today: string, transactions = [wage]) => pitfallsFor({ today, entries: [], transactions, smallBusiness: false, taxFree: false, company: false }).map((p) => p.topic);
+  for (const today of ['2026-12-31', '2027-01-04']) assert.ok(at(today).includes('mindestlohn'), today);
+  for (const today of ['2026-12-01', '2027-03-01']) assert.ok(!at(today).includes('mindestlohn'), today);
+  assert.ok(!at('2027-01-04', []).includes('mindestlohn'), 'wer niemanden angestellt hat');
+  assert.ok(at('2027-01-04').includes('krank_erstattung'));
 });

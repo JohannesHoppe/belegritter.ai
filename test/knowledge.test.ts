@@ -28,7 +28,7 @@ test('jede Quelle hat einen Namen, einen Stand und eine Adresse oder eine Nummer
   for (const id of Object.keys(sources)) {
     assert.ok(used.has(id), `${id} benutzt niemand`);
     const { label, address, read } = referenceTo(id);
-    assert.match(label, /^((?:Art\. \d+ )?§ \d+[a-z]? [A-Z][A-Za-zÜ]+( [IVX]+)?|Anlage \d UStG|Lexware-Hilfe: .{5,}|Interne Recherche Nr\. [AU]\d+|[A-Z][^:]+: .{5,})$/, id);
+    assert.match(label, /^((?:Art\. \d+ )?§ \d+[a-z]? [A-Z][A-Za-zÜ]+\d?( [IVX]+)?|Anlage \d UStG|Lexware-Hilfe: .{5,}|Interne Recherche Nr\. [AU]\d+|[A-Z][^:]+: .{5,})$/, id);
     assert.match(read, /^20\d\d-[01]\d-[0-3]\d$/, id);
     if (id.startsWith('intern/')) assert.equal(address, undefined); else assert.match(address ?? '', /^https:\/\/(www\.gesetze-im-internet\.de|help\.lexware\.de|finanzen\.hessen\.de|amtliche-handbuecher\.bundesfinanzministerium\.de|datenbank\.nwb\.de|lexetius\.com|keyset\.cloud|informationsportal\.de|eur-lex\.europa\.eu|www\.)/, id);
   }
