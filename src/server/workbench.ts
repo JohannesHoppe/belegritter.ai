@@ -28,7 +28,7 @@ import type { OwnStore } from '../storage/ownStore.ts';
 import { ShareStore } from '../storage/shareStore.ts';
 import { apartFromCompanies, privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
-import { bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
+import { crossesLimit, bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { hotelAbroad, proofOfArrival, saleAbroad, vatIdFirst } from '../core/tripAbroad.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isTaxOffice, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
@@ -2010,6 +2010,8 @@ export class Workbench {
   get taxFree(): boolean { return this.#taxFree; }
   /** Ob er das als Kleinunternehmer tut. Sonst sind seine Leistungen steuerfrei. */
   get smallBusiness(): boolean { return this.#small; }
+  /** Was ein Kleinunternehmer wissen muss, bevor er eine Rechnung über diesen Betrag schreibt. */
+  limitNotice(cents: number): string | undefined { return this.#small ? crossesLimit(this.#entries, this.#tools.today(), cents) : undefined; }
   /** Warum dieser Betrieb nichts als privat buchen kann. Fehlt der Satz, geht es. */
   get noPrivate(): string | undefined { return hasNoPrivate(this.#form) ? noPrivateText(this.#form) : undefined; }
 

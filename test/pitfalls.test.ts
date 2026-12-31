@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
 import type { Receipt } from '../src/core/decide.ts';
 import { referencesOf } from '../src/knowledge/sources.ts';
-import { bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
+import { crossesLimit, bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
 import { topics } from '../src/knowledge/topics.ts';
 
 let count = 0;
@@ -15,6 +15,19 @@ const keys = (facts: Partial<PitfallFacts>) => {
   return found.map((p) => p.key.replace(':2026', ''));
 };
 const old = entry('invoice', 5000, '2025-06-01');
+
+test('Kleinunternehmer: vor der Rechnung, die über die Grenze führt, sagt er es', () => {
+  const at = (cents: number, ...entries: Entry[]) => crossesLimit(entries, '2026-12-10', cents * 100);
+  const already = (euros: number) => entry('invoice', euros, '2026-05-01');
+  assert.equal(at(1000, old, already(24000)), undefined, 'genau 25.000 € sind noch erlaubt');
+  assert.match(at(2000, old, already(24000))!, /ab Januar Umsatzsteuer/);
+  assert.doesNotMatch(at(2000, old, already(24000))!, /gegründet/);
+  assert.match(at(2000, already(24000))!, /dieses Jahr gegründet, schon auf dieser/);
+  assert.match(at(2000, old, entry('invoice', 24000, '2026-05-01', 'A', 24000))!, /wenn alle bezahlt werden/);
+  assert.equal(at(2000, old, already(30000)), undefined, 'dazu hat er schon etwas gesagt');
+  assert.match(at(2000, old, already(99000))!, /Schon diese Rechnung braucht dann Umsatzsteuer/);
+  assert.match(at(2000, already(24000))!, /Steuerberater/);
+});
 
 test('Kleinunternehmer: gewarnt wird vor der Grenze, an ihr und nach dem Jahr, und es zählt nur, was bezahlt ist', () => {
   const at = (...entries: Entry[]) => keys({ smallBusiness: true, taxFree: true, company: true, entries: [old, ...entries] });

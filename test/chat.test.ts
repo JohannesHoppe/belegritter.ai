@@ -56,7 +56,7 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
   const live = new Live();
   let finish = () => {}, facts: CompanyFacts | undefined;
   const workbench = {
-    stage, smallBusiness, taxFree: smallBusiness, get companyFacts() { return facts; },
+    stage, smallBusiness, limitNotice: (cents: number) => (smallBusiness && cents > 0 ? 'Damit kommst du über die Grenze.' : undefined), taxFree: smallBusiness, get companyFacts() { return facts; },
     rereadCompany: async () => { facts = { legalForm: did.includes('reread') ? 'Gesellschaft mit beschränkter Haftung (GmbH)' : 'Einzelunternehmen', profit: 'cash' }; did.push('reread'); }, freshen: async () => {}, questions: () => doubts, receipts: () => receipts, justBooked: () => [], remarks: () => ['Bei Zahlung bis 24.12.2026 abzüglich 2 % Skonto'], transactions: () => lines ?? (transactionsRead || did.includes('readTransactions') ? [{ id: 'u9', name: 'Mühle Grünwald', date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open', confirm: 'link', match: { sure: false, message: 'Bezahlt RE-1008.' } }] : []),
     confirmTransaction: async (id: string, shown: string) => { did.push(`confirm ${id} ${shown}`); if (!outcome.ok) throw new Refused('notBooked', outcome.text); },
     unbooked: 2,

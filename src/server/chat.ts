@@ -2079,7 +2079,8 @@ export class Chat {
       orderconfirmation: { text: `${begin} eine Auftragsbestätigung über ${euro(grossCents)} machen? Sie ist danach gleich fertig, verschickt wird sie noch nicht.${accepts}`, yes: 'Auftrag bestätigen' },
       deliverynote: { text: `${begin} einen Lieferschein machen? Er ist danach gleich fertig, verschickt wird er noch nicht. Als Lieferdatum steht der heutige Tag darin, der ${german(this.#tools.today())}.${accepts}`, yes: 'Lieferschein schreiben' },
     }[target];
-    const day = target === 'invoice' ? [this.#performedText(differs), ...(differs.terms ? [termsText(differs.terms)] : [])] : [];
+    const limit = target === 'invoice' ? this.#tools.workbench.limitNotice(grossCents) : undefined;
+    const day = target === 'invoice' ? [...(limit ? [limit] : []), this.#performedText(differs), ...(differs.terms ? [termsText(differs.terms)] : [])] : [];
     this.#ask({ ...ask, items: [...cut(lines), ...totals, ...(vatfree && target !== 'deliverynote' ? [`Ohne Umsatzsteuer, denn ${this.#tools.workbench.smallBusiness ? 'du bist Kleinunternehmer' : 'deine Leistungen sind steuerfrei'}. Den Hinweis darauf setzt Lexware ein.`] : []), ...(said.length > 0 ? [`Anders als dort: ${said.join('; ')}`] : []), ...day], show: [{ kind: 'document', id: only.id, label: documentLabel(only) }] }, { kind: 'carryForward', source, target, grossCents, customer, /* Kommt das Ja erst morgen, gilt trotzdem der gezeigte Tag. */ differs: { ...differs, serviceDay: differs.serviceDay ?? this.#tools.today() } });
   }
 
@@ -2334,7 +2335,8 @@ export class Chat {
     // Sonst hat der Kunde leicht zwei gültige Angebote über dasselbe.
     const other = preview.kind === 'quotation' ? workbench.documentsLike((e) => e.type === 'quotation' && ['draft', 'open'].includes(e.status) && bothWays(e.name).some((n) => plain(n) === plain(preview.customer))).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] : undefined;
     const already = other ? ` Es gibt schon ${other.status === 'draft' ? 'einen Entwurf' : 'ein offenes Angebot'} an diesen Kunden: ${[other.number, other.date && `vom ${german(other.date)}`, `über ${euro(other.grossCents)}`].filter(Boolean).join(' ')}.` : '';
-    this.#ask({ text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen?${already}${preview.taxFrom ? ` ${preview.taxFrom.percent} % Umsatzsteuer habe ich aus der Rechnung ${preview.taxFrom.number} übernommen.` : ''} Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
+    const limit = preview.kind === 'invoice' ? workbench.limitNotice(preview.grossCents) : undefined;
+    this.#ask({ ...(limit ? { items: [limit] } : {}), text: `Soll ich ${preview.kind === 'invoice' ? 'diese Rechnung' : 'dieses Angebot'} an ${preview.customer} entwerfen?${already}${preview.taxFrom ? ` ${preview.taxFrom.percent} % Umsatzsteuer habe ich aus der Rechnung ${preview.taxFrom.number} übernommen.` : ''} Prüfen und ändern kannst du den Entwurf in Lexware, verschicken kann ich ihn danach für dich.`, sales: preview, yes: 'Entwurf anlegen' }, { kind: 'sales', text, preview, wish });
   }
 
   async #carryOut(task: ChatTask): Promise<void> {

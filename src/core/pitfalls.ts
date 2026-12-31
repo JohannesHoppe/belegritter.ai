@@ -72,6 +72,19 @@ function yearOf({ entries, transactions, taxFree }: PitfallFacts, year: string) 
   };
 }
 
+/**
+ * Führt diese Rechnung einen Kleinunternehmer über eine Grenze? Dann ist es zu spät, wenn sie erst bezahlt ist (§ 19 Abs. 1 UStG, Abschnitt 19.1 Abs. 2 und 3 UStAE).
+ * Offene Rechnungen zählen mit, denn sie können noch dieses Jahr bezahlt werden.
+ */
+export function crossesLimit(entries: Entry[], today: string, cents: number): string | undefined {
+  const received = (year: string) => sum(countedInMonth(entries, year).filter((e) => isIncome(e.type)).map((e) => (isCredit(e.type) ? -1 : 1) * e.grossCents));
+  const year = today.slice(0, 4), before = received(year), after = before + cents, passes = (limit: number) => before <= limit && after > limit;
+  const started = !entries.some((e) => e.date && e.date < year), reach = `Mit dieser Rechnung kommst du dieses Jahr auf ${about(after)}, wenn alle bezahlt werden.`, ask = 'Frag vorher bitte deinen Steuerberater.';
+  if (passes(100 * thousand)) return `${reach} Über 100.000 € endet die Kleinunternehmerregelung sofort: Schon diese Rechnung braucht dann Umsatzsteuer. ${ask}`;
+  if (!passes(25 * thousand)) return undefined;
+  return `${reach} Über 25.000 € brauchst du ab Januar Umsatzsteuer auf deinen Rechnungen.${started ? ' Hast du erst dieses Jahr gegründet, schon auf dieser.' : ''} ${ask}`;
+}
+
 /** Was an Silvester verfällt oder im Februar fällig ist, kommt vor allem anderen, denn von selbst sagt er höchstens einen Hinweis am Tag. */
 const withDeadline = ['bezahlen', 'kasse-voraus', 'jahresende', 'zuschlaege', 'feier', 'geschenke', 'mindestlohn', 'elftel'];
 const urgentFirst = (found: Pitfall[]) => {
