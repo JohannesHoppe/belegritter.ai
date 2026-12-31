@@ -1,5 +1,6 @@
 import { DestroyRef, DOCUMENT, Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { Outdated, PhoneLine, away, newPair, readCode } from '../../../../src/remote/phone';
+import { Backoff, steadyMs } from '../shared/backoff';
 import { PhoneStore } from './phone-store';
 
 /** Öffnet die Leitung zum Rechner; Tests setzen hier eine Attrappe ein. */
@@ -75,6 +76,11 @@ export class PhoneLink {
   /** Der gelesene QR-Code, bis der Nutzer zustimmt. `replaces`: Dieses Handy gehört schon zu einem anderen Rechner. */
   readonly offer = signal<{ code: Code; replaces: boolean } | undefined>(undefined);
 
+  /** Bis zum nächsten Versuch, solange der Rechner nicht antwortet. */
+  private readonly backoff = new Backoff(800, 30_000);
+  private next: ReturnType<typeof setTimeout> | undefined;
+  private openedAt = 0;
+
   constructor() {
     // Ist die Seite beim Scannen schon offen, ändert der Browser nur den Teil hinter dem #. Neu geladen läuft alles wie beim ersten Öffnen, und der Router schreibt das Geheimnis nicht zurück in die Adresse.
     const view = this.document.defaultView;
@@ -89,10 +95,9 @@ export class PhoneLink {
       void this.current?.then((line) => this.visible(line)).catch(() => undefined);
       void this.lookAgain();
     };
-    const again = setInterval(() => void this.lookAgain(), 10_000);
     this.document.addEventListener('visibilitychange', seen);
     inject(DestroyRef).onDestroy(() => {
-      clearInterval(again);
+      clearTimeout(this.next);
       view?.removeEventListener('hashchange', scanned);
       this.document.removeEventListener('visibilitychange', seen);
     });
@@ -126,6 +131,13 @@ export class PhoneLink {
     }
   }
 
+  private retry(): void {
+    if (this.openedAt && Date.now() - this.openedAt >= steadyMs) this.backoff.reset();
+    this.openedAt = 0;
+    clearTimeout(this.next);
+    this.next = setTimeout(() => void this.lookAgain(), this.backoff.next());
+  }
+
   /** Antwortet der Rechner nicht, probiert er es weiter, solange die Seite zu sehen ist. Der Nutzer schaltet nur den Rechner ein. */
   private async lookAgain(): Promise<void> {
     if (this.looking || this.state() !== 'away' || this.document.visibilityState !== 'visible')
@@ -137,6 +149,7 @@ export class PhoneLink {
       if (this.ownMove()) this.installing.set(true);
     } catch (error) {
       if (error instanceof Outdated) await this.failed(error);
+      else this.retry();
     } finally {
       this.looking = false;
     }
@@ -150,7 +163,7 @@ export class PhoneLink {
     this.state.set('away');
     await dead?.then((line) => line.close()).catch(() => undefined);
     this.current = undefined;
-    setTimeout(() => void this.lookAgain(), 1000);
+    this.retry();
   }
 
   private async ask(code: Code): Promise<void> {
@@ -192,8 +205,12 @@ export class PhoneLink {
   }
 
   private async visible(line: PhoneLine): Promise<void> {
-    const body = new TextEncoder().encode(String(this.document.visibilityState === 'visible'));
-    await line.request('/api/visible', { method: 'POST', body });
+    const shown = this.document.visibilityState === 'visible';
+    const body = new TextEncoder().encode(String(shown));
+    const told = line.request('/api/visible', { method: 'POST', body });
+    // Im Hintergrund kann die Leitung gestorben sein, ohne dass der Browser es merkt.
+    if (shown) await line.check(told);
+    else await told;
   }
 
   /** Der Nutzer hat zugestimmt. */
@@ -229,6 +246,7 @@ export class PhoneLink {
     );
     if (error instanceof Outdated) this.state.set('outdated');
     else this.state.set((await this.store.read().catch(() => undefined)) ? 'away' : 'new');
+    if (this.state() === 'away') this.retry();
   }
 
   /** Die offene Leitung oder eine neue. */
@@ -286,6 +304,7 @@ export class PhoneLink {
     });
     this.message.set('');
     this.state.set('open');
+    this.openedAt = Date.now();
     return line;
   }
 }

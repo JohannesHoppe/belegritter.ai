@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom, map, type Observable } from 'rxjs';
 import type {
@@ -13,6 +13,7 @@ import type {
   Viewable,
   Work,
 } from '@protocol';
+import { Backoff, steadyMs } from '../shared/backoff';
 import { UiToast } from '../ui/toast/ui-toast';
 import { Api, EVENTS_URL, EVENT_SOURCE, type EventStream, errorMessage } from './api';
 import { ON_PHONE } from '../phone/on-phone';
@@ -48,6 +49,10 @@ export class Live {
 
   private source: EventStream | null = null;
   private retry: ReturnType<typeof setTimeout> | undefined;
+  private readonly document = inject(DOCUMENT);
+  /** Nur am Handy, denn dort geht jeder Versuch über den Vermittler. */
+  private readonly backoff = new Backoff(RETRY_AFTER, 30_000);
+  private openedAt: number | undefined;
 
   readonly connection = signal<'connecting' | 'open' | 'lost'>('connecting');
   readonly activity = signal<Activity>(NOTHING);
@@ -97,7 +102,15 @@ export class Live {
   readonly asking = signal(false);
 
   constructor() {
+    // Im Hintergrund verbindet sich das Handy nicht neu. Kommt der Nutzer zurück, wartet es nicht.
+    const seen = () => {
+      clearTimeout(this.retry);
+      if (this.document.visibilityState === 'visible' && this.source?.readyState === 2)
+        this.connect();
+    };
+    if (this.onPhone) this.document.addEventListener('visibilitychange', seen);
     inject(DestroyRef).onDestroy(() => {
+      this.document.removeEventListener('visibilitychange', seen);
       clearTimeout(this.retry);
       this.source?.close();
     });
@@ -124,6 +137,7 @@ export class Live {
     // Was während einer Unterbrechung geschah, hat niemand gemeldet: nach jedem Verbinden neu laden.
     source.onopen = () => {
       this.connection.set('open');
+      this.openedAt = Date.now();
       this.books.reload();
     };
     source.onmessage = (message: MessageEvent<string>) =>
@@ -134,8 +148,16 @@ export class Live {
       // Der Browser verbindet sich nach einem Abbruch selbst neu, nach einer Absage nicht.
       if (source.readyState !== 2) return;
       clearTimeout(this.retry);
-      this.retry = setTimeout(() => this.connect(), RETRY_AFTER);
+      if (!this.onPhone) this.retry = setTimeout(() => this.connect(), RETRY_AFTER);
+      else this.retryFromPhone();
     };
+  }
+
+  private retryFromPhone(): void {
+    if (this.openedAt !== undefined && Date.now() - this.openedAt >= steadyMs) this.backoff.reset();
+    this.openedAt = undefined;
+    if (this.document.visibilityState === 'visible')
+      this.retry = setTimeout(() => this.connect(), this.backoff.next());
   }
 
   /** Warum eine Aufgabe gerade nicht startet; leer, wenn sie startet. */

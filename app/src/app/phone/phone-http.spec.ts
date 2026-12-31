@@ -51,8 +51,11 @@ describe('Anfragen vom Handy', () => {
   });
 
   it('melden eine fehlende Verbindung wie einen Server, der nicht antwortet', async () => {
-    const { http } = setUp(() => Promise.reject(new Error('weg')));
-    await expect(firstValueFrom(http.get('/api/chat'))).rejects.toMatchObject({ status: 0 });
+    const request = vi.fn(() => Promise.reject(new Error('weg')));
+    const { http } = setUp(request);
+    await expect(firstValueFrom(http.post('/api/chat', {}))).rejects.toMatchObject({ status: 0 });
+    // Der Rechner kann es trotzdem bekommen haben. Noch einmal schickt es nur der Nutzer.
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it('setzen Ereignisse zusammen, auch wenn sie in Stücken kommen, und melden das Ende', async () => {

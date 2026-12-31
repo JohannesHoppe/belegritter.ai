@@ -171,6 +171,47 @@ describe('Verbindung', () => {
     expect(sources).toHaveLength(2);
     expect(events.closed).toBe(true);
   });
+
+  it('am Handy: immer seltener, im Hintergrund gar nicht, und sofort, wenn der Nutzer zurückkommt', () => {
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      const { sources } = connect('work', [], true);
+      const fail = () => {
+        const last = sources.at(-1);
+        if (!last || last.readyState === 2) return;
+        last.readyState = 2;
+        last.onerror?.();
+      };
+      for (let s = 0; s < 600; s++) {
+        fail();
+        vi.advanceTimersByTime(1000);
+      }
+      expect(sources.length).toBeGreaterThan(10);
+      expect(sources.length).toBeLessThan(40);
+
+      // Hielt sie eine Weile, wartet es nach dem nächsten Abbruch wieder kurz.
+      vi.advanceTimersByTime(40_000);
+      sources.at(-1)?.onopen?.();
+      vi.advanceTimersByTime(20_000);
+      const steady = sources.length;
+      fail();
+      vi.advanceTimersByTime(3000);
+      expect(sources).toHaveLength(steady + 1);
+
+      seen.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      fail();
+      const before = sources.length;
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(sources).toHaveLength(before);
+
+      seen.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(sources).toHaveLength(before + 1);
+    } finally {
+      seen.mockRestore();
+    }
+  });
 });
 
 describe('Nachladen', () => {

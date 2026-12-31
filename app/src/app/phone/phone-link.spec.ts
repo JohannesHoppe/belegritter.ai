@@ -60,11 +60,12 @@ describe('Koppeln am Handy', () => {
   it('verbindet sich von selbst, sobald der Rechner wieder an ist, und nur solange jemand hinsieht', async () => {
     vi.useFakeTimers();
     try {
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
       const { link, open } = setUp(paired('A'));
       open.mockRejectedValue(new Error('Der Rechner ist aus.'));
       await link.begin();
       expect([link.state(), open.mock.calls.length]).toEqual(['away', 1]);
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(1000);
       expect([link.state(), open.mock.calls.length]).toEqual(['away', 2]);
 
       const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
@@ -78,6 +79,46 @@ describe('Koppeln am Handy', () => {
       expect(link.state()).toBe('open');
       await vi.advanceTimersByTimeAsync(60_000);
       expect(open).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('prüft die Leitung, sobald jemand zurückkommt, denn im Hintergrund kann sie gestorben sein', async () => {
+    const { link, open } = setUp(paired('A'));
+    const line = {
+      request: vi.fn(() => Promise.resolve({})),
+      check: vi.fn(() => Promise.resolve()),
+    };
+    open.mockResolvedValue(line as unknown as PhoneLine);
+    await link.begin();
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(line.request).toHaveBeenCalledTimes(1));
+    expect(line.check).not.toHaveBeenCalled();
+    seen.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(line.check).toHaveBeenCalledTimes(1));
+  });
+
+  it('fragt immer seltener, solange der Rechner aus ist, auch wenn die Leitung kurz aufgeht', async () => {
+    vi.useFakeTimers();
+    try {
+      const { link, open } = setUp(paired('A'));
+      open.mockRejectedValue(new Error('Der Rechner ist aus.'));
+      await link.begin();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(open.mock.calls.length).toBeLessThan(30);
+
+      open.mockClear();
+      open.mockResolvedValue({ close: () => undefined } as unknown as PhoneLine);
+      await vi.advanceTimersByTimeAsync(40_000);
+      open.mockClear();
+      for (let s = 0; s < 600; s++) {
+        void link.lose();
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      expect(open.mock.calls.length).toBeLessThan(40);
     } finally {
       vi.useRealTimers();
     }

@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Activity, ChatPage, LiveEvent, Overview, QuestionRow, Stage } from '@protocol';
 import { provideRouter } from '@angular/router';
 import { EVENT_SOURCE } from './data/api';
+import { ON_PHONE } from './phone/on-phone';
 import { Books } from './data/books';
 import { Live } from './data/live';
 import { provideUiIcons } from './ui/icons';
@@ -67,7 +68,7 @@ const LISTS = [
 ];
 
 /** Verbindet die Oberfläche mit einem gespielten Server und beantwortet das erste Laden. */
-export function connect(stage: Stage, questions: QuestionRow[] = []) {
+export function connect(stage: Stage, questions: QuestionRow[] = [], onPhone = false) {
   const sources: FakeEvents[] = [];
   TestBed.configureTestingModule({
     providers: [
@@ -75,6 +76,7 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
       provideRouter([]),
       provideHttpClient(),
       provideHttpClientTesting(),
+      { provide: ON_PHONE, useValue: onPhone },
       {
         provide: EVENT_SOURCE,
         useValue: () => {
@@ -92,7 +94,7 @@ export function connect(stage: Stage, questions: QuestionRow[] = []) {
   if (!events) throw new Error('Kein Ereignisstrom geöffnet');
   events.onopen?.();
   http.expectOne('/api/overview').flush(overviewOf(stage, questions.length));
-  for (const list of LISTS) {
+  for (const list of LISTS.filter((l) => !onPhone || l !== 'phones')) {
     http
       .expectOne(`/api/${list}`)
       .flush(

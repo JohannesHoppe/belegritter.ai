@@ -13,7 +13,7 @@ export function readCode(code: string): (Computer & { secret: string; moving?: t
   return room && shared && secret ? { room, shared, secret, ...(moving ? { moving: true } : {}) } : undefined;
 }
 
-export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln und beim Umzug. */ secret?: string; moving?: true; /** Wie der Rechner dieses Handy nennt. */ name: string; fetch?: typeof fetch; /** Nur beim Koppeln: die Zahl, die auch der Rechner zeigt. Danach wartet das Handy, bis der Nutzer dort bestätigt. */ compare?: (number: string) => void; /** Die Verbindung ist zu Ende. */ ended?: () => void }
+export interface PhoneTools { relay: string; computer: Computer; own: Pair; /** Nur beim Koppeln und beim Umzug. */ secret?: string; moving?: true; /** Wie der Rechner dieses Handy nennt. */ name: string; fetch?: typeof fetch; /** Nur beim Koppeln: die Zahl, die auch der Rechner zeigt. Danach wartet das Handy, bis der Nutzer dort bestätigt. */ compare?: (number: string) => void; /** Die Verbindung ist zu Ende. */ ended?: () => void; /** Tests warten kürzer. */ patience?: Partial<typeof patience> }
 
 interface Waiting { head: (head: { status: number; type?: string }) => void; body: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>; fail: (error: Error) => void }
 export const away = 'Dein Rechner ist gerade nicht erreichbar. Ist er an und der Belegritter offen, verbinde ich dich von selbst.';
@@ -22,15 +22,26 @@ const refused = 'Der Rechner hat dieses Handy nicht angenommen. Versuch es noch 
 /** So lange wartet das Handy auf den Gruß des Vermittlers. */
 const greetingMs = 1000;
 
+/**
+ * Ein iPhone hält Verbindungen an, während die App im Hintergrund liegt. Danach sehen sie offen aus, aber nichts kommt mehr durch, und einen Fehler meldet niemand.
+ * `silent`: So lange darf vom Vermittler nichts kommen. Er gibt alle 20 Sekunden ein Lebenszeichen. `send`: So lange darf ein Paket brauchen. `check`: So lange wartet `check` auf ein Zeichen.
+ */
+const patience = { silent: 50_000, send: 30_000, check: 5_000 };
+/** Zusätzliche Zeit für ein großes Paket: So viele Bytes schafft auch schlechter Mobilfunk je Millisekunde. */
+const slowest = 4;
+
 /** Handy und Rechner sprechen verschiedene Fassungen. Noch einmal versuchen hilft nicht. */
 export class Outdated extends Error {}
 
 export class PhoneLine {
   readonly #tools: PhoneTools; readonly #session: string; readonly #end: AbortController; readonly #channel: Channel;
   readonly #waiting = new Map<number, Waiting>();
+  readonly #patience: typeof patience;
   #next = 1; #sending: Promise<unknown> = Promise.resolve();
+  /** Zählt, was ankommt und was der Vermittler annimmt. */
+  #signs = 0; /** So groß ist das Paket, das gerade hinausgeht. */ #size = 0; #silent: ReturnType<typeof setTimeout> | undefined;
 
-  private constructor(tools: PhoneTools, session: string, end: AbortController, channel: Channel) { this.#tools = tools; this.#session = session; this.#end = end; this.#channel = channel; }
+  private constructor(tools: PhoneTools, session: string, end: AbortController, channel: Channel) { this.#tools = tools; this.#session = session; this.#end = end; this.#channel = channel; this.#patience = { ...patience, ...tools.patience }; }
 
   /** Verbindet und weist sich aus. Erst wenn der Rechner das bestätigt, kommt die Leitung zurück. */
   static async open(tools: PhoneTools): Promise<PhoneLine> {
@@ -39,10 +50,11 @@ export class PhoneLine {
     try {
       const answer = await get(address, { signal: end.signal });
       if (!answer.ok || !answer.body) throw new Error(away);
-      const reader = answer.body.getReader(), events = eventReader(), text = new TextDecoder(), ready: string[] = [];
+      const reader = answer.body.getReader(), pulse: { heard?: () => void } = {}, events = eventReader(), text = new TextDecoder(), ready: string[] = [];
       const more = async () => {
         const { value, done } = await reader.read();
         if (done) throw new Error(refused);
+        pulse.heard?.();
         ready.push(...events(text.decode(value, { stream: true })));
       };
       // Der Vermittler grüßt als Erster. Fragt das Handy schon vorher, hält Safari die Antwort manchmal zurück, bis 20 Sekunden später das nächste Lebenszeichen kommt.
@@ -68,6 +80,8 @@ export class PhoneLine {
       }
       if (!('ready' in (JSON.parse(await channel.unseal(toBytes(await packet()))) as ToPhone))) throw new Error(away);
       const line = new PhoneLine(tools, session, end, channel);
+      pulse.heard = () => { line.#heard(); };
+      line.#heard();
       void line.#listen(packet);
       return line;
     } catch (error) { end.abort(); if (error instanceof Outdated) throw error; const why = error instanceof Error ? error.message : '';
@@ -94,12 +108,34 @@ export class PhoneLine {
     return new Response([204, 205, 304].includes(status) ? null : content, { status, ...(kind ? { headers: { 'Content-Type': kind } } : {}) });
   }
 
+  /** Wartet auf die Antwort zu `asked`. Rührt sich so lange gar nichts, ist die Leitung tot und wird geschlossen, damit eine neue entsteht. */
+  async check(asked: Promise<unknown>): Promise<void> {
+    let answered = false;
+    const done = asked.then(() => { answered = true; }, () => { answered = true; }), { check } = this.#patience;
+    for (;;) {
+      const signs = this.#signs, since = Date.now(), wait = check + this.#size / slowest;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([done, new Promise((resolve) => { timer = setTimeout(resolve, wait); })]);
+      clearTimeout(timer);
+      if (answered || this.#end.signal.aborted) return;
+      // Dauerte es viel länger, schlief die Seite selbst, und das Warten sagt nichts.
+      if (signs === this.#signs && Date.now() - since < 2 * wait) { this.close(); return; }
+    }
+  }
+
   close(): void {
     if (this.#end.signal.aborted) return;
     this.#end.abort();
+    clearTimeout(this.#silent);
     for (const { fail, body } of this.#waiting.values()) { const error = new Error(away); fail(error); try { body.error(error); } catch { /* schon zu Ende gelesen */ } }
     this.#waiting.clear();
     this.#tools.ended?.();
+  }
+
+  #heard(): void {
+    this.#signs++;
+    clearTimeout(this.#silent);
+    if (!this.#end.signal.aborted) this.#silent = setTimeout(() => { this.close(); }, this.#patience.silent);
   }
 
   async #listen(packet: () => Promise<string>): Promise<void> {
@@ -118,8 +154,13 @@ export class PhoneLine {
   #say(message: ToComputer): Promise<void> {
     const sent = this.#sending.then(async () => {
       const address = new URL(`r/${this.#tools.computer.room}/${this.#session}`, this.#tools.relay);
-      const answer = await (this.#tools.fetch ?? fetch)(address, { method: 'POST', body: toText(await this.#channel.seal(JSON.stringify(message))), signal: this.#end.signal });
-      if (!answer.ok) throw new Error(away);
+      const body = toText(await this.#channel.seal(JSON.stringify(message))), late = setTimeout(() => { this.close(); }, this.#patience.send + body.length / slowest);
+      this.#size = body.length;
+      try {
+        const answer = await (this.#tools.fetch ?? fetch)(address, { method: 'POST', body, signal: this.#end.signal });
+        if (!answer.ok) throw new Error(away);
+        this.#signs++;
+      } finally { clearTimeout(late); this.#size = 0; }
     });
     this.#sending = sent.catch(() => { this.close(); });
     return sent;

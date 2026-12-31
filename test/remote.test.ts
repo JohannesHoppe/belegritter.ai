@@ -171,6 +171,90 @@ test('das Handy fragt erst nach dem Gruß des Vermittlers, und ohne Gruß nach e
   }
 });
 
+/** Hält alles an, was dieses Handy schickt und empfängt, ohne einen Fehler, wie ein iPhone im Hintergrund. */
+function freezing() {
+  let frozen = false;
+  const through: typeof fetch = async (url, init) => {
+    if (frozen) return new Promise((_, reject) => { init?.signal?.addEventListener('abort', () => { reject(init.signal!.reason as Error); }); });
+    const answer = await fetch(url, init);
+    return init?.method === 'POST' ? answer : new Response(answer.body!.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(part, to) { if (!frozen) to.enqueue(part); } })));
+  };
+  return { through, freeze: () => { frozen = true; } };
+}
+
+test('ist die Leitung tot, ohne dass der Browser es meldet, schließt das Handy sie von selbst', async (t) => {
+  const { host, address, again, connect } = await setUp(t), own = await newPair(), never = 60_000;
+  (await connect(undefined, own)).close();
+  const [room, shared] = host.pair().split('.') as [string, string];
+  const open = async (patience: { silent: number; send: number; check: number }) => {
+    const { through, freeze } = freezing();
+    let ended = false;
+    const line = await PhoneLine.open({ relay: address, computer: { room, shared }, own, name: 'iPhone', fetch: through, patience, ended: () => { ended = true; } });
+    return { line, freeze, ended: () => ended };
+  };
+  const visible = (line: PhoneLine) => line.request('/api/visible', { method: 'POST', body: new TextEncoder().encode('true') });
+
+  const back = await open({ silent: never, send: never, check: 100 });
+  await back.line.check(visible(back.line));
+  assert.equal(back.ended(), false, 'antwortet der Rechner, bleibt sie');
+  back.freeze();
+  const lost = visible(back.line);
+  await Promise.all([back.line.check(lost), assert.rejects(lost)]);
+  assert.ok(back.ended(), 'nach der Rückkehr in den Vordergrund');
+
+  const silent = await open({ silent: 300, send: never, check: never });
+  await sleep(500);
+  assert.equal(silent.ended(), false, 'Lebenszeichen halten sie offen');
+  silent.freeze();
+  await until(silent.ended);
+
+  const stuck = await open({ silent: never, send: 200, check: never });
+  stuck.freeze();
+  await assert.rejects(stuck.line.request('/api/chat'));
+  assert.ok(stuck.ended(), 'ein Paket, das nie ankommt');
+
+  const next = await again(own);
+  assert.equal((await next.request('/api/chat')).status, 200);
+  next.close();
+  host.remove(host.phones[0]!.shared);
+  await assert.rejects(again(own), /nicht angenommen/, 'neu verbinden kommt an einem Entfernen nicht vorbei');
+});
+
+test('kam nur die Antwort nicht mehr an, führt der Rechner die Anfrage trotzdem nur einmal aus', async (t) => {
+  const asked: string[] = [];
+  const { address, host, again, connect } = await setUp(t, ({ method, path }) => { asked.push(`${method} ${path}`); return Promise.resolve(Response.json({})); }), own = await newPair();
+  (await connect(undefined, own)).close();
+  const [room, shared] = host.pair().split('.') as [string, string];
+  let deaf = false;
+  // Das Paket geht hinaus, danach hört das Handy nichts mehr, auch nicht, dass es angenommen ist.
+  const through: typeof fetch = async (url, init) => {
+    const answer = await fetch(url, init);
+    if (init?.method !== 'POST') return new Response(answer.body!.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(part, to) { if (!deaf) to.enqueue(part); } })));
+    return deaf ? new Promise((_, reject) => { init.signal?.addEventListener('abort', () => { reject(init.signal!.reason as Error); }); }) : answer;
+  };
+  const line = await PhoneLine.open({ relay: address, computer: { room, shared }, own, name: 'iPhone', fetch: through, patience: { send: 200 } });
+  deaf = true;
+  await assert.rejects(line.request('/api/chat', { method: 'POST', body: new TextEncoder().encode('{}') }));
+  const next = await again(own);
+  await next.request('/api/overview');
+  assert.deepEqual(asked, ['POST /api/chat', 'GET /api/overview']);
+});
+
+test('ein großer Beleg darf im langsamen Netz länger brauchen, auch wenn der Nutzer dabei zurückkehrt', async (t) => {
+  let got = 0;
+  const { address, host, connect } = await setUp(t, ({ body }) => { got = body?.length ?? 0; return Promise.resolve(Response.json({})); }), own = await newPair();
+  (await connect(undefined, own)).close();
+  const [room, shared] = host.pair().split('.') as [string, string];
+  let ended = false;
+  const slow: typeof fetch = async (url, init) => { if (typeof init?.body === 'string' && init.body.length > 10_000) await sleep(300); return fetch(url, init); };
+  const line = await PhoneLine.open({ relay: address, computer: { room, shared }, own, name: 'iPhone', fetch: slow, patience: { silent: 60_000, send: 100, check: 100 }, ended: () => { ended = true; } });
+  const upload = line.request('/api/inbox?name=beleg.pdf', { method: 'POST', body: new Uint8Array(400_000) });
+  await sleep(50);
+  await line.check(line.request('/api/visible', { method: 'POST', body: new TextEncoder().encode('true') }));
+  assert.equal((await upload).status, 200);
+  assert.deepEqual([got, ended], [400_000, false]);
+});
+
 /** Ein Handy, das nach der Begrüßung wartet, ehe es seinen Namen schickt. */
 async function slowly(address: string, code: string) {
   const { secret, ...computer } = readCode(code)!;
