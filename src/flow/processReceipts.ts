@@ -81,7 +81,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
     else if (!only && questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
     else if (decision.action === 'book') try {
       const booking = await bookVoucher(api, logbook, {
-        voucherId: receipt.id, fresh: true, ...(receipt.foreign ? { foreign: true as const } : {}), supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
+        voucherId: receipt.id, fresh: true, ...formOf(receipt, decision), ...(receipt.foreign ? { foreign: true as const } : {}), supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
         trigger: { kind: 'rule', rules: usedRules(stored, decision.shares) }, reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
       });
       if (booking.outcome === 'done') {
@@ -118,6 +118,8 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
   return results;
 }
 
+const formOf = ({ date }: Receipt, { due }: Decision): { form?: { date: string; due: string } } => (date && due ? { form: { date, due } } : {});
+
 /** Bucht den Vorschlag einer Rückfrage, nachdem der Nutzer zugestimmt hat. `undefined` heißt: Jemand war schneller, oder die Frage ist überholt. */
 export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'api' | 'questions' | 'logbook'>, { id, receipt, decision }: OpenQuestion, device: Device, meal?: Meal, /** Woher die Kategorie kam, als ganzer Satz fürs Logbuch. */ origin?: string): Promise<Booking | undefined> {
   if (decision.shares.length === 0 || !receipt.supplier) throw new Error('Zu diesem Beleg gibt es keinen Vorschlag.');
@@ -141,7 +143,7 @@ export async function acceptProposal({ api, questions, logbook }: Pick<Flow, 'ap
   if (!questions.answer(id, { kind: 'book', shares: decision.shares, device })) return undefined;
   const before = logbook.list().length;
   const booking: Parameters<typeof bookVoucher>[2] = {
-    voucherId: receipt.id, ...(decision.corrects === undefined ? { fresh: true as const } : {}), ...(receipt.foreign ? { foreign: true as const } : {}), supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}), ...(needsMeal(decision) && meal ? { remark: describeMeal(meal) } : {}),
+    voucherId: receipt.id, ...(decision.corrects === undefined ? { fresh: true as const } : {}), ...formOf(receipt, decision), ...(receipt.foreign ? { foreign: true as const } : {}), supplier: receipt.supplier, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}), ...(needsMeal(decision) && meal ? { remark: describeMeal(meal) } : {}),
     trigger: { kind: 'user', device }, ...(decision.corrects !== undefined ? { corrects: decision.corrects } : {}), reason: [origin, `Gefragt wegen: ${decision.questions.map((q) => q.message).join(' ')}`].filter(Boolean).join(' '),
   };
   try {

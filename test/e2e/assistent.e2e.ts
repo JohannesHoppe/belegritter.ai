@@ -34,6 +34,8 @@ const everyday: [string, RegExp][] = [
   ['Was hab ich im November verdient?', /readMonth.*2026-11/],
   ['Was hab ich von Juli bis September insgesamt eingenommen und ausgegeben?', /sumPeriod.*2026-07.*2026-09/],
   ['Was hab ich dieses Jahr für die Miete bezahlt?', /sumPeriod.*2026-01.*2026-12.*"category":"Miete/],
+  ['Hab ich meine Steuern 2026 eigentlich richtig gebucht?', /reviewTaxes.*2026-01/],
+  ['Leg bitte die Belege für meine Vorauszahlungen vom Finanzamt an.', /taxReceipt/],
   ['Wie viel hab ich 2026 vertankt?', /sumPeriod.*2026-01.*2026-12.*"category"/],
   ['Hab ich genug Geld auf dem Konto für die Umsatzsteuer?', /checkBalance/],
   ['Ein Kunde hat seine Rechnung zweimal überwiesen, buch das bitte richtig', /settleReturn.*twice/],

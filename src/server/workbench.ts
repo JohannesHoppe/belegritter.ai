@@ -72,6 +72,7 @@ import { prepareEach, type TransferOrder, type TransferJob } from '../lexware/pr
 import { draftStanding, planStanding, type StandingPlan } from '../lexware/standingDraft.ts';
 import type { BwaPeriod } from '../lexware/bwa.ts';
 import { binderFolder, collectBinder, type Binder } from '../flow/binder.ts';
+import { reviewTaxes, type TaxReview } from '../flow/reviewTaxes.ts';
 import { spentOn, type Spent } from '../flow/spentOn.ts';
 import { searchMail } from '../flow/searchMail.ts';
 import { MailSignedOut } from '../mail/googleSignIn.ts';
@@ -2607,6 +2608,12 @@ export class Workbench {
     const { live, api } = this.#tools, left = this.#left(), entries = this.#entries.filter((e) => !left.has(e.id));
     const sum = await this.#safely(() => spentOn(api, this.#shares, entries, { ...period, category }, (text, work) => live.step('api', text, work), () => live.mayContinue()));
     return { ...sum, unbooked: periodSums(entries, period, (e) => isExpense(e.type)).unbooked };
+  }
+
+  /** Gebuchte Steuern, die in Lexware unter einer anderen Kategorie stehen als vorgesehen. */
+  async reviewTaxes(period: Period): Promise<TaxReview> {
+    const { live, api } = this.#tools, company = isCorporation(this.#form);
+    return this.#safely(() => live.step('api', 'Ich sehe nach, unter welcher Kategorie deine Steuern stehen.', () => reviewTaxes(api, this.#entries, period, company, () => live.mayContinue())));
   }
 
   /** Liest das Kassenbuch, wenn in einem der Monate Tageseinnahmen fehlen. Dort stehen vielleicht welche ohne Beleg. */

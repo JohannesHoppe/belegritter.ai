@@ -1,6 +1,8 @@
 import { count } from './words.ts';
 import { fold, companyKey, containsName, isPrivate, plain, similarCompany, type AskRule, type BookRule, type Condition, type Rule } from './rules.ts';
 import { german } from './day.ts';
+import { taxes } from './withoutReceipt.ts';
+import { filingDay } from './filingDay.ts';
 
 /** `netCents` hat bei Kassenbons Bruchteile, weil dort nur der Bruttobetrag gedruckt ist. */
 export interface Position { text: string; netCents: number; taxPercent: number }
@@ -34,6 +36,8 @@ export interface Receipt {
   electronic?: true;
   /** Fertige Sätze für die Rückfrage, etwa wenn die Daten einer E-Rechnung dem gedruckten Text widersprechen. */
   doubts?: string[];
+  /** Die Umsatzsteuer-Voranmeldung selbst, etwa als PDF von der Kanzlei. Sie ist der Beleg für die Zahlung ans Finanzamt. */
+  vatReturn?: true;
   /** Das Modell, das ihn mit dem Ja des Nutzers abgelesen hat. Fehlt, wenn ihn Belegritter auf diesem Rechner gelesen hat. */
   readBy?: string;
   /** Der Nutzer hat die Angaben selbst genannt, weil der Beleg nicht zu lesen war. */
@@ -69,7 +73,7 @@ export type Reason =
 export interface Question { reason: Reason; message: string }
 
 /** `shares` ist bei Rückfragen der Vorschlag, soweit sich einer machen lässt. Ohne `contact` wird unter dem Lieferanten des Belegs gebucht. */
-export interface Decision { action: 'book' | 'ask'; shares: Share[]; contact?: string; questions: Question[]; /** Der Eintrag im Logbuch, den der Vorschlag berichtigen würde. */ corrects?: number }
+export interface Decision { action: 'book' | 'ask'; shares: Share[]; contact?: string; questions: Question[]; /** Wann eine Voranmeldung zu zahlen ist. */ due?: string; /** Der Eintrag im Logbuch, den der Vorschlag berichtigen würde. */ corrects?: number }
 
 export interface Context { rules: Rule[]; booked: Booked[]; today: string; /** Wer selbst keine Umsatzsteuer ausweist, zieht keine Vorsteuer ab. */ taxFree?: boolean }
 
@@ -172,7 +176,7 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
   else if (receipt.taxOnMe) ask('noTax', `${taxFree ? 'Auf dem Beleg steht, dass du die Umsatzsteuer schuldest und nicht der Lieferant.' : 'Diese Rechnung kommt ohne Umsatzsteuer, denn die meldest du selbst.'}${owed}`);
   else if (receipt.debitedOn || (receipt.foreign && receipt.told)) ask('noTax', `Deutsche Umsatzsteuer steht nicht darauf. Kommt die Rechnung aus dem Ausland, ${taxFree ? 'schuldest' : 'meldest'} du sie meist selbst.${owed}`);
   // Ob ein deutscher Lieferant Umsatzsteuer berechnet, ändert für einen Kleinunternehmer nichts. Bei einem ausländischen schuldet auch er sie selbst.
-  else if (!(taxFree && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', positions.some((p) => /versicherungsteuer/i.test(p.text)) ? 'Auf dem Beleg steht Versicherungsteuer. Die ist keine Vorsteuer, es zählt der volle Betrag ohne Umsatzsteuer.' : 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
+  else if (!receipt.vatReturn && !(taxFree && receipt.ibans.length > 0 && receipt.ibans.every((iban) => iban.startsWith('DE'))) && positions.some((p) => p.taxPercent === 0)) ask('noTax', positions.some((p) => /versicherungsteuer/i.test(p.text)) ? 'Auf dem Beleg steht Versicherungsteuer. Die ist keine Vorsteuer, es zählt der volle Betrag ohne Umsatzsteuer.' : 'Der Beleg enthält Positionen ohne Umsatzsteuer.');
 
   // Jede Zeile darf um einen Cent gerundet sein, mehr ist ein Lesefehler.
   const computed = positions.reduce((sum, p) => sum + p.netCents * (100 + p.taxPercent), 0) / 100;
@@ -203,7 +207,10 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
     }
   }
 
-  const usual = supplier && unruled.length > 0 && unruled.length === positions.length ? usualCategory(receipt, sameSupplier, ask) : undefined, asUsual = usual === undefined ? undefined : sharesAs(receipt, usual);
+  // Kommt sie erst nach dem üblichen Termin, hat das Finanzamt die Frist wohl um einen Monat verlängert (§ 46 UStDV).
+  const due = receipt.vatReturn && date ? [filingDay(date.slice(0, 7)), filingDay(date.slice(0, 7), true)].find((d, i) => i === 1 || d >= today) : undefined;
+  const refund = receipt.vatReturn && (grossCents ?? 0) < 0;
+  const usual = refund ? undefined : receipt.vatReturn && unruled.length > 0 ? taxes.vat.category : supplier && unruled.length > 0 && unruled.length === positions.length ? usualCategory(receipt, sameSupplier, ask) : undefined, asUsual = usual === undefined ? undefined : sharesAs(receipt, usual);
   // Der Kaffee auf der Tankquittung: Was für den Lieferanten sonst gilt, gilt für so einen Posten kaum. Hat der Nutzer ihn in einer Regel genannt, ist es entschieden.
   const treats = positions.filter((p) => isTreat(p.text)), odd = treats.length === positions.length ? [] : treats.flatMap((p) => {
     const rule = chosen.find((c) => c.position === p)?.rule, category = rule ? rule.when.words ? undefined : rule.category : asUsual && usual;
@@ -211,14 +218,16 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
   });
   for (const p of odd) ask('private', `„${p.text}“ (${euro(grossOf(p))}) gehört wohl nicht zu „${p.category}“. War das privat?`);
   // Ist die Frage nach dem einzelnen Posten offen, fragt er nicht auch noch nach dem Ganzen.
-  if (asUsual && odd.length === 0) ask('noRule', `Bisher steht ${supplier} immer unter „${usual}“.${alsoHere}`);
+  if (refund) ask('refused', `Laut Voranmeldung erstattet dir das Finanzamt ${euro(-grossCents!)}. Das ist eine Einnahme, und als Ausgabe kann ich sie nicht buchen. Leg den Beleg bitte in Lexware als Einnahme an, Kategorie „${taxes.vat.category}“.`);
+  else if (receipt.vatReturn && asUsual) ask('noRule', `Das ist deine ${positions[0]!.text}. Sie ist der Beleg für die Zahlung ans Finanzamt und gehört zu „${taxes.vat.category}“.${due ? ` Fällig ist sie am ${german(due)}.` : ''}`);
+  else if (asUsual && odd.length === 0) ask('noRule', `Bisher steht ${supplier} immer unter „${usual}“.${alsoHere}`);
   // Bei manchen Belegen steht an der Position nur ein Betrag. Als Bezeichnung taugt er nicht.
   else if (!asUsual) for (const { text } of unruled) ask('noRule', /^\d[\d.,\s]*(?:€|[A-Z]{3})?$/.test(text) ? `Für diesen Beleg von ${supplier} gibt es noch keine Regel.` : `Für „${text}“ von ${supplier} gibt es noch keine Regel.`);
 
   const complete = grossCents !== undefined && positions.length > 0 && chosen.length === positions.length;
   const unfit = complete ? unfitForOwed(positions, chosen.map((c) => c.rule.category), taxFree) : undefined;
   if (unfit) ask('noTax', unfit);
-  const shares = taxedTwice || unfit || odd.length > 0 ? [] : complete ? split(chosen, grossCents) : asUsual ?? [];
+  const shares = refund || taxedTwice || unfit || odd.length > 0 ? [] : complete ? split(chosen, grossCents) : asUsual ?? [];
   const contacts = new Set(chosen.map((c) => c.rule.contact));
   const contact = complete && contacts.size === 1 ? [...contacts][0] : undefined;
   if (complete) {
@@ -226,17 +235,20 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
     const own = used.filter((r) => isPrivate(r.category)).length;
     if (own > 0 && own < used.length) ask('private', 'Der Beleg mischt private und betriebliche Posten.');
     if (contacts.size > 1) ask('contact', 'Die Regeln nennen für diesen Beleg verschiedene Kontakte.');
+    // Den Vergleich mit dem, was Lexware erkannt hat, gibt es hier nicht. Deshalb bucht er eine Voranmeldung nie von selbst.
+    if (receipt.vatReturn && !refund) ask('noRule', `Das ist deine ${positions[0]!.text}. Nach deiner Regel gehört sie zu „${used[0]!.category}“.${due ? ` Fällig ist sie am ${german(due)}.` : ''}`);
     for (const rule of used) {
       if (!rule.autonomous) ask('notAutonomous', `Die Regel „${rule.name}“ darf noch nicht selbstständig buchen.`);
     }
     // Je Kategorie verglichen: Der Jahresabschluss misst sich nicht an der monatlichen Buchführung.
     // Hat der Nutzer selbst eine Obergrenze gesetzt, hat er das Übliche schon festgelegt.
     for (const category of new Set(used.filter((r) => r.when.toCents === undefined).map((r) => r.category))) {
-      checkAmount(category, grossCents, receipt.kind, sameSupplier, ask);
+      // Eine Voranmeldung legt er immer vor, auch nach vielen Vergleichen. Nur ein ungewöhnlicher Betrag ist dann noch eine eigene Frage.
+      checkAmount(category, grossCents, receipt.kind, sameSupplier, (reason, message) => { if (!receipt.vatReturn || reason !== 'fewComparisons') ask(reason, message); });
     }
   }
 
-  return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, ...(contact !== undefined ? { contact } : {}), questions };
+  return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, ...(contact !== undefined ? { contact } : {}), ...(due ? { due } : {}), questions };
 }
 
 /** Essen, Getränke, Tabak und Lesestoff. Wörter wie „Kaffeemaschine“ oder „Brötchentüten“ zählen nicht. */
@@ -256,6 +268,8 @@ export interface Recognition { kind: Receipt['kind']; supplier?: string; date?: 
 
 /** Zwei unabhängige Texterkennungen haben denselben Beleg gelesen. Widersprechen sie sich, irrt sich eine. */
 export function crossCheck(receipt: Receipt, other: Recognition): Question[] {
+  // Auf einer Voranmeldung stehen viele Beträge, und sie ist keine Rechnung. Was Lexware darauf erkennt, sagt nichts.
+  if (receipt.vatReturn) return [];
   const differences = [
     receipt.kind !== other.kind && 'ob es eine Rechnung oder eine Gutschrift ist',
     // Einen Beleg in Dollar liest Lexware, als wären es Euro.

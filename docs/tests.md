@@ -49,7 +49,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:serie` | Im Testkonto aus einer Rechnung eine Serie machen, die nur Entwürfe anlegt, sie anhalten und fortsetzen. Legt je Lauf einen Kunden, eine Rechnung und eine Serienvorlage an. |
 | `npm run test:abschlag` | Im Testkonto einen Abschlag mit und ohne Angebot schreiben und nach der Zahlung die Schlussrechnung. Verschickt nichts. Legt je Lauf einen Kunden, zwei Angebote und vier Rechnungen an. |
 | `npm run test:kontostand` | Im Testkonto die Salden von Bank und Kasse mit Umsätzen und Kassenbuch vergleichen und einen Beleg als privat bezahlt erfassen und das zurücknehmen. Legt je Lauf einen Beleg an. |
-| `npm run test:steuerbeleg` | Im Testkonto Belege für Vorauszahlungen anlegen, eine Abbuchung zuordnen und eine Rate als privat bezahlt erfassen. Legt je Lauf zwei Belege und einen Umsatz an. |
+| `npm run test:steuerbeleg` | Im Testkonto Belege für Vorauszahlungen anlegen, eine Abbuchung zuordnen, eine Rate als privat bezahlt erfassen und eine Umsatzsteuer-Voranmeldung buchen. Legt je Lauf drei Belege und einen Umsatz an. |
 | `npm run test:eigenbeleg` | Im Testkonto eine Ausgabe ohne Beleg mit einem Eigenbeleg buchen. Legt je Lauf einen Beleg an. |
 | `npm run test:fahrt` | Im Testkonto eine Fahrt mit dem privaten Auto buchen, als Ausgabe und Privateinlage, mit Eigenbeleg. Legt je Lauf zwei Belege an. |
 | `npm run test:mahnung` | Im Testkonto eine Rechnung erinnern, mit Gebühr mahnen, die E-Mail ansehen, ohne sie zu senden, und die Zahlung samt Gebühr verknüpfen. Legt je Lauf eine Rechnung, zwei Schreiben und einen Umsatz an. |

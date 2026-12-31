@@ -224,6 +224,9 @@ const catalog: Record<string, Tool> = {
     if (f.bisMonat < f.vonMonat) throw new Error('Der letzte Monat liegt vor dem ersten.');
     return { command: 'sumPeriod', period: { from: f.vonMonat, to: f.bisMonat }, ...given({ name: filled(f.name), category: filled(f.kategorie) }) };
   }),
+  steuerbuchungen_pruefen: orders('zeigt', 'Steuerbuchungen prüfen', 'Sieht nach, ob gebuchte Umsatzsteuer, Einkommensteuer, Gewerbesteuer und Kfz-Steuer in Lexware unter der Kategorie stehen, die dort dafür vorgesehen ist. Nennt Abweichungen als Liste für den Steuerberater und ändert nichts.', z.object({
+    jahr: z.number().int().min(2000).max(2100).describe('JJJJ'), nurNachsehen,
+  }), ({ jahr }) => ({ command: 'reviewTaxes', period: { from: `${jahr}-01`, to: `${jahr}-12` } })),
   umsatzsteuer_vorbereiten: orders('zeigt', 'Umsatzsteuer vorbereiten', 'Prüft vor der Umsatzsteuer-Voranmeldung, was noch fehlt, und schätzt den Betrag. Ein Monat oder ein ganzes Quartal. Abgegeben wird nichts.', z.object({ ...zeitraum, nurNachsehen }), (f) => ({ command: 'prepareVat', ...periodOf(f) })),
   bwa_holen: orders('zeigt', 'BWA holen', 'Holt die betriebswirtschaftliche Auswertung aus Lexware als PDF. Ein Monat oder ein ganzes Quartal.', z.object(zeitraum), (f) => ({ command: 'fetchBwa', ...periodOf(f) })),
   monat_exportieren: orders('fragt', 'Monat exportieren', 'Exportiert einen abgeschlossenen Monat für den Steuerberater als Datei. Verschickt wird sie nicht.', z.object({ monat: zeitraum.vonMonat }), ({ monat }) => ({ command: 'exportMonth', ...periodOf({ vonMonat: monat, bisMonat: '' }) })),

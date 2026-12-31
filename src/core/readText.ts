@@ -3,9 +3,10 @@ import { readInvoice, splitInvoices } from './eInvoice.ts';
 import { isAbroad, readForeignNames, readInvoiceSupplier, readTillSupplier } from './readSupplier.ts';
 import { readTill } from './readTill.ts';
 import { german } from './day.ts';
+import { readVatReturn } from './vatReturn.ts';
 import { companyKey, containsName, similarCompany } from './rules.ts';
 
-export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'taxOnMe' | 'electronic' | 'doubts'>;
+export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'taxOnMe' | 'electronic' | 'doubts' | 'vatReturn'>;
 
 /** Texterkennung macht aus dem Komma manchmal einen Punkt. Das bleibt eindeutig, weil auf einen Tausenderpunkt immer drei Ziffern folgen. */
 const amountPattern = String.raw`([-−–]?\s?(?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2})\s*(?:€|EUR)`;
@@ -72,6 +73,15 @@ function readPrinted(text: string, ownName?: string): ReadValues {
       return value === undefined ? [] : [value];
     });
   const only = <T>(values: T[]): T | undefined => (new Set(values).size === 1 ? values[0] : undefined);
+
+  const filed = readVatReturn(text);
+  if (filed) {
+    const { cents, period, until } = filed;
+    return {
+      kind: (cents ?? 0) < 0 ? 'creditNote' : 'invoice', supplier: 'Finanzamt', ibans: [], vatReturn: true, positions: cents === undefined ? [] : [{ text: `Umsatzsteuer-Voranmeldung${period ? ` ${period}` : ''}`, netCents: cents, taxPercent: 0 }],
+      ...(period && until ? { number: `Umsatzsteuer-Voranmeldung ${period}`, date: until } : {}), ...(cents === undefined ? {} : { grossCents: cents }),
+    };
+  }
 
   // Ohne die Wörter einer Rechnung könnte es ein Kassenbon sein.
   if (!lines.some((l) => totalPattern.test(l))) {

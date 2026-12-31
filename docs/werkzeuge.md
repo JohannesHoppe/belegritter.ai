@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 89 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 90 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -162,6 +162,17 @@ Zählt alle gebuchten Einnahmen und Ausgaben mehrerer Monate, eines Halbjahrs od
 | `bisMonat` | Text | JJJJ-MM, einschließlich |
 | `name` | Text | Name, wie er in Lexware steht. Leer: egal |
 | `kategorie` | Text | Wofür das Geld ausgegeben wurde, etwa Miete, Kraftstoff oder Telefon, wenn der Nutzer danach und nicht nach einem Namen fragt. Leer: alles |
+| `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
+
+## steuerbuchungen_pruefen
+
+Sieht nach, ob gebuchte Umsatzsteuer, Einkommensteuer, Gewerbesteuer und Kfz-Steuer in Lexware unter der Kategorie stehen, die dort dafür vorgesehen ist. Nennt Abweichungen als Liste für den Steuerberater und ändert nichts.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `jahr` | ganze Zahl, ab 2000, bis 2100 | JJJJ |
 | `nurNachsehen` | ja oder nein | true: Nur du siehst das Ergebnis, etwa um etwas zu prüfen oder für eine Antwort nachzusehen. false: Der Nutzer will es selbst sehen |
 
 ## umsatzsteuer_vorbereiten

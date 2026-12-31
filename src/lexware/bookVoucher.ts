@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { joinMeals } from '../core/businessMeal.ts';
 import { euro, type Share } from '../core/decide.ts';
 import { type AnyEntry, recent, type Intent, type Logbook, type Outcome, type VoucherState, type LogEntry } from '../storage/logbook.ts';
-import { certainlyNot, LexwareError, type PublicApi } from './publicApi.ts';
+import { certainlyNot, LexwareError, noon, type PublicApi } from './publicApi.ts';
 import { explain } from '../core/words.ts';
 
 type Access = Pick<PublicApi, 'get' | 'put'>;
@@ -14,7 +14,7 @@ interface Voucher {
   contactId?: string; contactName?: string; /** In Lexware heißt das Feld „Beschreibung“, höchstens 255 Zeichen. */ remark?: string; useCollectiveContact?: boolean; [key: string]: unknown;
 }
 
-export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; /** Der Beleg galt als noch nicht gebucht. Hat ihn inzwischen jemand gebucht, bleibt es dabei. */ fresh?: true; supplier: string; /** Der Beleg rechnet in fremder Währung. Was Lexware als Betrag gelesen hat, sind dann keine Euro, solange ihn niemand gebucht hat. */ foreign?: true; /** Kommt in die Beschreibung am Beleg. */ remark?: string; /** `taxCents` nur, wenn die Steuer schon feststeht, wie in Lexware ohne Vorzeichen. Sonst wird sie aus dem Satz berechnet. */ shares: (Share & { taxCents?: number })[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
+export interface Booking extends Pick<Intent, 'trigger' | 'reason' | 'model' | 'corrects'> { voucherId: string; /** Der Beleg galt als noch nicht gebucht. Hat ihn inzwischen jemand gebucht, bleibt es dabei. */ fresh?: true; supplier: string; /** Der Beleg rechnet in fremder Währung. Was Lexware als Betrag gelesen hat, sind dann keine Euro, solange ihn niemand gebucht hat. */ foreign?: true; /** Ein Formular statt einer Rechnung. Was Lexware auf dem noch ungebuchten Beleg erkannt hat, gilt dann nicht. */ form?: { /** JJJJ-MM-TT */ date: string; due: string }; /** Kommt in die Beschreibung am Beleg. */ remark?: string; /** `taxCents` nur, wenn die Steuer schon feststeht, wie in Lexware ohne Vorzeichen. Sonst wird sie aus dem Satz berechnet. */ shares: (Share & { taxCents?: number })[]; /** Belegnummer vom Beleg. Sie wird nur eingetragen, wenn Lexware keine erkannt hat, denn ohne Nummer nimmt Lexware die Buchung nicht an. */ number?: string; /** Unter diesem Namen statt dem des Lieferanten, etwa „Tanken“. */ contact?: string }
 export interface Booked { entry: number; outcome: Outcome; detail: string }
 
 /** Belegritter hat vor dem Schreiben abgelehnt. In Lexware ist nichts geändert. */
@@ -61,23 +61,24 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
     return { amount: grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: share.taxPercent, categoryId: found[0]!.id };
   });
   const total = items.reduce((sum, i) => sum + cents(i.amount), 0);
-  const known = voucher.totalGrossAmount === undefined || (booking.foreign && voucher.voucherStatus === 'unchecked') ? total : cents(voucher.totalGrossAmount);
+  const form = voucher.voucherStatus === 'unchecked' ? booking.form : undefined;
+  const known = voucher.totalGrossAmount === undefined || form || (booking.foreign && voucher.voucherStatus === 'unchecked') ? total : cents(voucher.totalGrossAmount);
   if (items.length === 0 || total !== known) refuse(`Die Anteile ergeben ${euro(total)}, der Beleg lautet auf ${euro(known)}.`);
 
-  const { id: _, organizationId: __, createdDate: ___, updatedDate: ____, ...current } = voucher;
+  const { id: _, organizationId: __, createdDate: ___, updatedDate: ____, contactId, ...current } = voucher, contact = form ? undefined : contactId;
   // `version` und `files` gehen unverändert mit: Lexware lehnt so veraltete Änderungen ab, und Anhänge bleiben erhalten.
   const next: Voucher = {
-    ...current, voucherStatus: 'open', totalGrossAmount: total / 100, voucherItems: items, totalTaxAmount: items.reduce((sum, i) => sum + cents(i.taxAmount), 0) / 100,
+    ...current, ...(contact ? { contactId: contact } : {}), ...(form ? { voucherDate: noon(form.date), dueDate: noon(form.due) } : {}), voucherStatus: 'open', totalGrossAmount: total / 100, voucherItems: items, totalTaxAmount: items.reduce((sum, i) => sum + cents(i.taxAmount), 0) / 100,
     ...(booking.remark ? { remark: booking.remark } : {}),
-    ...(!voucher.voucherNumber && booking.number ? { voucherNumber: booking.number } : {}),
+    ...((form || !voucher.voucherNumber) && booking.number ? { voucherNumber: booking.number } : {}),
     // Ohne festen Kontakt läuft der Beleg über den Sammellieferanten, behält dort aber seinen eigenen Namen. Ist er schon gebucht, bleibt der Name, wie er ist.
-    ...(voucher.contactId || (voucher.voucherStatus !== 'unchecked' && voucher.contactName && booking.contact === undefined) ? {} : { useCollectiveContact: true, contactName: booking.contact ?? booking.supplier }),
+    ...(contact || (voucher.voucherStatus !== 'unchecked' && voucher.contactName && booking.contact === undefined) ? {} : { useCollectiveContact: true, contactName: booking.contact ?? booking.supplier }),
   };
   const before = state(voucher, categories);
   const after = state(next, categories);
   if (isDeepStrictEqual(before, after)) refuse('Der Beleg ist schon genau so gebucht.');
 
-  const { voucherId, supplier, shares: _shares, contact: _contact, number: _number, fresh: _fresh, foreign: _foreign, remark: _remark, ...why } = booking;
+  const { voucherId, supplier, shares: _shares, contact: _contact, number: _number, fresh: _fresh, foreign: _foreign, form: _form, remark: _remark, ...why } = booking;
   const entry = logbook.intend({ ...why, voucherId, subject: `${supplier}, Nr. ${next.voucherNumber ?? 'unbekannt'}, ${euro(total)}`, before, after });
   let problem: unknown;
   try {

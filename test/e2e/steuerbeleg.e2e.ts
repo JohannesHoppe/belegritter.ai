@@ -1,10 +1,13 @@
-/** Im Testkonto: Belege für Vorauszahlungen anlegen, mit dem Bescheid daran. Die Abbuchung des Finanzamts findet den einen, der andere ist vom Privatkonto bezahlt. Legt je Lauf zwei Belege und einen Umsatz an. Braucht ein angemeldetes Fenster. */
+/** Im Testkonto: Belege für Vorauszahlungen anlegen, mit dem Bescheid daran. Die Abbuchung des Finanzamts findet den einen, der andere ist vom Privatkonto bezahlt. Dazu eine Umsatzsteuer-Voranmeldung. Legt je Lauf drei Belege und einen Umsatz an. Braucht ein angemeldetes Fenster. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { shiftDay } from '../../src/core/period.ts';
+import { decide } from '../../src/core/decide.ts';
+import { readText } from '../../src/core/readText.ts';
 import type { Rate } from '../../src/core/taxPlan.ts';
 import { textPdf } from '../../src/documents/textPdf.ts';
-import type { PublicApi } from '../../src/lexware/publicApi.ts';
+import { bookVoucher } from '../../src/lexware/bookVoucher.ts';
+import { noon, type PublicApi } from '../../src/lexware/publicApi.ts';
 import { importTransactions } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
@@ -43,6 +46,17 @@ test('Abbuchung: Der Beleg steht offen da, mit dem Bescheid, und wird mit der Za
   console.log(`Vorschlag: ${JSON.stringify(line().match)}, Bestätigen: ${line().confirm}`);
   await workbench.linkPayment(line().id, [id], { leftCents: 0, discountCents: 0 });
   assert.equal(await statusOf(id), 'paid');
+});
+
+test('Voranmeldung: Es gelten Betrag, Tag und Fälligkeit vom Formular, nicht, was Lexware darauf erkannt hat', async () => {
+  const text = 'Umsatzsteuer-Voranmeldung\nVoranmeldungszeitraum: November 2026\nVerbleibende Umsatzsteuer-Vorauszahlung 83 1.417,00', number = `PROBE-U${run}`;
+  const { id } = await api.post<{ id: string }>('/vouchers', { type: 'purchaseinvoice', voucherStatus: 'unchecked', voucherNumber: number, voucherDate: noon('2026-12-08'), totalGrossAmount: 1900, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true, contactName: 'Kanzlei', voucherItems: [] });
+  const receipt = { id, ...readText(text) }, { due, shares } = decide(receipt, { rules: [], booked: [], today: '2026-12-09' });
+  // Die Nummer ist je Lauf eine andere, sonst gäbe es sie im Testkonto schon.
+  const booked = await bookVoucher(api, logbook, { voucherId: id, fresh: true, supplier: receipt.supplier!, number, form: { date: receipt.date!, due: due! }, shares, trigger: { kind: 'user', device: 'desktop' }, reason: 'Probe' });
+  assert.equal(booked.outcome, 'done', booked.detail);
+  const voucher = await api.get<{ voucherStatus: string; totalGrossAmount: number; voucherDate: string; dueDate: string; contactName: string }>(`/vouchers/${id}`);
+  assert.deepEqual([voucher.voucherStatus, voucher.totalGrossAmount, voucher.voucherDate.slice(0, 10), voucher.dueDate.slice(0, 10), voucher.contactName], ['open', 1417, '2026-11-30', '2026-12-10', 'Finanzamt']);
 });
 
 test('Privatkonto: Der Beleg zur Gewerbesteuer ist als privat bezahlt erfasst', async () => {

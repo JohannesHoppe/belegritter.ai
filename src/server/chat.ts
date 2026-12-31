@@ -837,6 +837,7 @@ export class Chat {
         if (period && period.from !== period.to) return this.#lack('missing', { text: 'Ich zähle immer einen Monat zusammen. Welchen möchtest du sehen?' });
         return this.#begin({ job: 'readMonth', month }, `Ich zähle ${monthLabel(month)} zusammen.`);
       }
+      case 'reviewTaxes': return this.#reviewTaxes(order);
       case 'sumPeriod': return this.#sumPeriod(order);
       case 'exportMonth': return this.#handOver(order.period);
       case 'prepareVat': return this.#vat(order.period);
@@ -1524,6 +1525,20 @@ export class Chat {
     this.#say({ text: `Hier ist die BWA für ${label}: ${file}`, items: [...(sums.length > 0 ? sums : ['In der Datei stehen keine Summen.']), ...(receipts > 0 ? [`${oneOrMany(receipts, 'Ein Beleg ist', 'Belege sind')} noch nicht gebucht. Was davon in diese Zeit gehört, fehlt in der BWA.`] : [])] });
   }
 
+  async #reviewTaxes({ period }: OrderOf<'reviewTaxes'>): Promise<void> {
+    const { workbench } = this.#tools;
+    await workbench.freshen();
+    const { seen, odd } = await workbench.reviewTaxes(period), year = period.from.slice(0, 4), sources = referencesOf(['steuern_buchen']);
+    const rest = 'Steuern, die nur am Bankumsatz und ohne Beleg gebucht sind, sehe ich dabei nicht.';
+    if (seen === 0) return this.#lack('none', { text: `${year}: Ich finde keinen gebuchten Beleg über Steuern. ${rest}` });
+    if (odd.length === 0) return this.#say({ text: `${year}: ${seen === 1 ? 'Dein Steuerbeleg steht' : `Deine ${seen} Steuerbelege stehen alle`} unter der Kategorie, die Lexware dafür vorsieht. ${rest}`, sources });
+    this.#say({
+      text: `${year}: ${oneOrMany(odd.length, 'Ein Steuerbeleg steht', 'Steuerbelege stehen')} woanders, als Lexware es vorsieht. Ich ändere daran nichts. Zeig die Liste am besten deinem Steuerberater, bevor du etwas umbuchst. ${rest}`,
+      items: cut(odd.map(({ entry: { name, number, date, grossCents }, categories, tax, expected }) => `${[name, number, date && german(date), euro(grossCents)].filter(Boolean).join(', ')}: steht unter „${categories.join('“ und „')}“, ${tax ? `${taxes[tax].name} gehört zu „${expected}“` : 'welche Steuer es ist, steht nicht dabei'}`)),
+      sources,
+    });
+  }
+
   async #sumPeriod({ period, name, category }: OrderOf<'sumPeriod'>): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -1572,7 +1587,7 @@ export class Chat {
       items: [
         ...cut(vat.todos), ...(vat.withoutTakings ? [] : [`Umsatzsteuer aus Einnahmen: ${euro(vat.incomeTaxCents)}, aus Ausgaben: ${euro(vat.expenseTaxCents)}`,
           'Ich schätze nach Belegdatum. Zählt bei dir der Tag der Zahlung oder hast du Belege aus dem Ausland, kommt Lexware auf andere Zahlen.']),
-        none ? 'Bekommst du Post vom Finanzamt, dass du doch Voranmeldungen abgeben sollst, sag mir bitte Bescheid.' : filer === 'advisor' || filer === 'elster' ? 'Gib mir danach bitte das PDF der Voranmeldung. Es ist der Beleg für die Zahlung ans Finanzamt.' : 'Gibst du sie in Lexware ab, schreibt Lexware alle Buchungen dieser Zeit fest.',
+        none ? 'Bekommst du Post vom Finanzamt, dass du doch Voranmeldungen abgeben sollst, sag mir bitte Bescheid.' : filer === 'advisor' || filer === 'elster' ? 'Gib mir danach bitte das PDF der Voranmeldung. Es ist der Beleg für die Zahlung ans Finanzamt, und ich erkenne es von selbst.' : 'Gibst du sie in Lexware ab, schreibt Lexware alle Buchungen dieser Zeit fest.',
         ...(ask ? [`Sag mir bitte noch einmal kurz: Wer gibt deine Voranmeldung ab, dein Steuerberater, du mit Lexware oder du bei ELSTER? Oder hat dich das Finanzamt davon befreit?${guess === 'advisor' ? ' Ich vermute, dein Steuerberater, denn du exportierst die Monate für ihn.' : ''} Dann richte ich mich danach.`] : []),
       ],
     });

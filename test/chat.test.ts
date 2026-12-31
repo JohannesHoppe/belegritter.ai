@@ -147,6 +147,10 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     cashSide: async (id: string) => { did.push(`cashSide ${id}`); return inCash; },
     bookTransits: async (pairs: string[][], enter: boolean) => { did.push(`transit ${pairs.map((p) => p.join('+')).join()}${enter ? ' mit Kasse' : ''}`); return outcome.ok ? { done: pairs.length } : { done: 0, problem: outcome.text }; },
     bookTogether: async (ids: string[], category: string) => { did.push(`together ${ids.join()} ${category}`); return outcome.ok ? { done: ids.length } : { done: 1, problem: outcome.text }; },
+    reviewTaxes: async ({ from }: { from: string }) => {
+      const entry = { id: 't', type: 'purchaseinvoice', status: 'paid', name: 'Stadt Musterstadt', number: 'Gewerbesteuer 2026', date: '2026-05-15', created: '2026-05-15', grossCents: 30_000 };
+      return from < '2026' ? { seen: 2, odd: [] } : { seen: 2, odd: [{ entry, categories: ['Sonstige Ausgaben'], tax: 'trade', expected: 'Gewerbesteuer' }] };
+    },
     fetchBwa: async ({ label }: { label: string }) => { did.push(`bwa ${label}`); return { label, file: '/Belege/auswertungen/BWA.pdf', sums: ['Summe der Betriebsausgaben: 39,90 €'] }; },
     taxes: () => ({}),
     vat: async (months: string[]) => { did.push(`vat ${months.join()}`); return { count: 3, incomeTaxCents: 1900, expenseTaxCents: 2500, vatCents: -600, todos: months.length === 1 ? ['2 Belege sind noch nicht gebucht.'] : [] }; },
@@ -1126,6 +1130,16 @@ test('Steuerbeleg: fragt von sich aus zu genau einer Rate, und Privates erfasst 
     assert.equal(/klär bitte mit deinem Steuerberater/.test(last().text), company);
     plans = [];
   }
+});
+
+test('Steuerbuchungen: Abweichendes kommt als Liste für den Steuerberater, geändert wird nichts', async (t) => {
+  const { order, last, did } = setUp(t);
+  await order({ command: 'reviewTaxes', period: { from: '2026-01', to: '2026-12' } });
+  assert.match(last().text, /^2026: Ein Steuerbeleg steht woanders, als Lexware es vorsieht\. Ich ändere daran nichts\. Zeig die Liste am besten deinem Steuerberater/);
+  assert.deepEqual(last().items, ['Stadt Musterstadt, Gewerbesteuer 2026, 15.05.2026, 300,00 €: steht unter „Sonstige Ausgaben“, Gewerbesteuer gehört zu „Gewerbesteuer“']);
+  await order({ command: 'reviewTaxes', period: { from: '2025-01', to: '2025-12' } });
+  assert.match(last().text, /^2025: Deine 2 Steuerbelege stehen alle unter der Kategorie/);
+  assert.deepEqual(did, []);
 });
 
 test('Steuerbeleg: ohne Bescheid sagt er, wo er ihn braucht', async (t) => {

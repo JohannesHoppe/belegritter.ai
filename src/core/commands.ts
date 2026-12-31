@@ -52,6 +52,7 @@ export const commands = {
   cancelCash: { effect: 'write', what: 'einen Eintrag im Kassenbuch stornieren', say: 'Storniere die 25 € vom 22.12. im Kassenbuch, die waren falsch' },
   cashEntry: { effect: 'write', what: 'eine Barzahlung, privates Geld oder ausgezahltes Trinkgeld ins Kassenbuch eintragen', say: 'Den Beleg vom Baumarkt habe ich bar bezahlt' },
   showCash: { effect: 'read', what: 'zeigen, was im Kassenbuch steht und wie viel in der Kasse ist', say: 'Was steht im Kassenbuch?' },
+  reviewTaxes: { effect: 'read', what: 'nachsehen, ob gebuchte Steuern in Lexware unter der richtigen Kategorie stehen', say: 'Sind meine Steuern richtig gebucht?' },
   sumPeriod: { effect: 'read', what: 'Einnahmen und Ausgaben mehrerer Monate oder eines Jahres zusammenzählen', say: 'Wie viel habe ich dieses Jahr eingenommen?' },
   readCompany: { effect: 'read', what: 'die Angaben zum Betrieb neu aus den Einstellungen von Lexware lesen', say: 'Lies meine Betriebsdaten neu ein' },
   checkBalance: { effect: 'read', what: 'Kontostand und Kasse mit den Büchern vergleichen', say: 'Stimmt mein Kontostand?' },
