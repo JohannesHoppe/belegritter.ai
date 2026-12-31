@@ -1,6 +1,8 @@
 import { countedInMonth, isCredit, isExpense, isIncome, unpaid, type Entry } from './books.ts';
 import { euro, type Receipt } from './decide.ts';
 import { hasNoPrivate } from './legalForm.ts';
+import { german } from './day.ts';
+import { filingDay } from './filingDay.ts';
 import { monthLabel, shiftDay, shiftMonth } from './period.ts';
 import { companyKey } from './rules.ts';
 
@@ -40,6 +42,8 @@ const healthShare = 0.1, healthCapCents = 580_000;
 /** „Im Wesentlichen nur für einen Auftraggeber“ heißt in der Praxis fünf Sechstel der Einnahmen. */
 const oneCustomer = 5 / 6;
 
+/** So nennt der Verwendungszweck ein Elftel der Umsatzsteuer, das für die Dauerfristverlängerung im Voraus fällig ist. */
+const vatDeposit = /sondervorausz|(?<!\d)1\s?\/\s?11(?!\d)/i;
 const healthFund = /\b(aok|barmer|techniker krankenkasse|tk|dak|ikk|bkk|kkh|hkk|hek|knappschaft|sbk|krankenkasse)\b/i;
 const advice = 'Sprich das bitte bald mit deinem Steuerberater an.';
 const about = (cents: number) => `rund ${(Math.round(cents / 10_000) * 100).toLocaleString('de-DE')} €`;
@@ -61,10 +65,10 @@ function yearOf({ entries, transactions, taxFree }: PitfallFacts, year: string) 
   };
 }
 
-/** Was an Silvester verfällt, kommt vor allem anderen, denn von selbst sagt er höchstens einen Hinweis am Tag. */
-const untilNewYear = ['bezahlen', 'kasse-voraus', 'jahresende', 'zuschlaege', 'feier', 'geschenke'];
+/** Was an Silvester verfällt oder im Februar fällig ist, kommt vor allem anderen, denn von selbst sagt er höchstens einen Hinweis am Tag. */
+const withDeadline = ['bezahlen', 'kasse-voraus', 'jahresende', 'zuschlaege', 'feier', 'geschenke', 'elftel'];
 const urgentFirst = (found: Pitfall[]) => {
-  const rank = (p: Pitfall) => { const at = untilNewYear.indexOf(p.key.split(':')[0]!); return at < 0 ? untilNewYear.length : at; };
+  const rank = (p: Pitfall) => { const at = withDeadline.indexOf(p.key.split(':')[0]!); return at < 0 ? withDeadline.length : at; };
   return found.sort((a, b) => rank(a) - rank(b));
 };
 
@@ -131,6 +135,9 @@ export function pitfallsFor(facts: PitfallFacts): Pitfall[] {
   if (year === '2027' && !taxFree && month <= '03' && entries.some((e) => isExpense(e.type) && !isCredit(e.type) && e.date?.startsWith(year))) add('erechnung', 'erechnung_fehlt', 'Seit dem 1. Januar müssen größere Lieferanten anderen Unternehmen in Deutschland E-Rechnungen schicken, auch Tankstelle oder Baumarkt, sobald es mehr als 250 € sind. Bitte sie darum, wenn nur eine PDF kommt, denn für die Vorsteuer brauchst du eine ordentliche Rechnung. Heb die Datei so auf, wie sie kommt. Ein Ausdruck reicht nicht. Bist du bei einer Rechnung unsicher, frag deinen Steuerberater.');
   if (wages && today.slice(5) >= '11-01' && today.slice(5) < '12-24') add('feier', 'betriebsfeier', 'Feierst du mit deinen Leuten Weihnachten? Für bis zu zwei Feiern im Jahr bleiben je Mitarbeiter und Feier 110 € steuerfrei, wenn alle kommen dürfen. Schreib auf, wer da war, denn die Kosten werden durch alle geteilt, die gekommen sind. Wie der Rest versteuert wird, besprich mit deinem Steuerberater.');
   if (wages && month === '12') add('zuschlaege', 'zuschlaege', 'Arbeitet bei dir jemand an den Feiertagen? Zuschläge für Angestellte sind dann bis zu bestimmten Grenzen steuerfrei, an Weihnachten und an Heiligabend ab 14 Uhr bis 150 % des Stundenlohns, an Silvester ab 14 Uhr und an Neujahr bis 125 %. Schreib die Stunden auf und besprich mit deinem Steuerberater, wie sie in die Lohnabrechnung kommen.');
+  // Verrechnet Lexware sie im Dezember nicht, bleibt das Geld beim Finanzamt liegen, § 48 Abs. 4 UStDV.
+  const deposit = sum(last.paid.filter((t) => vatDeposit.test(t.purpose)).map((t) => -t.cents)), dueDay = filingDay(`${before}-12`, true);
+  if (deposit > 0 && !taxFree && today <= dueDay) add('elftel', 'sondervorauszahlung', `Letztes Jahr hast du dem Finanzamt ${euro(deposit)} als Sondervorauszahlung zur Umsatzsteuer gezahlt. Achte darauf, dass sie in deiner Voranmeldung für Dezember abgezogen ist, sonst zahlst du zu viel. Bis zum ${german(dueDay)} ist auch die neue Sondervorauszahlung für ${year} fällig. Sie meldest du bei ELSTER an. Fehlt der Abzug oder bist du unsicher, frag deinen Steuerberater.`);
   if (wages && month <= '03') add('krank', 'krank_erstattung', 'War in deinem Team jemand krank? Mit höchstens 30 Angestellten bekommst du einen großen Teil des weitergezahlten Lohns von der Krankenkasse zurück, auch bei Minijobs. Das gibt es nur auf Antrag. Frag deinen Steuerberater oder wer deine Löhne abrechnet, ob die Anträge gestellt sind.');
   if (wages && month >= '05' && month <= '07') add('urlaub', 'extras_angestellte', 'Bald ist Urlaubszeit. Du kannst deinen Angestellten einen Zuschuss zum Urlaub zahlen, bis zu 156 € im Jahr und etwas mehr für Ehepartner und Kinder. Dafür übernimmst du pauschal 25 % Lohnsteuer. Den Kindergarten darfst du sogar steuerfrei bezahlen, zusätzlich zum Lohn. Besprich mit deinem Steuerberater, was sich für euch lohnt.');
   if (now.income.length > 0 && today.slice(5) >= '11-15' && today.slice(5) < '12-24') add('geschenke', 'geschenke', 'Schenkst du deinen Kunden etwas zu Weihnachten? Achte auf die Grenze: Bekommt eine Person im Jahr mehr als 50 €, zählt nichts davon als Ausgabe, auch nicht die ersten 50 €. Schreib auf, wer was bekommt. Wie Geschenke versteuert werden, besprich mit deinem Steuerberater.');

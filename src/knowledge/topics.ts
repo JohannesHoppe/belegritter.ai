@@ -513,6 +513,12 @@ export const topics = {
     sources: ['548344-die-grossten-buchhaltungs-irrtumer', 'estg/__4', 'estg/__12'],
     words: 'Strafzettel Knöllchen Blitzer Parken falsch geparkt Strafe absetzen Darlehen Irrtum',
   },
+  sondervorauszahlung: {
+    title: 'Dauerfristverlängerung und Sondervorauszahlung zur Umsatzsteuer',
+    words: 'ein Elftel 1/11 Dezember Voranmeldung verrechnen abziehen vergessen einen Monat länger Zeit Frist verlängern',
+    text: 'Mit einer Dauerfristverlängerung hast du für jede Voranmeldung einen Monat mehr Zeit. Den Antrag stellst du einmal bei ELSTER, er gilt dann weiter. Wer monatlich abgibt, zahlt dafür jedes Jahr bis zum 10. Februar ein Elftel der Vorauszahlungen des Vorjahres im Voraus und meldet das bei ELSTER an. Vierteljährlich kostet es nichts. Das Geld ist nicht weg: In der Voranmeldung für Dezember wird es abgezogen. Lexware macht das von selbst, wenn unter Buchhaltung, Steuerliche Meldungen, Einstellungen die Dauerfristverlängerung eingeschaltet ist und die Zahlung vom Februar die Kategorie „Sondervorauszahlung 1/11“ hat. Sieh vor dem Abschicken nach: Der Betrag steht in Zeile 49. Fehlt er, prüf beides. Bei Fragen hilft dein Steuerberater.',
+    sources: ['548026-dauerfristverlangerung-und-sondervorauszahlung', 'ustdv_1980/__46', 'ustdv_1980/__47', 'ustdv_1980/__48'],
+  },
   steuertermine: {
     title: 'Steuertermine der nächsten Wochen',
     text: 'Vier Termine kehren wieder. Die Umsatzsteuer-Voranmeldung ist am 10. Tag nach dem Monat oder Quartal fällig, mit Dauerfristverlängerung einen Monat später. Wer damit monatlich abgibt, zahlt dafür bis 10. Februar eine Sondervorauszahlung. Die Einkommensteuer wird am 10. März, Juni, September und Dezember vorausgezahlt, die Gewerbesteuer am 15. Februar, Mai, August und November. Ob und wie viel, steht im Bescheid. Fällt ein Termin auf ein Wochenende oder einen Feiertag, gilt der nächste Werktag. Kleinunternehmer geben in der Regel keine Voranmeldung ab. Wer Angestellte hat, meldet dazu die Lohnsteuer.',

@@ -194,3 +194,11 @@ test('der Beitrag fürs Fitnessstudio ist privat, für Angestellte kann er steue
   assert.equal(referencesOf([hint.topic]).length, 3);
   for (const supplier of ['Fitnessgeräte Eisenhart', 'Gymnasium Beispielstadt', 'Hotel Gutenacht', '']) assert.equal(gym({ kind: 'invoice', supplier }), undefined, supplier);
 });
+
+test('bis zum 10. Februar erinnert er an die Sondervorauszahlung, wenn letztes Jahr eine bezahlt ist', () => {
+  const deposit = paid('Finanzkasse Beispielstadt', 'UMS.ST SONDERVORAUSZAHLUNG 2026', 1250, '2026-02-10');
+  const at = (more: Partial<PitfallFacts> = {}) => pitfallsFor({ today: '2027-01-08', entries: [], transactions: [deposit], smallBusiness: false, taxFree: false, company: false, ...more }).find((p) => p.topic === 'sondervorauszahlung');
+  assert.match(at()!.text.replace(/\s/g, ' '), /1\.250,00 € als Sondervorauszahlung.*Dezember.*Bis zum 10\.02\.2027.*für 2027.*Steuerberater/);
+  assert.ok(at({ today: '2027-02-10', transactions: [{ ...deposit, purpose: 'USt 1/11 2026' }] }));
+  for (const quiet of [{ today: '2027-02-11' }, { taxFree: true }, { transactions: [paid('Finanzkasse Beispielstadt', 'Umsatzsteuer 11/2026', 900, '2026-12-10')] }, { transactions: [{ ...deposit, date: '2025-02-10' }] }]) assert.equal(at(quiet), undefined, JSON.stringify(quiet));
+});

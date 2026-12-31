@@ -23,6 +23,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'estg/__40': { read: '2026-12-28' },
   'ustdv_1980/__33': { read: '2026-12-28' },
   'ustdv_1980/__46': { read: '2026-12-29' },
+  'ustdv_1980/__47': { read: '2026-12-31' },
   'ustdv_1980/__48': { read: '2026-12-29' },
   'ustg_1980/__14b': { read: '2026-12-28' },
   'ao_1977/__122a': { read: '2026-12-30' },
@@ -213,6 +214,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'intern/U23': { read: '2026-12-27' },
   'intern/U24': { read: '2026-12-27' },
   'intern/U3': { read: '2026-12-27' },
+  '548026-dauerfristverlangerung-und-sondervorauszahlung': { read: '2026-12-31', title: 'Dauerfristverlängerung und Sondervorauszahlung' },
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
