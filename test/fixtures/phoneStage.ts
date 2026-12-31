@@ -1,6 +1,7 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { availableParallelism, freemem, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -8,6 +9,7 @@ import { chromium, type Browser, type Page, type Request } from 'playwright-core
 import { buildPhoneApp } from '../../scripts/phoneApp.ts';
 import { relay } from '../../vermittler/server.ts';
 import { listen, phonePages } from './phonePages.ts';
+import { busiest } from './processes.ts';
 import type { ServerReport } from './serverWatch.ts';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -28,6 +30,8 @@ export interface PhoneStage {
   reconnect(): Promise<void>;
   /** Baut die Oberfläche ein zweites Mal, mit anderen Dateinamen, und stellt sie an die Stelle der ersten. */
   update(): Promise<void>;
+  /** Schickt einen Satz des Nutzers an den Server, wie es die Seite am Rechner tut, aber ohne sie. */
+  say(text: string): Promise<void>;
   /** Prozess des Servers. */
   serverPid: number;
   /** Was am Rechner gerade los ist, für das Protokoll, wenn ein Schritt dort scheitert. Trennt, ob der Server steht oder der Browser. Ohne Kopplungsadresse und Schlüssel. */
@@ -94,6 +98,10 @@ export async function phoneStage({ watchFinger = false } = {}): Promise<PhoneSta
     await computer.goto(new URL('/uebersicht', url).href);
     // Jetzt geholt, denn später antwortet der Browser vielleicht nicht mehr.
     const Cookie = (await computer.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+    const say = async (text: string) => {
+      const answer = await fetch(new URL('/api/chat', url), { method: 'POST', headers: { Cookie, Origin: new URL(url).origin }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(50_000) });
+      if (!answer.ok) throw new Error(`Der Server nimmt den Satz nicht an: ${answer.status}`);
+    };
     // Die Seite selbst schweigt, solange sie lädt. Chrome antwortet auch dann.
     const chrome = await browser.newBrowserCDPSession();
     const state = async () => {
@@ -101,12 +109,15 @@ export async function phoneStage({ watchFinger = false } = {}): Promise<PhoneSta
       const load = `Last ${Math.round(loadavg()[0]! / availableParallelism() * 100)} %, ${Math.round(freemem() / 2 ** 20)} MB frei`;
       const inBrowser = [...waiting].map(([request, from]) => `${request.method()} ${new URL(request.url()).pathname} seit ${seconds(now - from)}`);
       const timed = async (what: Promise<string>) => { const from = performance.now(); const answer = await what; return `${answer} nach ${seconds(performance.now() - from)}`; };
-      const [direct, alive] = await Promise.all([
+      const [processes, direct, alive] = await Promise.all([
+        // Nur Name und Zahlen: Die Aufrufe selbst könnten Adressen enthalten.
+        promisify(execFile)('ps', ['-Ao', 'pid=,pcpu=,rss=,comm='], { timeout: 10_000 }).then(({ stdout }) => busiest(stdout, { [server.pid!]: 'unser Server', [process.pid]: 'der Test' }), () => 'nicht zu ermitteln'),
         timed(fetch(new URL('/uebersicht', url), { headers: { Cookie }, signal: AbortSignal.timeout(10_000) }).then(async (r) => { await r.text(); return `Antwort ${r.status}`; }, (error: unknown) => `keine Antwort (${(error as Error).name})`)),
         timed(Promise.race([chrome.send('Browser.getVersion').then(() => 'Antwort', () => 'Fehler'), sleep(10_000, 'keine Antwort', { ref: false })])),
       ]);
       return [
         `Rechner: ${load}`,
+        `Rechner: am meisten beschäftigt: ${processes}`,
         `Server: /uebersicht direkt aus Node: ${direct}`,
         `Server: letzte Meldung vor ${seconds(silent)}, sonst jede Sekunde`,
         `Server: offene Anfragen: ${listed(known?.open.map((o) => `${o.what} seit ${seconds(o.ms)}`) ?? [])}`,
@@ -117,6 +128,6 @@ export async function phoneStage({ watchFinger = false } = {}): Promise<PhoneSta
         `Browser: wartet auf: ${listed(inBrowser)}`,
       ].join('\n');
     };
-    return { base, relayAt, browser, computer, seen, fingers, problems, watch, disconnect, update, close, serverPid: server.pid!, state, reconnect: async () => { middle = between(); await listen(middle, Number(new URL(relayAt).port)); } };
+    return { base, relayAt, browser, computer, seen, fingers, problems, watch, disconnect, update, say, close, serverPid: server.pid!, state, reconnect: async () => { middle = between(); await listen(middle, Number(new URL(relayAt).port)); } };
   } catch (error) { await close(); throw error; }
 }

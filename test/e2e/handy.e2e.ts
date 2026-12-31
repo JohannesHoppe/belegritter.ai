@@ -56,6 +56,14 @@ test('koppeln, Belege ansehen, wiederkommen und entfernt werden', async () => {
 
   await phone.goto(base);
   await phone.getByTestId('chat-text').waitFor();
+
+  // Was der Nutzer am Rechner tippt, zeigt das Handy von selbst.
+  await computer.getByTestId('nav-gespraech').click();
+  await computer.getByTestId('chat-text').fill('Am Rechner getippt.');
+  await computer.getByTestId('chat-send').click();
+  await phone.getByText('Am Rechner getippt.').first().waitFor();
+  await computer.getByTestId('nav-uebersicht').click();
+  await computer.getByTestId('phone').waitFor();
   assert.deepEqual(stage.problems, []);
   const secret = url.split('.').at(-1)!;
   assert.ok(stage.seen.length > 0 && !stage.seen.some((url) => url.includes(secret)), 'Das Geheimnis geht nie an den, der die Seite ausliefert.');
