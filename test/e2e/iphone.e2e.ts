@@ -18,6 +18,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { listen, pairingUrl } from '../fixtures/phonePages.ts';
+import { checkLostTap } from '../fixtures/fingers.ts';
 import { phoneStage } from '../fixtures/phoneStage.ts';
 
 const project = join(import.meta.dirname, '..', 'iphone', 'Handy.xcodeproj');
@@ -66,6 +67,13 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   const stage = await phoneStage({ watchFinger: true });
   t.after(() => stage.close());
   const { computer, base } = stage;
+  // Die Seite am Rechner bleibt ab hier offen, wie beim Nutzer. Neben dem Simulator lädt ein Mac von GitHub sie nicht verlässlich, deshalb ist auch das Gespräch schon einmal geladen.
+  await computer.getByTestId('nav-gespraech').click();
+  await computer.getByTestId('chat-text').waitFor();
+  await computer.getByTestId('nav-uebersicht').click();
+  await computer.getByTestId('phone-pair').waitFor();
+  let reloads = 0;
+  computer.on('domcontentloaded', () => { reloads++; });
   console.log('SCHRITT der Rechner läuft');
   await xcodebuild('build-for-testing', 'generic/platform=iOS Simulator', built, 5);
   console.log('SCHRITT der Test ist gebaut');
@@ -107,15 +115,18 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
     reconnect: () => stage.reconnect(),
     /** Der Nutzer schreibt am Rechner. Das Handy muss es von selbst zeigen. */
     write: async ({ text }) => {
-      await computer.goto(new URL('/', computer.url()).href);
+      await computer.getByTestId('nav-gespraech').click();
       await computer.getByTestId('chat-text').fill(text!);
       await computer.getByTestId('chat-send').click();
-      await computer.goto(new URL('/uebersicht', computer.url()).href);
+      await computer.getByTestId('nav-uebersicht').click();
+      await computer.getByTestId('phone').waitFor();
     },
     picture: ({ text }) => picture(text!),
     /** Ab jetzt zählt, welche Berührungen ankommen. */
     touching: async () => { stage.fingers.length = 0; },
     touched: async () => { for (const one of stage.fingers) console.log(`FINGER ${one}`); },
+    /** Der letzte Fingertipp blieb ohne Wirkung. Danach zählt die Mitschrift neu. */
+    lost: async () => { const came = stage.fingers.splice(0); for (const one of came) console.log(`FINGER ${one}`); checkLostTap(came); },
     /** Ein Schritt am iPhone ist gescheitert. */
     state: async () => { console.log((await stage.state()).replace(/^/gm, 'ZUSTAND ')); for (const one of stage.fingers) console.log(`FINGER ${one}`); },
     /** Ab jetzt zählt, was das iPhone abruft. */
@@ -146,4 +157,5 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   await xcodebuild('test-without-building', `id=${iPhone}`, built, 20, { TEST_RUNNER_RECHNER: at }).catch((error: unknown) => { throw trouble ?? error; });
   // Der Browser am Rechner verliert im Funkloch nichts, denn es liegt zwischen Vermittler und Handy.
   assert.deepEqual(stage.problems, []);
+  assert.equal(reloads, 0, 'Die Seite am Rechner blieb die ganze Zeit offen.');
 });

@@ -57,7 +57,7 @@ final class HandyTest: XCTestCase {
     button.tap()
   }
 
-  /// Tippt auf „Handy koppeln“, bis die nächste Ansicht da ist. Dass der Knopf fehlt, genügt nicht: Auf einem ausgelasteten Mac ist er manchmal nur kurz nicht zu finden. Kam ein Fingertipp nicht an, tippt auch ein Mensch noch einmal, und das Protokoll nennt es.
+  /// Tippt auf „Handy koppeln“, bis die nächste Ansicht da ist. Dass der Knopf fehlt, genügt nicht: Auf einem ausgelasteten Mac ist er manchmal nur kurz nicht zu finden. Bricht Safari einen Fingertipp ab, tippt auch ein Mensch noch einmal, und das Protokoll nennt es. Kam er an und nichts geschah, ist der Test rot.
   private func pairInSafari() {
     let next = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Ich verbinde dich", "Vergleiche die Zahl")).firstMatch
     for _ in 1...3 {
@@ -67,7 +67,7 @@ final class HandyTest: XCTestCase {
       if next.waitForExistence(timeout: 30) { computer("touched"); return }
       computer("picture", "tipp-ohne-wirkung")
       step("ein Fingertipp auf „Handy koppeln“ blieb ohne Wirkung, Knopf \(button.frame), Seite \(safari.webViews.firstMatch.frame)")
-      computer("touched")
+      computer("lost")
     }
     // Reagiert die Seite auf „Abbrechen“, lebt sie, und nur das Koppeln ging nicht.
     let cancel = safari.buttons["Abbrechen"].firstMatch
