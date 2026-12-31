@@ -23,6 +23,12 @@ export const topics = {
     text: 'Eine elektronische Kasse mit Sicherheitseinrichtung (TSE) wird Pflicht für Betriebe mit mehr als 100.000 € Gesamtumsatz im Jahr. Ausgenommen ist, wer im Jahr weniger als 12.000 € in bar einnimmt. Wer schon 2026 über diesen Grenzen liegt, braucht sie ab dem 1.1.2028. Wer erst 2027 oder später darüber kommt, ab dem 1. Juli des folgenden Jahres. Bis dahin ist die offene Ladenkasse weiter erlaubt. Die Pflicht endet erst, wenn man zwei Kalenderjahre hintereinander nicht mehr darüber liegt. Das Finanzamt kann im Einzelfall davon befreien. Es zählt der ganze Umsatz des Betriebs, nicht nur der in der Kasse. Rechtzeitig umsehen lohnt sich. Ob es dich trifft, besprich mit deinem Steuerberater.',
     sources: ['https://www.recht.bund.de/bgbl/1/2026/412/regelungstext.pdf?__blob=publicationFile'],
   },
+  bargeldgrenze: {
+    title: 'Barzahlung über 10.000 €: verboten und nicht absetzbar ab dem 10. Juli 2027',
+    words: 'Barzahlung Barzahlungen bar bezahlen Bargeldobergrenze große Beträge Obergrenze 10.000 Euro Anzahlung bar',
+    text: 'Ab dem 10. Juli 2027 dürfen Betriebe in der EU höchstens 10.000 € in bar annehmen oder bezahlen. Das gilt für Waren und für Dienstleistungen, beim Einkauf genauso wie beim eigenen Kunden. Mehrere Zahlungen, die zusammengehören, zählen zusammen, aufteilen hilft also nicht. Wer als Betrieb mehr in bar bezahlt, kann die Ausgabe nicht von der Steuer absetzen, und es kann eine Strafe drohen. Kleinere Beträge bleiben mit ordentlichem Beleg wie gewohnt absetzbar. Zahlungen am Bankschalter sind ausgenommen, ebenso Geschäfte zwischen zwei Privatleuten. Am einfachsten ist es, große Rechnungen zu überweisen. Was in deinem Fall zusammengehört, besprich mit deinem Steuerberater.',
+    sources: ['https://www.recht.bund.de/bgbl/1/2026/408/regelungstext.pdf?__blob=publicationFile', 'https://eur-lex.europa.eu/eli/reg/2024/1624/oj/deu'],
+  },
   tagesabschluss: {
     title: 'Tagesabschluss der Kasse',
     text: 'Bar und Karte sind zwei Belege. Bar: Kategorie Einnahmen, je Steuersatz ein Posten, am Tag des Abschlusses per Kasse bezahlt. Karte: ein eigener Beleg je Zahlungsdienstleister, offen bis zur Gutschrift auf dem Bankkonto, denn erst dann gilt das Geld als zugeflossen. Behält der Dienstleister Gebühren ein, ist die Differenz eine Gebühr des Zahlungsverkehrs. Der Z-Bericht gehört an beide Belege.',
@@ -387,6 +393,12 @@ export const topics = {
     text: 'Zum Urlaub kann der Betrieb eine Erholungsbeihilfe zahlen, im Jahr bis zu 156 € für die angestellte Person, 104 € für den Ehepartner und 52 € für jedes Kind. Er übernimmt dafür pauschal 25 % Lohnsteuer und achtet darauf, dass das Geld wirklich für die Erholung ausgegeben wird. Kosten für den Kindergarten oder eine ähnliche Einrichtung darf er steuerfrei übernehmen, solange das Kind noch nicht schulpflichtig ist. Das muss zusätzlich zum vereinbarten Lohn kommen. Eine Umwandlung von Lohn zählt nicht. Wie beides in die Lohnabrechnung kommt, weiß die Steuerberatung.',
     sources: ['estg/__40', 'estg/__3'],
   },
+  fitnessstudio: {
+    title: 'Fitnessstudio: der eigene Beitrag und der für Angestellte',
+    words: 'Fitness Studio Mitgliedschaft Gym Sport Training Mitarbeiter Gesundheitsförderung Gesundheitskurs Rückenkurs Benefit',
+    text: 'Der eigene Beitrag fürs Fitnessstudio ist in aller Regel privat und keine Betriebsausgabe, auch wenn der Sport bei der Arbeit hilft. Für Angestellte kann der Betrieb den Beitrag übernehmen. Steuerfrei bleibt das, wenn er selbst den Vertrag mit dem Studio schließt und alle Sachbezüge der Person zusammen höchstens 50 € im Monat wert sind. Erstattet er stattdessen den privaten Beitrag, ist das Geld und damit normaler Lohn. Daneben sind bis zu 600 € im Jahr für zertifizierte Gesundheitskurse steuerfrei, wenn sie zum Lohn dazukommen. Eine gewöhnliche Mitgliedschaft im Studio zählt dazu nicht. Wie es in die Lohnabrechnung kommt, besprich mit deinem Steuerberater.',
+    sources: ['estg/__12', 'estg/__8', 'estg/__3'],
+  },
   zuschlaege: {
     title: 'Zuschläge für Nacht, Sonntag und Feiertag',
     words: 'Nachtarbeit Sonntagsarbeit Weihnachten Silvester Feiertagszuschlag Lohn steuerfrei Angestellte',
@@ -467,9 +479,9 @@ export const topics = {
   },
   gewerbesteuer: {
     title: 'Gewerbesteuer: ab wann sie anfällt',
-    text: 'Einzelunternehmen und Personengesellschaften haben einen Freibetrag von 24.500 € Gewinn im Jahr, erst darüber fällt Gewerbesteuer an. Freie Berufe zahlen keine, eine GmbH oder UG hat keinen Freibetrag. Einzelunternehmer bekommen einen großen Teil auf die Einkommensteuer angerechnet. Trotzdem kommt sie als eigener Bescheid von der Gemeinde, mit eigenen Vorauszahlungen am 15. Februar, 15. Mai, 15. August und 15. November. Auch dafür Geld zurücklegen.',
+    text: 'Einzelunternehmen und Personengesellschaften haben einen Freibetrag von 24.500 € Gewinn im Jahr, erst darüber fällt Gewerbesteuer an. Freie Berufe zahlen keine, eine GmbH oder UG hat keinen Freibetrag. Einzelunternehmern und Gesellschaftern einer Personengesellschaft wird sie auf die Einkommensteuer angerechnet, höchstens das Vierfache des Messbetrags und nie mehr, als an Einkommensteuer auf den Betrieb entfällt. Das reicht meist bei einem Hebesatz bis 400 %, darüber bleibt ein Rest. Trotzdem kommt sie als eigener Bescheid von der Gemeinde, mit eigenen Vorauszahlungen am 15. Februar, 15. Mai, 15. August und 15. November. Auch dafür Geld zurücklegen.',
     sources: ['gewstg/__11', 'gewstg/__2', 'gewstg/__19', 'estg/__35', 'estg/__18'],
-    words: 'Gemeinde Stadt Hebesatz Freibetrag Gewerbe Freiberufler',
+    words: 'Gemeinde Stadt Hebesatz Messbetrag Anrechnung angerechnet Freibetrag Gewerbe Freiberufler',
   },
   abschreibung: {
     title: 'Schneller abschreiben: Computer in einem Jahr, Maschinen, Elektroauto',

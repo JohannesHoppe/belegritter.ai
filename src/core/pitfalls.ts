@@ -79,6 +79,21 @@ export function onlyPdf({ kind, supplier, date, grossCents, positions, taxOnMe, 
   return { key: `nur-pdf:${supplier.toLowerCase()}`, topic: 'erechnung_fehlt', text: `Die Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents!)} ist keine E-Rechnung. Seit Januar müssen größere Lieferanten eine schicken, sobald es mehr als 250 € sind. Kleinere haben dafür noch ein Jahr länger Zeit. ${date <= '2027-06-30' ? 'Geht es um Ware oder Arbeit aus 2026, ist die Rechnung so noch in Ordnung. Sonst gilt: ' : ''}Ist das eine große Firma, bitte sie am besten schriftlich um eine E-Rechnung. Ob es sonst um deine Vorsteuer geht, besprich mit deinem Steuerberater.` };
 }
 
+/** Der eigene Beitrag fürs Fitnessstudio ist privat, § 12 Nr. 1 EStG. Für Angestellte bleibt er steuerfrei, wenn der Betrieb selbst den Vertrag hat und es höchstens 50 € im Monat sind, § 8 Abs. 2 Satz 11 EStG. Nur der Name des Lieferanten zählt, denn Hotels und Bauherren schreiben auch von Fitnessräumen. */
+export function gym({ kind, supplier }: Pick<Receipt, 'kind' | 'supplier'>): Pitfall | undefined {
+  if (kind !== 'invoice' || !/(?<!\p{L})(?:fitness|gym(?!\p{L}))/iu.test(supplier ?? '') || /geräte|equipment|shop|handel/i.test(supplier!)) return undefined;
+  return { key: `fitness:${supplier!.toLowerCase()}`, topic: 'fitnessstudio', text: `Die Rechnung von ${supplier!.replace(/\.$/, '')} klingt nach einem Fitnessstudio. Dein eigener Beitrag ist in aller Regel privat und keine Ausgabe deines Betriebs. Ist er für deine Angestellten und der Vertrag läuft auf den Betrieb, kann er bis 50 € im Monat steuerfrei sein, zusammen mit anderen Extras. Frag im Zweifel deinen Steuerberater.` };
+}
+
+const inCash = /(?<!\p{L})(?:barzahlung|in bar|bar (?:bezahlt|erhalten|zahlbar|zu zahlen)|zahlbar bar)(?!\p{L})/iu;
+/** „Keine Barzahlung“ meint das Gegenteil. */
+const noCash = /(?<!\p{L})(?:kein|ohne|nicht)\p{L}* (?:\p{L}+ )?(?:barzahlung|in bar)(?!\p{L})|barzahlung[^.\n]{0,25} (?:nicht|ausgeschlossen)(?!\p{L})/iu;
+/** Barzahlungen über 10.000 € sind Betrieben ab dem 10.7.2027 verboten, Art. 80 der Verordnung (EU) 2024/1624, und nicht mehr absetzbar, § 4 Abs. 5 Satz 1 Nr. 14 EStG. Er sagt es schon einen Monat vorher, denn oft liegt die Rechnung da, bevor bezahlt wird. */
+export function bigCash({ kind, supplier, date, grossCents = 0 }: Pick<Receipt, 'kind' | 'supplier' | 'date' | 'grossCents'>, text: string): Pitfall | undefined {
+  if (kind !== 'invoice' || !supplier || !date || date < '2027-06-10' || grossCents <= 1_000_000 || !inCash.test(text) || noCash.test(text)) return undefined;
+  return { key: `bargeld:${supplier.toLowerCase()}:${date}`, topic: 'bargeldgrenze', text: `Auf der Rechnung von ${supplier.replace(/\.$/, '')} über ${euro(grossCents)} steht etwas von Barzahlung. ${date < '2027-07-10' ? 'Ab dem 10. Juli dürfen' : 'Seit dem 10. Juli 2027 dürfen'} Betriebe höchstens 10.000 € in bar bezahlen, auch nicht mehr in mehreren Teilen. Zahlst du mehr in bar, kannst du die Ausgabe nicht absetzen. Überweise den Betrag bitte lieber. Hast du schon bar bezahlt, sprich mit deinem Steuerberater.` };
+}
+
 /** Arbeiten an Gebäuden, so eng gefasst, dass Material und eine Autolackierung nicht dazuzählen. */
 const buildingWork = /(?<!\p{L})(?:bauleistung(?:en)?|(?:maler|dachdecker|dach|fliesen|estrich|putz|trockenbau|maurer|beton|zimmer|abbruch|elektro|installations|dämm|fassaden|pflaster|erd|bau|umbau|ausbau|renovierungs|sanierungs)arbeiten|(?:dach|bad|fassaden|altbau|gebäude)sanierung|(?:elektro|heizungs|sanitär)installation)(?!\p{L})/iu;
 /**

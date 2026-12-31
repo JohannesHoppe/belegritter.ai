@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
 import type { Receipt } from '../src/core/decide.ts';
 import { referencesOf } from '../src/knowledge/sources.ts';
-import { buildingTax, onlyPdf, pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
+import { bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type PitfallFacts } from '../src/core/pitfalls.ts';
 import { topics } from '../src/knowledge/topics.ts';
 
 let count = 0;
@@ -176,4 +176,21 @@ test('an Geschenke denkt er vor Weihnachten, an die Künstlersozialkasse vor dem
   assert.ok(keys({ today: '2027-01-15', advertised: true }).includes('ksk:2027'));
   assert.ok(!keys({ today: '2027-01-15' }).includes('ksk:2027'), 'ohne Werbung im letzten Jahr');
   assert.ok(!keys({ today: '2027-04-01', advertised: true }).includes('ksk:2027'), 'nach dem Stichtag');
+});
+
+test('steht auf einer großen Rechnung etwas von Barzahlung, nennt er rechtzeitig die Grenze ab Juli 2027', () => {
+  const bill = { kind: 'invoice', supplier: 'Gabelstapler Hubmann', date: '2027-06-20', grossCents: 1_428_000 } as const, cash = 'Zahlung in bar bei Abholung.';
+  const before = bigCash(bill, cash)!;
+  assert.match(before.text.replace(/\s/g, ' '), /Gabelstapler Hubmann über 14\.280,00 € .*Ab dem 10\. Juli dürfen.*Steuerberater/);
+  assert.match(bigCash({ ...bill, date: '2027-08-01' }, 'Barzahlung')!.text, /Seit dem 10\. Juli 2027 dürfen/);
+  assert.equal(referencesOf([before.topic]).length, 2);
+  for (const other of [{ grossCents: 1_000_000 }, { date: '2027-05-01' }, { kind: 'creditNote' as const }]) assert.equal(bigCash({ ...bill, ...other }, cash), undefined);
+  for (const text of ['Bitte überweisen Sie den Betrag.', 'Keine Barzahlung.', 'Eine Barzahlung ist leider nicht möglich.', 'Zahlung nicht in bar.', 'Barcode und Barhocker', 'lieferbar']) assert.equal(bigCash(bill, text), undefined, text);
+});
+
+test('der Beitrag fürs Fitnessstudio ist privat, für Angestellte kann er steuerfrei sein', () => {
+  const hint = gym({ kind: 'invoice', supplier: 'Fitness Hantelwerk GmbH' })!;
+  assert.match(hint.text, /Hantelwerk GmbH klingt .*privat.*Angestellten.*50 €.*Steuerberater/);
+  assert.equal(referencesOf([hint.topic]).length, 3);
+  for (const supplier of ['Fitnessgeräte Eisenhart', 'Gymnasium Beispielstadt', 'Hotel Gutenacht', '']) assert.equal(gym({ kind: 'invoice', supplier }), undefined, supplier);
 });

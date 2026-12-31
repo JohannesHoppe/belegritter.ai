@@ -28,7 +28,7 @@ import type { OwnStore } from '../storage/ownStore.ts';
 import { ShareStore } from '../storage/shareStore.ts';
 import { apartFromCompanies, privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
-import { buildingTax, onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
+import { bigCash, buildingTax, gym, onlyPdf, pitfallsFor, type Pitfall } from '../core/pitfalls.ts';
 import { hotelAbroad, saleAbroad } from '../core/tripAbroad.ts';
 import { isDeposit, privateCash } from '../core/cash.ts';
 import { feeAccount, isFee, isWage, loanAccounts, loanParts, taxes } from '../core/withoutReceipt.ts';
@@ -2668,7 +2668,7 @@ export class Workbench {
         this.#receipts.set(row.id, row);
         for (const name of result.receipt.foreignNames ?? []) this.#strangers.add(name);
         const text = texts.ofVoucher(result.receipt.id) ?? '';
-        for (const found of [buildingTax(result.receipt, text, today(), this.#asRead()), hotelAbroad(text, today()), this.#taxFree ? undefined : onlyPdf(result.receipt)]) if (found) this.#onReceipts.set(found.key, found);
+        for (const found of [buildingTax(result.receipt, text, today(), this.#asRead()), bigCash(result.receipt, text), gym(result.receipt), hotelAbroad(text, today()), this.#taxFree ? undefined : onlyPdf(result.receipt)]) if (found) this.#onReceipts.set(found.key, found);
         this.#looked.add(row.id);
         live.note('local', `${row.supplier}: ${row.reason}`, result.did === 'booked' && result.booking.outcome !== 'done' ? 'failed' : result.did === 'asked' ? 'asks' : 'done');
         live.send({ type: 'changed', what: ['receipts', ...(write ? ['questions', 'log'] as const : [])] });

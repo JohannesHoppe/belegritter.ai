@@ -100,6 +100,8 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://amtliche-handbuecher.bundesfinanzministerium.de/ao/2026/Anhaenge/BMF-Schreiben-und-gleichlautende-Laendererlasse/Anhang-33/inhalt.html': { read: '2026-12-30', title: 'Bundesfinanzministerium: Grundsätze für digitale Buchführung (GoBD), Randnummern 130 bis 141' },
   'https://datenbank.nwb.de/Dokument/1077356_11/': { read: '2026-12-30', title: 'Einkommensteuer-Hinweise, H 11: Überweisung und Scheck' },
   'https://www.iww.de/bbp/quellenmaterial/id/72212': { read: '2026-12-30', title: 'Finanzgericht Rheinland-Pfalz, 5 K 1875/10: Zahlung mit Kreditkarte' },
+  'https://www.recht.bund.de/bgbl/1/2026/408/regelungstext.pdf?__blob=publicationFile': { read: '2026-12-31', title: 'Bundesgesetzblatt 2026 I Nr. 408: Jahressteuergesetz 2026, § 4 Abs. 5 Satz 1 Nr. 14 EStG' },
+  'https://eur-lex.europa.eu/eli/reg/2024/1624/oj/deu': { read: '2026-12-31', title: 'Verordnung (EU) 2024/1624, Artikel 80: Grenze für Barzahlungen' },
   'https://www.recht.bund.de/bgbl/1/2026/412/regelungstext.pdf?__blob=publicationFile': { read: '2026-12-30', title: 'Bundesgesetzblatt 2026 I Nr. 412: Kassenpflicht, § 146b Abgabenordnung' },
   'https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html': { read: '2026-12-30', title: 'Bundesfinanzministerium: Fragen und Antworten zur E-Rechnung' },
   'bgb/__622': { read: '2026-12-29' },

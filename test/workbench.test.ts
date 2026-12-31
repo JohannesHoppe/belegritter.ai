@@ -156,6 +156,13 @@ test('zwei neue Rechnungen desselben Handwerkers zählen für die Bauabzugsteuer
   assert.equal(more.length, 0);
 });
 
+test('was auf einem Beleg steht, führt nach dem Lesen zum passenden Hinweis', async (t) => {
+  const { workbench } = await open(t, { ...bakery, waiting: [bill({ supplier: 'Fitness Hantelwerk', address: 'Sportweg 1, 10001 Beispielstadt', iban: 'DE13123456780000012004' }, 3, 'FH-1', 'Mitgliedschaft Dezember', 3000)] });
+  const looked = await workbench.begin({ job: 'previewReceipts' });
+  assert.ok(looked.ok, looked.text);
+  assert.ok((await workbench.pitfalls()).some((p) => p.topic === 'fitnessstudio'));
+});
+
 test('ein echter Fehler bleibt auch nach einem Stopp ein Fehler, und ein Stopp allein ist keiner', async (t) => {
   const refused = await bare(t, async ({ live }) => { live.stop(); throw new LexwareError('Der Schlüssel gilt nicht mehr.', 401); }).run();
   assert.deepEqual([refused.ok, refused.stopped, refused.text], [false, false, 'Der Schlüssel gilt nicht mehr.']);
