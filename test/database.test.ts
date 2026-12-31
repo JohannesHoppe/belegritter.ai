@@ -51,14 +51,15 @@ test('eine Datenbank von jedem früheren Stand lässt sich öffnen und hat danac
 });
 
 test('eine Datenbank vom Stand 26 behält ihren Merkzettel und bekommt die Tabellen für Steuertermine und Bescheide', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-stand-')), path = join(dir, 'belegritter.db');
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await mkdtemp(join(tmpdir(), 'belegritter-stand-')), path = join(dir, 'belegritter.db'), open: { close(): void }[] = [];
+  // Erst schließen, dann löschen, denn Windows löscht keine offene Datei.
+  t.after(() => { for (const store of open) store.close(); return rm(dir, { recursive: true, force: true }); });
   const old = openDatabase(path, settled(mainMigrations, sums.main).slice(0, 26));
   old.prepare('INSERT INTO notes (at, text) VALUES (?, ?)').run('2026-12-30T10:00:00Z', 'Fensterputzer kommt freitags');
   old.close();
 
   const notes = new NoteStore(path), taxes = new OwnStore(path, 'taxes'), papers = new PaperStore(path);
-  t.after(() => { for (const store of [notes, taxes, papers]) store.close(); });
+  open.push(notes, taxes, papers);
   assert.deepEqual(notes.list().map((n) => n.text), ['Fensterputzer kommt freitags']);
   assert.equal(taxes.own, undefined);
   assert.equal(papers.has('income', '2027'), false);
