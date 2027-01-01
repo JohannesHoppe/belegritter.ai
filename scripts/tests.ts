@@ -1,10 +1,13 @@
 /**
  * `npm test`: alle Tests, die kein Testkonto brauchen. `npm run test:betroffen`: nur die Dateien, die von Änderungen seit dem letzten Commit betroffen sind, oder seit einem Stand, der dahinter steht.
- * Höchstens zwei Browser laufen zugleich, sonst bremsen sich die Tests gegenseitig aus. Was ohne Browser auskommt, läuft daneben.
+ * Höchstens zwei Browser laufen zugleich, sonst bremsen sich die Tests gegenseitig aus. Was ohne Browser auskommt, läuft daneben. Ein zweiter Lauf auf demselben Rechner wartet deshalb, bis der erste fertig ist.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { globSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { holdLock } from '../src/storage/lock.ts';
 import { affected } from './affected.ts';
 
 interface Task { name: string; file: string; filter: string[]; browser: boolean }
@@ -43,6 +46,19 @@ try { times = JSON.parse(readFileSync(timesFile, 'utf8')) as Record<string, numb
 const length = ({ name, file }: Task) => times[name] ?? statSync(join(root, file)).size;
 const waiting = files.flatMap(tasksOf).sort((a, b) => length(b) - length(a));
 
+/** Die Sperre gilt für alle Arbeitskopien auf diesem Rechner. Stürzt ein Lauf ab, gibt das Betriebssystem sie frei. */
+async function myTurn(): Promise<{ close(): void }> {
+  for (let told = false; ; told = true) {
+    try { return holdLock(join(tmpdir(), 'belegritter-tests')); } catch (error) { if (!/läuft schon/.test((error as Error).message)) throw error; }
+    if (!told) console.log('Auf diesem Rechner läuft schon ein Testlauf. Dieser hier beginnt, sobald er fertig ist.');
+    await sleep(2000);
+  }
+}
+const turn = waiting.some((task) => task.browser) ? await myTurn() : undefined;
+// Unter hoher Last scheitern Browser-Tests, obwohl das Programm in Ordnung ist.
+const load = loadavg()[0]!, cores = availableParallelism();
+if (load > 1.5 * cores) console.log(`Achtung: Der Rechner ist stark ausgelastet (Last ${load.toFixed(0)} bei ${cores} Kernen). Was jetzt rot wird, bitte später noch einmal prüfen.`);
+
 const total = { pass: 0, fail: 0, skipped: 0 }, red: string[] = [], started = Date.now();
 function run({ name, file, filter }: Task): Promise<void> {
   const begun = Date.now();
@@ -72,6 +88,7 @@ async function lane(browser: boolean): Promise<void> {
   }
 }
 await Promise.all([lane(true), lane(true), lane(false), lane(false)]);
+turn?.close();
 
 mkdirSync(join(root, 'data'), { recursive: true });
 writeFileSync(timesFile, JSON.stringify(times, null, 1));
