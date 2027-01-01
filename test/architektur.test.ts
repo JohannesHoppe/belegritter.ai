@@ -118,6 +118,11 @@ test('Belegritter schreibt keine Logdatei, und nur diese Stellen der Anwendung g
   assert.deepEqual(found.sort(), allowed);
 });
 
+test('fremde PDFs liest nur der abgeschottete Prozess', () => {
+  const readers = files('{src,desktop}/**/*.ts').filter((path) => /from '[^']*\/readPdf\.ts'/.test(readFileSync(join(root, path), 'utf8')));
+  assert.deepEqual(readers, ['src/documents/pdfTextProcess.ts']);
+});
+
 test('ein Weg innerhalb der Anwendung sieht aus wie ein Knopf, und sein Icon zeigt, wohin er führt', async () => {
   let inside = 0, outside = 0;
   for (const path of files('app/src/app/**/*.{html,ts}').filter((f) => !f.endsWith('.spec.ts'))) {
