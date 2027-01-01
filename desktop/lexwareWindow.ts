@@ -13,6 +13,8 @@ function watch(window: BrowserWindow): void {
   // Eine Adresszeile gibt es nicht. Auf wessen Seite der Nutzer sein Passwort eintippt, steht deshalb im Titel.
   window.on('page-title-updated', (event, title) => { event.preventDefault(); const { host } = new URL(contents.getURL()); window.setTitle(host ? `${title} (${host})` : title); });
   contents.setWindowOpenHandler(({ url }) => (/^(https:|blob:|about:blank)/.test(url) ? { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: { width: 1280, height: 900, show: !hidden && !url.includes(besideWork), webPreferences } } : { action: 'deny' }));
+  // Sind auf einer Seite noch Eingaben offen, bliebe Electron ohne ein Wort darauf stehen und ließe sich auch nicht schließen.
+  contents.on('will-prevent-unload', (event) => { event.preventDefault(); });
   contents.on('did-create-window', watch);
 }
 

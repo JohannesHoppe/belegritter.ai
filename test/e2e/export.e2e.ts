@@ -17,7 +17,8 @@ import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 /** Das Protokoll der Festschreibungen, so wie Lexware es zeigt. Eine neue Festschreibung wäre eine Zeile mehr. */
 async function finalized(page: Page): Promise<string> {
   await page.goto('https://app.lexware.de/gov/journalization');
-  await page.getByText(/Es wurden noch keine Daten festgeschrieben|\d+–\d+ von \d+/).first().waitFor({ timeout: 20_000 });
+  // Beim Laden zeigt Lexware kurz „0–0 von 0“. Das ist noch nicht das Protokoll.
+  await page.getByText(/Es wurden noch keine Daten festgeschrieben|[1-9]\d*–\d+ von \d+/).first().waitFor({ timeout: 20_000 });
   const text = await page.locator('body').innerText();
   const at = text.indexOf('Protokoll');
   assert.ok(at >= 0, 'Auf der Seite Festschreibung fehlt das Protokoll.');

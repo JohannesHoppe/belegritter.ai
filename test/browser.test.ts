@@ -58,6 +58,27 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
   if (process.platform !== 'win32') assert.equal((await stat(settings.profileDir)).mode & 0o777, 0o700);
 });
 
+test('offene Eingaben halten ihn nicht auf, weder beim Weitergehen noch beim Schließen', { timeout: 60_000 }, async (t) => {
+  const server = createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end('<input><script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = "x"; });</script>'); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
+  t.after(async () => {
+    server.close();
+    // Scheitert der Test, darf kein Fenster stehen bleiben, das sich nicht schließen lässt.
+    for (const open of browser.context.pages()) await open.evaluate(() => { addEventListener('beforeunload', (e) => { e.stopImmediatePropagation(); }, true); }).catch(() => {});
+    await browser.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const page = browser.context.pages()[0]!;
+  const type = async () => { await page.goto(url); await page.locator('input').click(); await page.keyboard.type('offen'); };
+  await type();
+  await page.goto('about:blank');
+  await type();
+  await browser.close();
+  assert.equal(browser.context.pages().length, 0);
+});
+
 test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein Fenster trotzdem', { timeout: 60_000 }, async (t) => {
   const taken = createServer((_, res) => { res.end('{}'); });
   await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
