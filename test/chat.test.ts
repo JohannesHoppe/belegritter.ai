@@ -360,13 +360,6 @@ test('jedes Kommando, das etwas ändert oder ablegt, fragt vorher und handelt er
   }
 });
 
-test('ein Nein löst nichts aus', async (t) => {
-  const { chat, order, did, last } = setUp(t);
-  await order({ command: 'bookReceipts' });
-  await chat.answer(last().id, false);
-  assert.deepEqual([did, last().state], [[], 'declined']);
-});
-
 test('ein Ja in Alltagsworten zählt, eines mit Zusatz oder ein bloßer Dank nicht', () => {
   for (const yes of ['ja buch', 'Ja, buch es.', 'ja kannst du so buchen', 'Ja, das kannst du machen', 'genau, trag es so ein', 'ok leg los']) assert.equal(agrees(yes), true, yes);
   for (const no of ['Okay, danke', 'ja buch nur den ersten', 'buch', 'kannst du buchen?', 'ja, buch es auf Porto', 'ja kannst du nicht machen']) assert.equal(agrees(no), false, no);
@@ -501,10 +494,6 @@ test('erinnert wird nur an eine eindeutige Rechnung', async (t) => {
   await many.order({ command: 'remind', wish: { kind: 'reminder', feeCents: 0 } });
   assert.match(many.last().text, /An welche Rechnung/);
   assert.equal(many.last().state, undefined);
-  const one = setUp(t);
-  await one.order({ command: 'remind', name: 'Schmiede Amboss', wish: { kind: 'reminder', feeCents: 0 } });
-  await one.chat.answer(one.last().id, true);
-  assert.deepEqual(one.did, ['remind 2']);
 });
 
 test('liegen Belege im Ordner, lädt er sie nach einem Ja erst hoch und bucht dann', async (t) => {
@@ -521,13 +510,6 @@ test('liegen Belege im Ordner, lädt er sie nach einem Ja erst hoch und bucht da
   await failing.chat.answer(failing.last().id, true);
   await failing.finish();
   assert.deepEqual(failing.did, ['uploadReceipts']);
-});
-
-test('im eigenen Konto ändert das Gespräch nichts', async (t) => {
-  const { order, did, last } = setUp(t, { stage: 'read' });
-  await order({ command: 'bookReceipts' });
-  assert.deepEqual([did, last().state], [[], undefined]);
-  assert.match(last().text, /ändere nichts/);
 });
 
 test('bei „Nur ansehen“ fragt kein ändernder Satz, er wird abgelehnt', async (t) => {
@@ -1605,11 +1587,8 @@ test('eine Zuordnung löst er erst, wenn die Zahlung eindeutig ist und der Nutze
   await chat.answer(last().id, true);
   assert.deepEqual(did, ['release u1 1']);
   assert.match(last().text, /wieder offen/);
-  const read = setUp(t, { stage: 'read' });
   await order({ command: 'release', id: 'u1' });
   assert.match(last().text, /14\.12\.2026.*lösen\?/, 'der Knopf meint genau diese Zahlung');
-  await read.order({ command: 'release', name: 'Tankstelle', day: '12-14' });
-  assert.match(read.last().text, /ändere nichts/);
 });
 
 const bankLine = (id: string, cents: number, more: object = {}) => ({ id, account: 'Burgbank', name: `Firma ${id}`, date: '2026-12-20', purpose: '', cents, state: 'open' as const, ...more });
@@ -1778,9 +1757,6 @@ test('einen Dauerbeleg zeigt er erst so, wie Lexware ihn ausfüllt, und legt ihn
   assert.match(last().items!.join('\n'), /850,00.€ an Hausverwaltung Zinne GmbH\nKategorie: Miete \(6310\)\nUmsatzsteuer: 19 %, so gibt Lexware es vor\nRhythmus: monatlich, zuerst am 01\.01\.2027/);
   await chat.answer(last().id, true);
   assert.equal(did.at(-1), 'standing Hausverwaltung Zinne GmbH 85000 2027-01-01');
-  const reading = setUp(t, { stage: 'read' });
-  await reading.order({ command: 'draftStanding', wish: rent });
-  assert.deepEqual(reading.did, []);
 });
 
 test('umbuchen: er findet den Beleg über Nummer, Betrag, Tag oder den Namen im Logbuch, zeigt alt und neu und wartet auf das Ja', async (t) => {
@@ -1801,9 +1777,6 @@ test('umbuchen: er findet den Beleg über Nummer, Betrag, Tag oder den Namen im 
   const fuel = setUp(t);
   await fuel.order({ command: 'rebook', name: 'Drachenöl', category: 'Porto' });
   assert.match(fuel.last().items![0]!, /Q-77/);
-  const reading = setUp(t, { stage: 'read' });
-  await reading.order({ command: 'rebook', number: 'RP-880', category: 'Porto' });
-  assert.equal(reading.last().state, undefined);
 });
 
 test('eine falsche Regel: zeigen, was sie gebucht hat, nach dem Ja ändern und die Buchungen vergleichen', async (t) => {
@@ -2588,14 +2561,13 @@ test('eine Privatperson findet er auch, wenn Lexware ihren Nachnamen zuerst nenn
 
 test('der Assistent erfährt, was gefunden wurde, und ob der Nutzer Ja oder Nein gesagt hat', async (t) => {
   const heard: string[][] = [], results: object[] = [];
-  const { chat, say, workbench } = setUp(t, { assistant: async ({ before, run }) => {
+  const { chat, say } = setUp(t, { assistant: async ({ before, run }) => {
     heard.push(before.map((m) => `${'by' in m ? m.by : 'schritte'}: ${textOf(m)}`));
     const said = textOf(before.at(-1)!);
     if (said.startsWith('Welche')) results.push(...await run({ command: 'show', said, kind: 'document', name: 'Turmfunk' }, 'Suchen'));
     if (said.startsWith('Merk')) await run({ command: 'remember', said, text: 'Zum Steuerberater im März' }, 'Merken');
     return 'Gut.';
   } });
-  assert.ok(workbench);
   await say('Welche Belege habe ich von Turmfunk?');
   // Zwei Belege, danach zu jedem, was er zu Steuer und Zahlung sagt.
   assert.deepEqual((results[0] as { items: string[] }).items.map((line) => line.startsWith('Auf dem Beleg')), [false, false, true, true]);

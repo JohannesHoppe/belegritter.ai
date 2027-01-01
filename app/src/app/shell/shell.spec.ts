@@ -1,8 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import type { Step } from '@protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { connect, get, mount, RUNNING, settle } from '../testing';
-import { LiveAnnouncer } from './live-announcer';
+import { connect, get, mount, settle } from '../testing';
 import { Shell } from './shell';
 
 describe('Rahmen', () => {
@@ -31,23 +29,5 @@ describe('Rahmen', () => {
     expect(switches.length).toBe(1);
     expect(switches[0]?.textContent).toContain(label);
     expect(get('stage').hidden).toBe(!bar);
-  });
-
-  it.each([
-    ['done', 'Fertig. Beleg buchen'],
-    ['failed', 'Fertig. Fehlgeschlagen: Beleg buchen'],
-  ] as const)('sagt am Ende laut an: %s', async (state, text) => {
-    const { events } = connect('work');
-    const step: Step = {
-      id: 1,
-      channel: 'api',
-      state,
-      text: 'Beleg buchen',
-      at: RUNNING.startedAt,
-    };
-    events.activity({ steps: [step] });
-    const fixture = TestBed.createComponent(LiveAnnouncer);
-    await settle(fixture);
-    expect((fixture.nativeElement as HTMLElement).textContent.trim()).toBe(text);
   });
 });

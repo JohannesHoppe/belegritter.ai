@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, globSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
@@ -56,7 +56,6 @@ test('Oberfläche und Landingpage kennen vom Rest nur die Schnittstelle und den 
       assert.ok(to.startsWith(`${own}/`), `${path} benutzt ${to}`);
     }
   }
-  assert.ok(existsSync(join(root, 'src/server/protocol.ts')));
   assert.deepEqual(imports('src/server/protocol.ts'), [], 'die Schnittstelle besteht nur aus Typen');
   assert.deepEqual(['channel', 'wire', 'phone'].map((name) => imports(`src/remote/${name}.ts`)), [[], [], ['./channel.ts', './wire.ts']], 'der Kanal läuft auch im Browser');
 });

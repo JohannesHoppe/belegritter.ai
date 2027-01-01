@@ -12,7 +12,7 @@ import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
 
 const run = String(Date.now()).slice(-7), trigger = { kind: 'user', device: 'desktop' } as const, logbook = new Logbook(':memory:');
 const over = `Zollhaus ${run}`, twice = `Drahtwerk ${run}`, bounced = `Fallgitter ${run}`, cents = 10_000 + Number(run.slice(-4));
-let api: PublicApi, page: Page, workbench: Workbench, close = async () => {}, customer = '';
+let api: PublicApi, page: Page, workbench: Workbench, close = async () => {};
 const invoices: { id: string; number: string }[] = [];
 const now = async (name: string) => (await readTransactions(page)).filter((t) => t.name === name || t.purpose.includes(name)).sort((a, b) => a.date.localeCompare(b.date));
 const attached = async (t: Transaction) => (await readAssignments(page, t)).map((w) => w.replace(/ \(\d+\)/, '')).join(' | ');
@@ -27,8 +27,7 @@ const settle = async (kind: ReturnKind, name: string) => {
 
 before(async () => {
   api = await openTestAccount();
-  const contact = (await api.get<{ content: { id: string; company?: { name: string }; person?: { lastName: string } }[] }>('/contacts?customer=true&size=1')).content[0]!;
-  customer = contact.company?.name ?? contact.person!.lastName;
+  const contact = (await api.get<{ content: { id: string }[] }>('/contacts?customer=true&size=1')).content[0]!;
   const at = '2026-12-10T12:00:00.000+01:00';
   for (let i = 0; i < 2; i++) {
     const { id } = await api.post<{ id: string }>('/invoices?finalize=true', { voucherDate: at, title: 'Rechnung', address: { contactId: contact.id }, totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'gross' }, shippingConditions: { shippingType: 'service', shippingDate: at }, lineItems: [{ type: 'custom', name: 'Beratung', quantity: 1, unitName: 'Stunde', unitPrice: { currency: 'EUR', grossAmount: cents / 100, taxRatePercentage: 19 } }] });
@@ -71,5 +70,4 @@ test('Rücklastschrift: Zuordnung gelöst, Rechnung wieder offen, Gebühr eigens
   const split = await attached(back!);
   assert.match(split, /Durchlaufende Posten/);
   assert.match(split, /Nebenkosten des Geldverkehrs.*3,50 €/);
-  assert.ok(customer);
 });

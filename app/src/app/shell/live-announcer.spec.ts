@@ -16,6 +16,7 @@ it.each([
   ['Ein Schritt läuft', { steps: [step('Bucht', 'running')], running: RUNNING }, 'Bucht'],
   ['läuft ohne Aufgabe', { steps: [step('Übersetzt', 'running')] }, 'Übersetzt'],
   ['ist fertig', { steps: [step('Gebucht', 'done')] }, 'Fertig. Gebucht'],
+  ['ist gescheitert', { steps: [step('Bucht', 'failed')] }, 'Fertig. Fehlgeschlagen: Bucht'],
   ['sagt es schon selbst', { steps: [step('Fertig. 3 Belege.', 'done')] }, 'Fertig. 3 Belege.'],
 ])('Ansage: %s', async (_name, activity, text) => {
   const { events } = connect('work');

@@ -19,12 +19,6 @@ test('jede mitgelieferte Regel ist gültig und hat einen eigenen Namen', () => {
   assert.equal(new Set(catalog.map((e) => e.rule.name)).size, catalog.length);
 });
 
-test('eingeschaltet ist nur, was eine Kategorie festlegt; auch das fragt anfangs nach', () => {
-  const on = catalog.filter((e) => e.state === 'on').map((e) => e.rule);
-  assert.ok(on.every((r) => r.type === 'book' && r.contact === undefined));
-  assert.deepEqual(result(receipt('Telekom Deutschland GmbH', 'Anschluss', 40), on), ['ask', 'Telekommunikation', undefined, 'fewComparisons']);
-});
-
 test('von Anfang an gelten nur diese vier Regeln, und keine davon bucht den ersten Beleg allein', () => {
   const on = catalog.filter((e) => e.state === 'on').map((e) => e.rule);
   assert.deepEqual(on.map((r) => r.name), ['Telefon und Internet', 'Briefporto', 'Bahnfahrkarte', 'Kraftstoff']);

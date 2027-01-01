@@ -756,11 +756,12 @@ test('ein doppelter Beleg ist als solcher gekennzeichnet, gleiche Nummer oder fa
 });
 
 test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere Zweifel bleibt eine eigene Frage', async (t) => {
-  for (const [name, expected] of [['imbiss', undefined], ['baeckerei', undefined]] as const) {
+  let together = 0;
+  for (const name of ['imbiss', 'baeckerei'] as const) {
     const { live, workbench } = await practise(t, { business: businesses[name]! });
     await workbench.begin({ job: 'bookReceipts' });
     const before = workbench.questions(), usual = before.filter((q) => q.asUsual);
-    if (expected !== undefined) assert.equal(usual.length, expected);
+    together += usual.length;
     for (const q of usual) assert.ok(q.doubts.every((d) => /^Bisher steht .* immer unter|^Zu wenig Vergleich|darf noch nicht selbstständig/.test(d)) && !q.fraud && !q.needsMeal, `${name}: ${q.doubts.join()}`);
     if (usual.length === 0) continue;
     const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, assistant: async ({ questions }) => { if (asked++ === 0) await questions.bookUsual(); return 'NICHTS'; } });
@@ -775,6 +776,7 @@ test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere 
     assert.deepEqual(workbench.questions().map((q) => q.id), before.filter((q) => !q.asUsual).map((q) => q.id));
     assert.match(chat.page().messages.at(-1)!.text, usual.length === 1 ? /^Ein Beleg ist gebucht\./ : new RegExp(`^${usual.length} Belege sind gebucht\\.`));
   }
+  assert.ok(together > 0);
 });
 
 test('kam auf der Bank weniger an, als aus der Kasse ging, bucht er die Bank und nennt den Unterschied', async (t) => {

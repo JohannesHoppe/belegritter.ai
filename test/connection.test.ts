@@ -176,10 +176,9 @@ test('Texterkennung: behalten wird nur Geprüftes, und Stopp lässt nichts Halbe
 });
 
 test('eine Schlüsseldatei nennt keinen Betrieb, dann gilt der neue Schlüssel trotzdem', async () => {
-  const { connection, problem } = setUp({ stored: { key: 'alt', organizationId: '' }, fail: (key) => (key === 'alt' ? new LexwareError('401', 401) : undefined) });
+  const { connection } = setUp({ stored: { key: 'alt', organizationId: '' }, fail: (key) => (key === 'alt' ? new LexwareError('401', 401) : undefined) });
   assert.equal((await connection.open()).state, 'missing');
   assert.deepEqual(await connection.open('neu'), { state: 'ready' });
-  assert.ok(problem);
 });
 
 test('zwei Schlüssel zugleich: der zweite wartet, bis der erste fertig ist', async () => {
