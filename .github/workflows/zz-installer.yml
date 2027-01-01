@@ -2,18 +2,22 @@ name: Installer ansehen
 on: { push: { branches: [versuch/installer] } }
 permissions: { contents: read }
 jobs:
-  mac:
-    runs-on: macos-15
+  linux:
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version-file: .nvmrc }
-      - run: npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts && npm run app:bauen && ./scripts/mac/package-dmg.sh dmg
+      - run: npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts && npm run app:bauen && npm run installer
       - run: |
-          mkdir -p bilder; hdiutil attach dist/Belegritter.dmg; sleep 2; V=$(ls -d /Volumes/Belegritter*); ls -la "$V"; open "$V"; sleep 6
-          for m in false true; do osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $m"; sleep 4; screencapture -x bilder/mac-$m.png; done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with: { name: bilder-mac, path: bilder, retention-days: 7 }
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+          ls -la dist; dpkg-deb -I dist/Belegritter.deb
+          sudo apt-get install -y ./dist/Belegritter.deb
+          ls -la /opt/Belegritter/belegritter /usr/bin/belegritter /etc/apparmor.d/belegritter /usr/share/applications/belegritter.desktop; cat /usr/share/applications/belegritter.desktop
+          export BELEGRITTER_PROGRAMM=/opt/Belegritter/belegritter
+          xvfb-run -a npm run test:start
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run -a npm run test:koppeln
+          sudo apt-get remove -y belegritter
