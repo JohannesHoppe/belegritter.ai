@@ -38,12 +38,12 @@ const profitLimit = 80 * thousand;
 const deductionLimit = 200 * thousand;
 /** Darunter lohnt sich der Hinweis auf offene Rechnungen nicht. */
 const worthPaying = 50_000;
-/** Darunter fällt kaum Einkommensteuer an, denn der Grundfreibetrag liegt 2026 bei 12.348 € (§ 32a EStG). */
+/** Darunter fällt kaum Einkommensteuer an, denn der Grundfreibetrag liegt seit 2026 bei 12.348 € (§ 32a EStG). */
 const worthTaxing = 15 * thousand;
 /** Freibetrag der Gewerbesteuer, § 11 GewStG. */
 const tradeTaxFree = 2_450_000;
-/** So viel vom Einkommen verlangt eine gesetzliche Kasse mindestens, mit Abstand nach unten. Mehr als die Bemessungsgrenze zählt nicht, 2026 sind das 5.812,50 € im Monat. */
-const healthShare = 0.1, healthCapCents = 580_000;
+/** So viel vom Einkommen verlangt eine gesetzliche Kasse mindestens, mit Abstand nach unten. Mehr als die Bemessungsgrenze zählt nicht, 2027 sind das 6.375 € im Monat (§ 3 SVBezGrV 2027). */
+const healthShare = 0.1, healthCapCents = 630_000;
 /** „Im Wesentlichen nur für einen Auftraggeber“ heißt in der Praxis fünf Sechstel der Einnahmen. */
 const oneCustomer = 5 / 6;
 

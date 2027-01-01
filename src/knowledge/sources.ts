@@ -81,7 +81,11 @@ export const sources: Readonly<Record<string, Source>> = {
   'gewstg/__19': { read: '2026-12-27' },
   'gewstg/__2': { read: '2026-12-27' },
   'sgb_5/__10': { read: '2026-12-27' },
-  'sgb_5/__240': { read: '2026-12-27' },
+  'sgb_5/__240': { read: '2027-01-01' },
+  'sgb_5/__243': { read: '2027-01-01' },
+  'svbezgrv_2027/__1': { read: '2027-01-01' },
+  'svbezgrv_2027/__3': { read: '2027-01-01' },
+  'https://www.bundesgesundheitsministerium.de/presse/pressemitteilungen/zusatzbeitragssatz-gkv-2027-festgelegt': { read: '2027-01-01', title: 'Bundesgesundheitsministerium: Zusatzbeitragssatz 2027' },
   'sgb_5/__5': { read: '2026-12-27' },
   'sgb_6/__190a': { read: '2026-12-27' },
   'sgb_6/__2': { read: '2026-12-27' },
@@ -123,7 +127,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html': { read: '2026-12-30', title: 'Bundesfinanzministerium: Fragen und Antworten zur E-Rechnung' },
   'bgb/__622': { read: '2026-12-29' },
   'svev/__1': { read: '2026-12-29' },
-  'svev/__2': { read: '2026-12-29' },
+  'svev/__2': { read: '2027-01-01' },
   'bgb/__623': { read: '2026-12-29' },
   'bgb/__670': { read: '2026-12-29' },
   'burlg/__7': { read: '2026-12-29' },
@@ -235,7 +239,7 @@ export const sources: Readonly<Record<string, Source>> = {
   '548006-umgang-mit-fehlermeldungen-bei-der-ubertragung-von-xrechnungen': { read: '2026-12-26', title: 'Umgang mit Fehlermeldungen bei der Übertragung von XRechnungen' },
 };
 
-const laws: Record<string, string> = { ao_1977: 'AO', aoeg_1977: 'EGAO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', milog: 'MiLoG', milov5: 'MiLoV5', schwarzarbg_2004: 'SchwarzArbG', sgb_1: 'SGB I', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
+const laws: Record<string, string> = { ao_1977: 'AO', aoeg_1977: 'EGAO', aufag: 'AAG', bgb: 'BGB', burlg: 'BUrlG', de_v: 'DEÜV', estg: 'EStG', gewo: 'GewO', gewstg: 'GewStG', ihkg: 'IHKG', inso: 'InsO', ksvg: 'KSVG', milog: 'MiLoG', milov5: 'MiLoV5', schwarzarbg_2004: 'SchwarzArbG', sgb_1: 'SGB I', sgb_4: 'SGB IV', sgb_5: 'SGB V', sgb_6: 'SGB VI', svbezgrv_2027: 'SVBezGrV 2027', svev: 'SvEV', ustdv_1980: 'UStDV', ustg_1980: 'UStG', versstg: 'VersStG' };
 const kindOf = (id: string) => id.startsWith('intern/') ? 'own' : id.startsWith('https://') ? 'page' : /^\d/.test(id) ? 'help' : 'law';
 /** Am meisten zählt das Gesetz, dann Lexware selbst, dann andere öffentliche Seiten. */
 const order = ['law', 'help', 'page', 'own'];
