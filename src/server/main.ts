@@ -1,6 +1,6 @@
 /** Startet Belegritter mit Oberfläche. Den API-Schlüssel verwahrt die Desktop-Hülle; ohne sie kann BELEGRITTER_KEY_FILE eine Datei nennen, in der er steht. */
 import { explain } from '../core/words.ts';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile as readText } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { localChoices, usualServers, withRoom } from '../agent/localModel.ts';
@@ -47,6 +47,7 @@ import { LexwareWindow } from './lexwareWindow.ts';
 import { Knock } from './knock.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, practiceBusiness, type Practice } from './practice.ts';
+import { NewVersion } from './newVersion.ts';
 import { phoneAddresses, Phones } from './phones.ts';
 import { memoryPhones } from './phoneStore.ts';
 import { Postbox } from './postbox.ts';
@@ -85,6 +86,8 @@ try {
   const requests = new RequestStore(path), prompts = new OwnStore(path, 'prompt'), folders = new OwnStore(path, 'inbox'), business = new OwnStore(path, 'business'), company = new OwnStore(path, 'company'), tariff = new OwnStore(path, 'tariff'), license = new OwnStore(path, 'license'), ports = new OwnStore(path, 'port'), taxes = new OwnStore(path, 'taxes'), about = new AboutStore(business);
   const usualInbox = settings.trial ? `${defaultInbox()}-Testkonto` : defaultInbox(), inboxNow = () => env.BELEGRITTER_ORDNER ?? folders.own ?? usualInbox;
   const subscription = new Subscription({ store: license, shop: shopFrom(env), today });
+  // Wer aus dem Quelltext arbeitet, holt sich Neues mit Git.
+  const newVersion = shell ? new NewVersion({ current: (JSON.parse(await readText(join(import.meta.dirname, '..', '..', 'package.json'), 'utf8')) as { version: string }).version, changed: () => live.send({ type: 'changed', what: ['overview'] }) }) : undefined;
   const thinker = new Thinker({
     access, requests, prompts, today, fixed: fixedMind(env), local: { choices: () => localChoices(localServers), withRoom }, changed: () => live.send({ type: 'changed', what: ['assistant', 'questions'] }),
     build: (mind, ledger) => {
@@ -108,7 +111,7 @@ try {
   // Ohne die Verschlüsselung des Betriebssystems gelten Kopplungen nur bis zum Beenden.
   const phones = new Phones({ addresses: phoneAddresses(env), store: shell && !env.BELEGRITTER_KEY_FILE ? shellPhones(shell) : memoryPhones(), changed: () => live.send({ type: 'changed', what: ['phones'] }) });
   const workbench = watch(new Workbench({
-    ...stores, company, taxes, papers, tariff, subscription, shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
+    ...stores, company, taxes, papers, tariff, subscription, ...(newVersion ? { newVersion } : {}), shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());
       if (chosen) folders.own = await folderIn(chosen);
     } : undefined, api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),
@@ -157,7 +160,7 @@ try {
   // Tests stellen den Takt mit 0 ab, damit ihnen nichts dazwischenkommt.
   const everyMs = Number(env.BELEGRITTER_TAKT_MINUTEN ?? 60) * 60_000;
   const rhythm = new Rhythm({ store: rhythmStore, chat, live, everyMs, subscription, workbench: () => (connection.ready && !practice ? workbench : undefined) });
-  if (everyMs > 0) rhythm.start();
+  if (everyMs > 0) { rhythm.start(); newVersion?.start(); }
   // Das Fenster soll sofort da sein. Die Oberfläche fragt nach dem Stand und wartet so lange.
   void connection.open();
   void postbox.open();
@@ -183,6 +186,7 @@ try {
   else console.log(`Der Belegritter läuft. Öffne diese Adresse in deinem Browser:\n${url}\nBeenden mit Strg+C.`);
   const end = async () => {
     rhythm.stop();
+    newVersion?.stop();
     clearInterval(knocking);
     // Vor allem anderen, damit ein entferntes Handy auch dann draußen bleibt, wenn der Rest noch dauert.
     await phones.end();

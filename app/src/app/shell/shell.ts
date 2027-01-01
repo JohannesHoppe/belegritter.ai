@@ -23,6 +23,7 @@ import { readStored, writeStored } from '../shared/device-storage';
 import { UiBreakpoints } from '../ui/breakpoints';
 import { LiveAnnouncer } from './live-announcer';
 import { LivePanel } from './live-panel';
+import { NewVersion } from './new-version';
 import { RecordingBar } from './recording-bar';
 import { ShellState } from './shell-state';
 import { StageBar } from './stage-bar';
@@ -49,6 +50,7 @@ interface NavSection {
     MatIconModule,
     LiveAnnouncer,
     LivePanel,
+    NewVersion,
     RecordingBar,
     StageBar,
     StageSwitch,
@@ -69,6 +71,10 @@ export class Shell {
   readonly working = computed(() => this.books.stage() === 'work');
   readonly subscription = computed(() => this.books.overview.value()?.subscription);
   readonly tariff = computed(() => this.books.overview.value()?.tariff);
+  /** Installieren geht nur am Rechner. */
+  readonly newVersion = computed(() =>
+    this.onPhone ? undefined : this.books.overview.value()?.newVersion,
+  );
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
 
   readonly navOpen = signal(false);

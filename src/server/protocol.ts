@@ -87,6 +87,8 @@ export interface Overview {
   tariff?: string;
   /** Kurz vor dem Ende der Testzeit und danach. `month` und `year` sind die Bezahlseiten, `ordered` heißt: Der Nutzer hat eine davon schon geöffnet. */
   subscription?: { text: string; over: boolean; month: string; year: string; ordered: boolean };
+  /** Es gibt eine neuere Version des Belegritters. `urgent`: Darunter ist ein Sicherheitsupdate. */
+  newVersion?: { version: string; urgent: boolean };
   /** Alles, was noch auf Erledigung wartet. Ein Beleg mit offener Rückfrage zählt nur bei den Rückfragen. Danach richtet sich die Größe des Bürokratiemonsters. */
   open: { receipts: number; questions: number; /** So viele davon nennen eine fremde Bankverbindung. */ fraud?: number; transactions: number; /** Ungebuchte Belege, um die sich der Nutzer selbst kümmert. Sie zählen beim Monster nicht mit. */ left: number };
   /** Ob er die Umsätze seit dem Start schon gelesen hat. Vorher sagt eine 0 nichts. */

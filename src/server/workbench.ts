@@ -26,6 +26,7 @@ import { isStale, storedFacts, type CompanyFacts, type StoredFacts } from '../co
 import { readCompanyFacts } from '../lexware/companyFacts.ts';
 import { storedTariff, tariffIsStale, tariffWarning, type StoredTariff } from '../core/tariff.ts';
 import { readTariff } from '../lexware/tariff.ts';
+import type { NewVersion } from './newVersion.ts';
 import type { Subscription } from './subscription.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
 import { ShareStore } from '../storage/shareStore.ts';
@@ -171,6 +172,8 @@ export interface Tools {
   shares?: ShareStore;
   /** Testzeit und Abo. Fehlt es, etwa im Übungsbetrieb, ist nichts begrenzt. */
   subscription?: Subscription;
+  /** Ob es eine neuere Version gibt. Fehlt es, sieht er nicht nach. */
+  newVersion?: Pick<NewVersion, 'found'>;
   /** Wirft, wenn sich auf diesem Rechner noch keine Belege lesen lassen. */
   checkReading: () => void;
   loadReading: () => Promise<void>;
@@ -429,7 +432,7 @@ export class Workbench {
     const untraced = this.#transactionsRead ? [...Map.groupBy(owing.filter((e) => how(e) === 'paid'), (e) => e.name)] : [];
     const [rests, whole] = [true, false].map((rest) => bills.filter((e) => (e.openCents ?? 0) < Math.abs(e.grossCents) === rest)) as [Entry[], Entry[]], owed = (e: Entry) => `${[e.name, e.number].filter(Boolean).join(', ')}: ${euro(e.openCents ?? 0)}`;
     return {
-      stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}), ...(this.#tools.subscription?.notice ? { subscription: this.#tools.subscription.notice } : {}),
+      stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}), ...(this.#tools.subscription?.notice ? { subscription: this.#tools.subscription.notice } : {}), ...(this.#tools.newVersion?.found ? { newVersion: this.#tools.newVersion.found } : {}),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: asks.length, ...(fraud > 0 ? { fraud } : {}), transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
       toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, late: this.#late(whole), missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
