@@ -13,6 +13,8 @@ import { MatIconModule } from '@angular/material/icon';
   imports: [MatDialogModule, MatButtonModule, MatIconModule],
   templateUrl: './ui-sheet-frame.html',
   styleUrl: './ui-sheet-frame.scss',
+  // Ohne diese Zeile zeigt der Browser den Titel zusätzlich als Hinweis unter der Maus.
+  host: { '[attr.title]': 'null' },
 })
 export class UiSheetFrame {
   private readonly ref = inject(MatDialogRef, { optional: true });
