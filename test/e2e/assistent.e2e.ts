@@ -111,12 +111,12 @@ function foundFor(order: Order): string {
 }
 
 /** Führt nichts aus, sondern merkt sich die Aufträge. `found` ist, was eine Suche findet. */
-async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string, _topics?: readonly string[]) => {}, invented = [] as string[], open = '', business = '', mutes = undefined as Reach['mutes'] } = {}): Promise<string> {
+async function ordersFor(text: string, { found = undefined as string | undefined, doubts = [] as OpenDoubt[], categories = ['Porto', 'Telekommunikation', 'Büromaterial', 'Miete', 'Bewirtung', 'Wareneinkauf'], lack = undefined as Shown | undefined, heard = (_answer: string, _topics?: readonly string[]) => {}, invented = [] as string[], open = '', talked = [] as Parameters<Assistant>[0]['before'], business = '', mutes = undefined as Reach['mutes'] } = {}): Promise<string> {
   const ran: string[] = [];
   const topics: string[] = [];
   const answer = await assistant({
     found: (names) => { topics.push(...names); },
-    today: '2026-12-26', business, ...(mutes ? { mutes } : {}), before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), { by: 'user', text }], aliases: new Aliases(), relearn: async () => {}, said: () => text, signal: AbortSignal.timeout(120_000),
+    today: '2026-12-26', business, ...(mutes ? { mutes } : {}), before: [...(open ? [{ by: 'user' as const, text: 'Buch die neuen Belege' }, { by: 'ritter' as const, text: open }] : []), ...talked, { by: 'user', text }], aliases: new Aliases(), relearn: async () => {}, said: () => text, signal: AbortSignal.timeout(120_000),
     run: async (order: Order, _title, unheard = []) => {
       invented.push(...unheard);
       ran.push(JSON.stringify({ ...order, said: undefined }));
@@ -160,6 +160,21 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     if (process.env.BELEGRITTER_ANTWORTEN) console.log(question, ran, answer);
     // Hat er etwas gezeigt, wiederholt er es nicht. Hat er nur nachgesehen, sagt er es.
     if (/^NICHTS/.test(answer)) assert.equal(shown.filter((l) => !/"remind"/.test(l)).length, 1, shown.join()); else assert.deepEqual(shown.filter((l) => !/"remind"/.test(l)), [], answer);
+  });
+  for (const question of ['Was hast du heute gemacht?', 'Was hast du heute alles gebucht?']) test(`was er getan hat, liest er im Logbuch nach, nicht im Gespräch: ${question}`, async () => {
+    // Hat er eben selbst etwas erledigt, liegt es nahe, nur davon zu erzählen.
+    const used = (id: string, toolName: string, input: object, ergebnis: object[]) => ({ steps: [
+      { role: 'assistant' as const, content: [{ type: 'tool-call' as const, toolCallId: id, toolName, input }] },
+      { role: 'tool' as const, content: [{ type: 'tool-result' as const, toolCallId: id, toolName, output: { type: 'json' as const, value: { ergebnis } as never } }] },
+    ] });
+    const ran = await ordersFor(question, { talked: [
+      { by: 'user', text: 'Ordne die Zahlungen zu' }, { by: 'ritter', text: 'Fertig. Eine Zahlung habe ich zugeordnet, sie war eindeutig. 260 sind noch offen.' },
+      { by: 'user', text: 'Ich habe 200 € abgehoben und in die Kasse gelegt' },
+      used('a', 'geld_zwischen_konten', { richtung: 'in die Kasse', betrag: 200 }, [{ text: 'Soll ich 200,00 € als Umbuchung von der Bank in die Kasse buchen?', stand: 'wartet auf das Ja des Nutzers' }]),
+      { by: 'user', text: '(Antwort auf diese Frage: Ja)' },
+      used('b', 'ergebnis_abholen', {}, [{ text: 'Die Umbuchung ist gebucht und steht auch in der Kasse.', stand: 'steht schon genau so im Gespräch, sag es nicht noch einmal' }]),
+    ] });
+    assert.match(ran, /"recallWork","days":\{"from":"2026-12-26","to":"2026-12-26"\}/);
   });
   /** Alles, was in Lexware etwas ändern würde. */
   const changesIn = (ran: string) => ran.split('\n').filter((l) => l.startsWith('{"command"') && ['write', 'keep'].includes(commands[(JSON.parse(l) as { command: keyof typeof commands }).command].effect));

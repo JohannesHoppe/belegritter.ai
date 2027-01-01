@@ -98,7 +98,8 @@ after(async () => {
 const step = (name: string, work: () => Promise<void>) => test(name, async (t) => {
   try { await work(); } catch (error) {
     const seen = async (id: string) => (await page.getByTestId(id).innerText({ timeout: 2000 }).catch(() => '')).slice(0, 2500);
-    t.diagnostic(`Schritte:\n${await seen('live-steps')}\nUmsätze:\n${await seen('transactions')}`);
+    const talk = (await page.getByRole('log').innerText({ timeout: 2000 }).catch(() => '')).slice(-2500);
+    t.diagnostic(`Schritte:\n${await seen('live-steps')}\nUmsätze:\n${await seen('transactions')}\nGespräch:\n${talk}`);
     throw error;
   }
 });
@@ -114,6 +115,15 @@ async function say(text: string): Promise<void> {
   await page.getByTestId('chat-text').fill(text);
   await page.getByTestId('chat-send').click();
   await page.getByTestId('chat-user').getByText(text).last().waitFor();
+}
+/** Stellt eine Frage und liest die Antwort darauf. */
+async function ask(text: string): Promise<string> {
+  await openChat(page);
+  const answers = page.getByTestId('chat-ritter'), before = await answers.count();
+  await say(text);
+  await answers.nth(before).waitFor({ timeout: 120_000 });
+  await idle();
+  return (await answers.allInnerTexts()).slice(before).join('\n');
 }
 /** Gibt im Gespräch einen Auftrag wie ein Knopf. Welche gerade zu sehen sind, hängt vom Stand des Kontos ab. */
 async function press(name: PressName): Promise<void> {
@@ -162,7 +172,7 @@ step('Umsätze: Zahlung verknüpfen, Privates bestätigen, fehlenden Beleg sehen
   await (await row('transactions', cinema)).waitFor({ state: 'detached', timeout: 90_000 });
   await press('linkTransactions');
   await page.getByRole('log').getByTestId('chat-yes').click();
-  await page.getByTestId('chat-ritter').last().getByText(/Zahlung(en)? .*eindeutig/).waitFor({ timeout: 240_000 });
+  await page.getByTestId('chat-ritter').last().getByText(/Fertig\. .*eindeutig/).waitFor({ timeout: 240_000 });
   await press('openInvoices');
   await page.getByTestId('chat-ritter').last().getByText(/offen, zusammen/).waitFor({ timeout: 60_000 });
   await page.getByTestId('nav-umsaetze').click();
@@ -211,24 +221,12 @@ step('Monatsprüfung: nennt genau die Belege, die Lexware als ungeprüft führt'
 });
 
 step('F1 und F2: im Gespräch nach dem Logbuch fragen', async () => {
-  const answerWith = (text: string | RegExp) => page.getByTestId('chat-ritter').filter({ hasText: text }).last();
-  let answer = answerWith(/./);
-  await say('Was hast du heute gemacht?');
-  answer = answerWith(`${receipt.number}.pdf: hochgeladen`);
-  await answer.waitFor({ timeout: 60_000 });
-  const today = await answer.innerText();
-  for (const text of [`Nr. ${receipt.number}, 39,90 €: ohne Kategorie → Telekommunikation`, 'offen → bezahlt', `${cinema}, -18,50 €: ohne Beleg`]) assert.ok(today.includes(text), `Es fehlt „${text}“ in:\n${today}`);
-  await say(`Warum ist die Rechnung ${receipt.number} Telekommunikation?`);
-  answer = answerWith('Das hast du mir bestätigt');
-  await answer.waitFor({ timeout: 60_000 });
-  assert.match(await answer.innerText(), new RegExp(`Nr\\. ${receipt.number}.*Telekommunikation`));
-  // Den Beleg und das Private hat der Nutzer bestätigt. Welche Zahlung zu welchem Beleg gehört, hat Belegritter allein entschieden.
-  await say('Was hast du heute allein gebucht?');
-  answer = answerWith(/habe ich allein .* gemacht/);
-  await answer.waitFor({ timeout: 60_000 });
-  const alone = await answer.innerText();
-  assert.ok(alone.includes(receipt.number) && alone.includes('offen → bezahlt'), alone);
-  for (const text of [cinema, 'ohne Kategorie →']) assert.ok(!alone.includes(text), `„${text}“ hat der Nutzer bestätigt:\n${alone}`);
+  // Das Modell antwortet in eigenen Worten oder zeigt die Liste aus dem Logbuch. Die Tatsachen müssen in beiden Fällen stimmen.
+  const says = (answer: string, ...facts: (string | RegExp)[]) => { for (const fact of facts) assert.ok(typeof fact === 'string' ? answer.includes(fact) : fact.test(answer), `Es fehlt „${fact}“ in:\n${answer}`); };
+  says(await ask('Was hast du heute gemacht?'), /Turmfunk/, /hochgeladen/, 'Telekommunikation', '39,90', 'Kino', '18,50', /privat/i, withdrawnText.replace(/ €$/, ''));
+  says(await ask(`Warum ist die Rechnung ${receipt.number} Telekommunikation?`), 'Telekommunikation', /bestätigt/);
+  // Auch die Zahlung stand mit Namen in der Frage, zu der er Ja gesagt hat.
+  says(await ask('Was hast du heute allein gebucht?'), /nichts/i);
 });
 
 step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {

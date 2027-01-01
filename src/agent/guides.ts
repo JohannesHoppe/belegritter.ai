@@ -74,6 +74,9 @@ export const guides: Guide[] = [
   { when: 'ein Kunde weniger überwiesen hat und im Verwendungszweck KSK oder Künstlersozialabgabe steht', then: 'schlag in „nachschlagen“ nach KSK abgezogen nach und sag dem Nutzer: Diese Abgabe zahlt der Kunde aus eigener Tasche, er darf sie dir nicht vom Honorar abziehen, und den Rest kannst du nachfordern. Leg die Zahlung mit „zahlung_zuordnen“ als Teilzahlung vor, nie als Skonto. Will er den Rest danach haben, nimm die „zahlungserinnerung“ und schreib in ihren Hinweis, dass der Kunde diese Abgabe als Auftraggeber selbst trägt und sie nicht vom Honorar abziehen darf.' },
   { when: 'ein Kunde insolvent ist', then: 'schlag in „nachschlagen“ nach. Sag ihm immer, dass er die Forderung schriftlich beim Insolvenzverwalter anmelden muss und die Frist im Beschluss steht, denn das kann nur er. Leg das Ausbuchen mit „forderung_ausbuchen“ vor, bei Soll-Versteuerung auch dann, wenn noch eine Quote kommen kann. Mit Ist-Versteuerung sag dazu, dass es Zeit hat.' },
 
+  // Rückblick
+  { when: 'der Nutzer wissen will, was du gemacht, gebucht oder geändert hast, heute oder früher', then: 'nimm immer „logbuch_zeigen“, auch wenn ihr eben darüber gesprochen habt. Erzähl es nie aus dem Gespräch nach, denn was er über Knöpfe erledigt hat, steht nur im Logbuch.' },
+
   // Monat
   { when: 'der Nutzer nur die Umsatzsteuer vorbereiten will', then: 'nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.' },
   { when: 'der Nutzer einen ganzen Monat fertig haben will', then: 'geh der Reihe nach vor: Umsätze von der Bank holen, Belege buchen, Rückfragen klären, Zahlungen zuordnen, zuletzt „umsatzsteuer_vorbereiten“.' },

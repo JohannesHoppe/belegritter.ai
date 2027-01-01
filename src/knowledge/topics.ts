@@ -433,7 +433,7 @@ export const topics = {
   },
   beleg_berichtigen: {
     title: 'Einen gebuchten Beleg zurücknehmen, berichtigen oder stornieren',
-    text: 'Ein gebuchter Beleg, der noch nicht festgeschrieben und nicht exportiert ist, lässt sich löschen: erst die Zahlung lösen, dann den Beleg in Lexware mit dem Stift öffnen und speichern, er ist danach Entwurf, und den Entwurf mit dem Papierkorb löschen. Ist er festgeschrieben, geht das nicht mehr. Stimmt nur eine Angabe nicht, öffnet der Stift „Berichtigen“: Lexware storniert den alten Beleg und legt eine Kopie zum Ändern an. Ist er ganz hinfällig, storniert ihn der Papierkorb mit einem Grund. In beiden Fällen bleibt der alte Beleg als storniert sichtbar, zugeordnete Zahlungen werden frei und sind neu zuzuordnen.',
+    text: 'Ein gebuchter Beleg, der noch nicht festgeschrieben und nicht exportiert ist, lässt sich löschen: erst die Zahlung lösen, dann den Beleg in Lexware mit dem Stift öffnen und speichern, er ist danach Entwurf, und den Entwurf mit dem Papierkorb löschen. Ein festgeschriebener Beleg wird stattdessen storniert, das geht selbst in Lexware. Ist er ganz hinfällig, storniert ihn der Papierkorb mit einem Grund. Stimmt nur eine Angabe nicht, öffnet der Stift „Berichtigen“: Lexware storniert den alten Beleg und legt eine Kopie zum Ändern an. In beiden Fällen bleibt der alte Beleg als storniert sichtbar, zugeordnete Zahlungen werden frei und sind neu zuzuordnen.',
     sources: ['548200-rechnungen-und-entwurfe-in-lexware-office-loschen', '548776-wie-berichtige-ich-einen-beleg'],
   },
   steuer_ruecklage: {

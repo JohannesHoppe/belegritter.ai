@@ -6,5 +6,5 @@ import type { Page } from 'playwright-core';
  */
 export async function openChat(page: Page): Promise<void> {
   await page.getByTestId('nav-gespraech').click();
-  await page.locator('app-chat-input.composer textarea.ng-untouched').waitFor();
+  await page.locator('app-chat-input.composer textarea:is(.ng-untouched, .ng-touched)').waitFor();
 }
