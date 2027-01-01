@@ -325,10 +325,10 @@ test('ein großer Beleg darf im langsamen Netz länger brauchen, auch wenn der N
   (await connect(undefined, own)).close();
   const [room, shared] = host.pair().split('.') as [string, string];
   let ended = false;
-  const slow: typeof fetch = async (url, init) => { if (typeof init?.body === 'string' && init.body.length > 10_000) await sleep(300); return fetch(url, init); };
-  const line = await PhoneLine.open({ relay: address, computer: { room, shared }, own, name: 'iPhone', fetch: slow, patience: { silent: 60_000, send: 100, check: 100 }, ended: () => { ended = true; } });
+  const slow: typeof fetch = async (url, init) => { if (typeof init?.body === 'string' && init.body.length > 10_000) await sleep(1500); return fetch(url, init); };
+  const line = await PhoneLine.open({ relay: address, computer: { room, shared }, own, name: 'iPhone', fetch: slow, patience: { silent: 60_000, send: 500, check: 500 }, ended: () => { ended = true; } });
   const upload = line.request('/api/inbox?name=beleg.pdf', { method: 'POST', body: new Uint8Array(400_000) });
-  await sleep(50);
+  await sleep(250);
   await line.check(line.request('/api/visible', { method: 'POST', body: new TextEncoder().encode('true') }));
   assert.equal((await upload).status, 200);
   assert.deepEqual([got, ended], [400_000, false]);
