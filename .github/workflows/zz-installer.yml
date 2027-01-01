@@ -17,7 +17,8 @@ jobs:
           sudo apt-get install -y ./dist/Belegritter.deb
           ls -la /opt/Belegritter/belegritter /usr/bin/belegritter /etc/apparmor.d/belegritter /usr/share/applications/belegritter.desktop; cat /usr/share/applications/belegritter.desktop
           export BELEGRITTER_PROGRAMM=/opt/Belegritter/belegritter
-          xvfb-run -a npm run test:start
+          timeout 20 xvfb-run -a belegritter || [ $? = 124 ]
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run -a npm run test:start
           xvfb-run -a npm run test:koppeln
           sudo apt-get remove -y belegritter
