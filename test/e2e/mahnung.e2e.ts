@@ -8,6 +8,7 @@ import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
+import { readCustomers } from '../../src/lexware/readBooks.ts';
 
 const run = String(Date.now()).slice(-7), logbook = new Logbook(':memory:');
 const cents = 10_000 + Number(run.slice(-4)), at = '2026-12-01T12:00:00.000+01:00';
@@ -15,7 +16,7 @@ let api: PublicApi, page: Page, workbench: Workbench, close = async () => {}, in
 
 before(async () => {
   api = await openTestAccount();
-  const contact = (await api.get<{ content: { id: string }[] }>('/contacts?customer=true&size=1')).content[0]!;
+  const contact = (await readCustomers(api)).find((c) => c.country === 'DE')!;
   ({ id: invoice } = await api.post<{ id: string }>('/invoices?finalize=true', { voucherDate: at, title: 'Rechnung', address: { contactId: contact.id }, totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'gross' }, paymentConditions: { paymentTermLabel: 'Sofort fällig', paymentTermDuration: 1 }, shippingConditions: { shippingType: 'service', shippingDate: at }, lineItems: [{ type: 'custom', name: 'Ware', quantity: 1, unitName: 'Stück', unitPrice: { currency: 'EUR', grossAmount: cents / 100, taxRatePercentage: 19 } }] }));
   ({ page, workbench, close } = await openRealWorkbench(api, logbook));
 });

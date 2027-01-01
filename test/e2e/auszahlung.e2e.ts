@@ -6,6 +6,7 @@ import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
+import { readCustomers } from '../../src/lexware/readBooks.ts';
 
 const run = String(Date.now()).slice(-7), logbook = new Logbook(':memory:');
 const shop = `Marktplatz ${run}`, at = '2026-12-10T12:00:00.000+01:00', cents = 10_000 + Number(run.slice(-4));
@@ -22,7 +23,7 @@ const settle = async (provider: string, numbers: string[], tax: 'with' | 'withou
 
 before(async () => {
   api = await openTestAccount();
-  const contact = (await api.get<{ content: { id: string }[] }>('/contacts?customer=true&size=1')).content[0]!;
+  const contact = (await readCustomers(api)).find((c) => c.country === 'DE')!;
   const written = (title: string, gross: number) => ({ voucherDate: at, title, address: { contactId: contact.id }, totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'gross' }, lineItems: [{ type: 'custom', name: 'Ware', quantity: 1, unitName: 'Stück', unitPrice: { currency: 'EUR', grossAmount: gross / 100, taxRatePercentage: 19 }, discountPercentage: 0 }] });
   const number = async (path: string) => (await api.get<{ voucherNumber: string }>(path)).voucherNumber;
   for (const gross of [cents, cents + 1, cents + 2]) {
