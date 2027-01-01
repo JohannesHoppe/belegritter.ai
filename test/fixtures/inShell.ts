@@ -11,6 +11,8 @@ import { lexwareIn } from '../../src/server/lexwareLine.ts';
 import type { LexwareShown, Place } from '../../src/server/protocol.ts';
 import { removeWaiting } from './removeFolder.ts';
 
+let running = 0;
+
 /** Ab hier öffnet `openBrowser` Lexware in der Hülle statt in Chrome. Mit `watched` arbeitet er immer in der Seite, die der Nutzer vor sich hat, auch wo der Test sie nicht braucht. */
 export async function inShell(watched = false): Promise<{ place(place: Place | null): void; click(x: number, y: number): void; closeExtra(): void; lock(locked: boolean): void; shown(): LexwareShown | null; news: LexwareNews[]; end(): void; /** Beendet die Hülle wie ein Nutzer und sagt, ob sie das ohne Fehler schafft. */ quit(): Promise<number | null> }> {
   const child: ChildProcess = spawn(createRequire(import.meta.url)('electron') as unknown as string, [join(import.meta.dirname, 'lexwareShell.ts'), `--user-data-dir=${mkdtempSync(join(tmpdir(), 'belegritter-huelle-'))}`, '--use-mock-keychain', ...(process.env['CI'] && process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: ['ignore', 'inherit', 'pipe', 'ipc'] });
@@ -32,8 +34,9 @@ export async function inShell(watched = false): Promise<{ place(place: Place | n
     });
   });
   const over = new Promise<number | null>((resolve) => child.once('exit', resolve));
-  // Offen hielte die Hülle den fertigen Testlauf fest.
-  if (process.env['NODE_TEST_CONTEXT']) after(async () => { child.kill(); await over; await removeWaiting(); });
+  running++;
+  // Offen hielte die Hülle den fertigen Testlauf fest. Solange noch eine andere läuft, hält die ihre Profile offen.
+  if (process.env['NODE_TEST_CONTEXT']) after(async () => { child.kill(); await over; if (--running === 0) await removeWaiting(); });
   process.once('exit', () => { child.kill(); });
   child.once('exit', (code) => { if (code) throw new Error(`Die Hülle ist gescheitert: ${said.slice(-800)}`); });
   // Räumt ein Test erst nach der Hülle auf, ist dort nichts mehr zu schließen.
