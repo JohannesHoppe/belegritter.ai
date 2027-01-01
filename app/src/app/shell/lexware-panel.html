@@ -1,0 +1,99 @@
+<header class="lexware-head">
+  @if (view.shown()?.extra) {
+    <button type="button" matButton="tonal" data-testid="lexware-back" (click)="view.closeExtra()">
+      <mat-icon svgIcon="arrow_back" aria-hidden="true" />
+      Zurück zu Lexware
+    </button>
+  } @else {
+    <h2 class="lexware-title">Lexware</h2>
+  }
+  <span class="muted small ellipsis grow" data-testid="lexware-host">{{ view.shown()?.host }}</span>
+  @if (!plain()) {
+    @if (state.fits()) {
+      @let full = state.full();
+      <button
+        type="button"
+        matIconButton
+        [attr.aria-label]="full ? 'Lexware verkleinern' : 'Lexware groß machen'"
+        [title]="full ? 'Lexware verkleinern' : 'Lexware groß machen'"
+        data-testid="lexware-full"
+        (click)="state.full.set(!full)"
+      >
+        <mat-icon [svgIcon]="full ? 'fullscreen_exit' : 'fullscreen'" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        matIconButton
+        aria-label="Lexware ausblenden"
+        title="Lexware ausblenden"
+        data-testid="live-close"
+        (click)="state.setLive(false)"
+      >
+        <mat-icon svgIcon="chevron_right" aria-hidden="true" />
+      </button>
+    } @else {
+      <button
+        type="button"
+        matButton="tonal"
+        data-testid="live-close"
+        (click)="state.setLive(false)"
+      >
+        <mat-icon svgIcon="arrow_back" aria-hidden="true" />
+        Zurück zum Belegritter
+      </button>
+    }
+  }
+</header>
+
+@if (!plain() && turn(); as who) {
+  <div class="lexware-turn" [attr.data-turn]="who" role="status" data-testid="lexware-turn">
+    <p class="grow">
+      @switch (who) {
+        @case ('paused') {
+          Angehalten. Du kannst hier alles selbst machen.
+        }
+        @case ('yours') {
+          Du bist dran. Ich warte so lange.
+        }
+        @default {
+          {{ doing() }}
+        }
+      }
+    </p>
+    @if (who === 'paused') {
+      <button type="button" matButton data-testid="discard" (click)="live.discard()">
+        Alles verwerfen
+      </button>
+    }
+    <app-stop-button calm />
+  </div>
+}
+
+<div #place class="lexware-place" data-testid="lexware-place">
+  @if (view.picture(); as picture) {
+    <img [src]="picture" alt="" />
+  }
+</div>
+
+@if (!plain()) {
+  <footer class="lexware-foot">
+    <p class="muted small ellipsis grow">{{ last() ? 'Zuletzt: ' + last() : '' }}</p>
+    @if (steps().length > 0) {
+      <button
+        type="button"
+        matButton="tonal"
+        [attr.aria-expanded]="showSteps()"
+        data-testid="lexware-steps"
+        (click)="showSteps.set(!showSteps())"
+      >
+        {{ showSteps() ? 'Schritte ausblenden' : 'Alle Schritte' }}
+      </button>
+    }
+  </footer>
+  @if (showSteps()) {
+    <div class="lexware-steps">
+      <app-waiting />
+      <app-live-steps />
+    </div>
+  }
+}

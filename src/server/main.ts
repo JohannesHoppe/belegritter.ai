@@ -1,4 +1,5 @@
 /** Startet Belegritter mit Oberfläche. Den API-Schlüssel verwahrt die Desktop-Hülle; ohne sie kann BELEGRITTER_KEY_FILE eine Datei nennen, in der er steht. */
+import { showLexwareIn } from '../browser.ts';
 import { explain } from '../core/words.ts';
 import { mkdir, readFile as readText } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -44,6 +45,7 @@ import { Connection } from './connection.ts';
 import { Speech } from '../speech/speech.ts';
 import { serve } from './http.ts';
 import { LexwareWindow } from './lexwareWindow.ts';
+import { lexwareIn } from './lexwareLine.ts';
 import { Knock } from './knock.ts';
 import { Busy, Live, watchedApi } from './live.ts';
 import { openPractice, practiceBusiness, type Practice } from './practice.ts';
@@ -74,6 +76,7 @@ try {
   const live = new Live(undefined, { recording: recording !== undefined });
   recording?.follow(live);
   const publicApi = new PublicApi('', { signal: () => live.signal });
+  if (shell) showLexwareIn(lexwareIn(shell));
   const lexware = new LexwareWindow(settings, live, recording?.prepare);
   const rules = new RuleStore(path);
   rules.installDefaults(catalog);
@@ -123,6 +126,13 @@ try {
   const rhythmStore = new RhythmStore(path);
   const chat = watch(new Chat({ hints: rhythmStore, about, store: new ChatStore(path), notes: new NoteStore(path), followUps: new FollowUpStore(path), workbench, live, today, get mind() { return thinker.name; }, goOn: () => thinker.goOn(), /* Der Nutzer kann ihn jederzeit ein- und ausschalten. */ get assistant() { return thinker.assistant; } }), 'chat');
   let practice: Practice | undefined;
+  // Klickt der Nutzer mitten in der Arbeit in Lexware, hält das an. Die Hülle muss das wissen, bevor der Klick ankommt.
+  let locked = false;
+  live.subscribe((event) => {
+    if (event.type !== 'activity' || (event.activity.lexware === 'works') === locked) return;
+    locked = !locked;
+    shell?.postMessage({ lexware: { locked } });
+  });
   live.tell = (text) => { (practice?.chat ?? chat).tell({ text }); };
   /** Der Nutzer hat sich bei der Einrichtung im Lexware-Fenster angemeldet. */
   let windowOpen = false;
@@ -145,8 +155,10 @@ try {
       practice = undefined;
     },
   }, stores.permissions, {
-    create: (report, agreed) => live.exclusive('signIn', () => live.step('browser', 'Bitte melde dich im Lexware-Fenster an. Ich warte so lange.', async () => {
-      const key = await createKey(await lexware.page(), { report: (step, terms) => {
+    create: (report, agreed) => live.exclusive('signIn', () => live.step('browser', 'Bitte melde dich bei Lexware an. Ich warte so lange.', async () => {
+      const page = await lexware.page();
+      live.yourTurn(true);
+      const key = await createKey(page, { report: (step, terms) => {
         report(step, terms);
         // Der Nutzer blickt noch auf das Lexware-Fenster, die Frage steht aber hier.
         if (step === 'agree') shell?.postMessage({ front: true });
@@ -217,7 +229,7 @@ try {
   };
   process.once('SIGINT', () => { void end(); });
   process.once('SIGTERM', () => { void end(); });
-  shell?.on('message', ({ data }) => { if (data === 'end') void end(); else if (data === 'awake') phones.reconnect(); else if ('proxy' in data) { useProxy(data.proxy); phones.reconnect(); } });
+  shell?.on('message', ({ data }) => { if (data === 'end') void end(); else if (data === 'awake') phones.reconnect(); else if ('lexware' in data) { if ('touched' in data.lexware) (practice?.chat ?? chat).halt(); } else if ('proxy' in data) { useProxy(data.proxy); phones.reconnect(); } });
 } catch (error) {
   if (shell) {
     // Die Anwendung wartet beim Beenden auf das Ende dieses Prozesses.

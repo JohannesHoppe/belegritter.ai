@@ -2711,7 +2711,7 @@ export class Workbench {
     if (!this.#tools.mail) throw new Refused('practice', 'Im Übungsbetrieb gibt es kein Konto bei Amazon.');
     await this.#hunt({ portal: 'Amazon', fits: isAmazon, start: async () => {
       const amazon = new Amazon(await this.#tools.page(), { mayContinue: () => live.mayContinue() });
-      await live.step('browser', 'Ich öffne deine Bestellungen bei Amazon. Fragt Amazon nach der Anmeldung, machst du das bitte im Fenster. Ich warte so lange.', () => amazon.signIn());
+      await live.step('browser', 'Ich öffne deine Bestellungen bei Amazon. Fragt Amazon nach der Anmeldung, machst du das bitte selbst. Ich warte so lange.', () => { live.yourTurn(true); return amazon.signIn().finally(() => { live.yourTurn(false); }); });
       return { mailbox: amazon, queries: orderQueries, ownSender: true };
     } });
   }
@@ -2828,7 +2828,8 @@ export class Workbench {
   async #signIn(limitMs = Infinity): Promise<void> {
     const { live } = this.#tools, end = Date.now() + limitMs;
     const page = await this.#tools.page();
-    await live.step('browser', 'Bitte melde dich im Lexware-Fenster an. Ich warte so lange.', async () => {
+    live.yourTurn(true);
+    await live.step('browser', 'Bitte melde dich bei Lexware an. Ich warte so lange.', async () => {
       await page.goto('https://app.lexware.de/dashboard/');
       const heading = page.locator('h1').filter({ hasText: /\S/ }).first();
       while (!(page.url().includes('/dashboard') && await heading.isVisible().catch(() => false))) {
@@ -2836,7 +2837,7 @@ export class Workbench {
         if (Date.now() > end) throw new NotSignedIn('Du bist bei Lexware noch nicht angemeldet. Melde dich an und starte es dann noch einmal.');
         await page.waitForTimeout(1000);
       }
-    });
+    }).finally(() => { live.yourTurn(false); });
     await this.#checkAccount(page);
     await this.#lookAtTariff(page);
   }
@@ -2896,8 +2897,8 @@ export class Workbench {
     live.mayContinue();
     const { outcome, detail, accounts } = await live.step('browser', 'Ich lasse Lexware neue Umsätze bei deiner Bank abrufen.', () => fetchFromBank(page, {
       logbook, trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue(),
-      needsUser: (how) => live.note('browser', how === 'confirm' ? 'Gib den Abruf bitte in der App deiner Bank frei. Drück danach im Lexware-Fenster auf „Bestätigung erfolgt“, denn Lexware merkt die Freigabe nicht von selbst. Ich warte so lange.' : 'Deine Bank fragt nach deiner Freigabe. Bitte erledige das im Lexware-Fenster, ich warte so lange.'),
-    }));
+      needsUser: (how) => { live.yourTurn(true); live.note('browser', how === 'confirm' ? 'Gib den Abruf bitte in der App deiner Bank frei. Drück danach in Lexware auf „Bestätigung erfolgt“, denn Lexware merkt die Freigabe nicht von selbst. Ich warte so lange.' : 'Deine Bank fragt nach deiner Freigabe. Bitte erledige das in Lexware, ich warte so lange.'); },
+    })).finally(() => { live.yourTurn(false); });
     if (outcome !== 'done') throw new Error(detail);
     for (const account of accounts) if (account.count === undefined) live.note('local', describeFetched(account), 'failed');
     await this.#readTransactions();

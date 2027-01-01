@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { LexwareView } from '../../data/lexware-view';
 import { MatSnackBar, MatSnackBarRef, TextOnlySnackBar } from '@angular/material/snack-bar';
 
 export type UiToastKind = 'info' | 'success' | 'warning' | 'error';
@@ -33,6 +34,7 @@ const TOAST_STYLES: Record<UiToastKind, UiToastStyle> = {
 @Injectable({ providedIn: 'root' })
 export class UiToast {
   private readonly snack = inject(MatSnackBar);
+  private readonly lexware = inject(LexwareView);
 
   show(
     message: string,
@@ -42,7 +44,8 @@ export class UiToast {
     return this.snack.open(message, opts.action ?? (style.closable ? 'Schließen' : undefined), {
       duration: opts.duration ?? style.duration,
       panelClass: style.panelClass ? ['ui-toast', style.panelClass] : ['ui-toast'],
-      horizontalPosition: 'center',
+      // Rechts läge Lexware darüber.
+      horizontalPosition: this.lexware.shown() ? 'start' : 'center',
       verticalPosition: 'bottom',
     });
   }

@@ -23,7 +23,7 @@ export const JOBS: Record<Job, JobInfo> = {
   signIn: {
     name: 'Bei Lexware anmelden',
     running: 'Anmeldung bei Lexware',
-    description: 'Öffnet das Lexware-Fenster. Du meldest dich dort selbst an.',
+    description: 'Öffnet Lexware. Du meldest dich dort selbst an.',
     icon: 'login',
     writes: false,
   },
@@ -67,7 +67,7 @@ export const JOBS: Record<Job, JobInfo> = {
     name: 'Neue von der Bank holen',
     running: 'Die Bank wird abgerufen',
     description:
-      'Lässt Lexware neue Umsätze bei deiner Bank abrufen. Eine TAN gibst du selbst im Lexware-Fenster ein.',
+      'Lässt Lexware neue Umsätze bei deiner Bank abrufen. Eine TAN gibst du selbst in Lexware ein.',
     icon: 'refresh',
     writes: true,
   },

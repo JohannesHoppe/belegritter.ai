@@ -850,7 +850,7 @@ export class Chat {
         const what = [category && `Kategorie „${category}“`, name && `${kind === 'income' ? 'Kunde' : 'Name'} „${name}“`].filter(Boolean).join(', ') || { expenses: 'alle gebuchten Ausgaben', income: 'alle Einnahmen', all: 'alle Einnahmen und Ausgaben' }[kind];
         return this.#begin({ job: 'collectBinder', binder: { ...period, kind, ...(category ? { category } : {}), ...(name ? { supplier: name } : {}) } }, `Ich stelle die Mappe zusammen: ${what}, ${span(period)}.`);
       }
-      case 'fetchFromBank': return this.#ask({ text: 'Soll ich Lexware die neuesten Umsätze bei deiner Bank abrufen lassen? Will die Bank eine TAN oder deine Zugangsdaten, gibst du sie selbst im Lexware-Fenster ein.', yes: 'Umsätze abrufen' }, { kind: 'job', order: { job: 'fetchFromBank' } });
+      case 'fetchFromBank': return this.#ask({ text: 'Soll ich Lexware die neuesten Umsätze bei deiner Bank abrufen lassen? Will die Bank eine TAN oder deine Zugangsdaten, gibst du sie selbst in Lexware ein.', yes: 'Umsätze abrufen' }, { kind: 'job', order: { job: 'fetchFromBank' } });
       case 'readTransactions': return this.#begin({ job: 'readTransactions' }, 'Ich hole die Umsätze und suche passende Belege.');
       case 'searchMail': {
         // Nach dem Postfach fragt er erst, wenn es jemand braucht.

@@ -1,9 +1,10 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
-import { app, BrowserWindow, dialog, Menu, powerMonitor, powerSaveBlocker, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
-import { windowFlag } from '../src/core/browserFlags.ts';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
+import type { Place } from '../src/server/protocol.ts';
 import { clearPhones, noSafeStore, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
+import { LexwareArea } from './lexwareArea.ts';
 import { linuxAutostart } from './linuxAutostart.ts';
 import { besideClock, windowMenu } from './menu.ts';
 import { proxyFrom } from './proxy.ts';
@@ -27,6 +28,7 @@ const reachable = new Reachable({
     else linuxAutostart(on, process.env['APPIMAGE'] ?? process.execPath, [quietly]).catch((error: unknown) => { console.error(`Kein Start mit dem Rechner: ${(error as Error).message}`); });
   },
 });
+const lexware = new LexwareArea(() => window, (news) => { server?.postMessage({ lexware: news } satisfies FromShell); }, (shown) => { if (window && !window.isDestroyed()) window.webContents.send('lexware', shown); });
 const showWindow = () => { window?.show(); window?.focus(); };
 const startedByComputer = () => process.argv.includes(quietly) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
@@ -58,6 +60,12 @@ async function chooseFolder(child: UtilityProcess, now: string): Promise<void> {
   child.postMessage({ chosen: filePaths[0] ?? '' } satisfies FromShell);
 }
 
+/** Was keinen richtigen Platz beschreibt, nimmt Lexware aus dem Bild. */
+function placeFrom(given: unknown): Place | null {
+  const { x, y, width, height } = (given ?? {}) as Partial<Place>;
+  return [x, y, width, height].every((n) => typeof n === 'number' && Number.isFinite(n)) && width! > 0 && height! > 0 ? { x: x!, y: y!, width: width!, height: height! } : null;
+}
+
 /** Nur beim Mitschnitt fragt der Server danach (docs/mitschnitt.md). Ist das Fenster gerade nicht zu sehen, gibt es kein Bild. */
 async function showInterface(child: UtilityProcess, picture: number): Promise<void> {
   try {
@@ -66,13 +74,13 @@ async function showInterface(child: UtilityProcess, picture: number): Promise<vo
   } catch (error) { console.error(`Kein Bild der Oberfläche: ${(error as Error).message}`); }
 }
 
-/** Wohin sich ein Handy verbindet, steht in der ausgelieferten Fassung fest. Sonst könnte ein anderes Programm den Belegritter so starten, dass Handys über einen fremden Vermittler laufen. Ebenso das Programm für das Lexware-Fenster. */
+/** Wohin sich ein Handy verbindet, steht in der ausgelieferten Fassung fest. Sonst könnte ein anderes Programm den Belegritter so starten, dass Handys über einen fremden Vermittler laufen. */
 function serverEnv(): NodeJS.ProcessEnv {
   // Virenscanner und Firmennetze tragen eigene Zertifikate im System ein. Node sieht dort sonst nicht nach und käme gar nicht ins Netz.
-  const own = { NODE_USE_SYSTEM_CA: '1', BELEGRITTER_PROXY: proxy, BELEGRITTER_FENSTER: JSON.stringify([process.execPath, ...(app.isPackaged ? [] : [app.getAppPath()]), windowFlag]) };
+  const own = { NODE_USE_SYSTEM_CA: '1', BELEGRITTER_PROXY: proxy };
   if (!app.isPackaged) return { ...process.env, ...own };
   // Windows unterscheidet dabei nicht zwischen großen und kleinen Buchstaben.
-  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !['BELEGRITTER_VERMITTLER', 'BELEGRITTER_HANDY', 'BELEGRITTER_FENSTER'].includes(name.toUpperCase()))), ...own };
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !['BELEGRITTER_VERMITTLER', 'BELEGRITTER_HANDY'].includes(name.toUpperCase()))), ...own };
 }
 
 /** Fragt das Betriebssystem nach dem Weg ins Netz und sagt dem Server, wenn er sich geändert hat. Dafür geht nichts an diese Adresse. */
@@ -93,11 +101,13 @@ function startServer(): Promise<string> {
       else if ('problem' in message) reject(new Error(message.problem));
       else if ('picture' in message) void showInterface(child, message.picture);
       else if ('choose' in message) void chooseFolder(child, message.choose);
+      else if ('lexware' in message) void lexware.receive(message.lexware);
       else if ('front' in message) { window?.show(); app.focus({ steal: true }); window?.focus(); }
       else void answerAccess(child, message);
     });
     child.once('exit', () => {
       server = undefined;
+      void lexware.release();
       reject(new Error('Der Belegritter konnte nicht starten. Öffne ihn bitte noch einmal. Hilft das nicht, starte deinen Rechner neu.'));
       if (window && !ending) void open();
     });
@@ -111,7 +121,7 @@ async function open(quiet = false): Promise<void> {
     if (!window) {
       window = new BrowserWindow({
         width: 1440, height: 900, minWidth: 380, minHeight: 500, title: 'belegritter.ai', show: false, backgroundColor: '#ffffff',
-        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false },
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, preload: join(import.meta.dirname, 'preload.cjs') },
       });
       window.once('closed', () => { window = undefined; });
       window.on('close', (event) => { if (reachable.needed && !ending) { event.preventDefault(); window?.hide(); } });
@@ -155,6 +165,12 @@ else {
   app.on('second-instance', reopen);
   // Auf dem Mac meldet sich so ein Klick auf das Symbol im Dock.
   app.on('activate', reopen);
+  // Nur die eigene Oberfläche darf Lexware verschieben. In den Lexware-Seiten selbst gibt es diesen Weg nicht.
+  const fromUs = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => event.sender === window?.webContents && event.senderFrame === window.webContents.mainFrame;
+  ipcMain.on('lexware-platz', (event, place: unknown) => { if (fromUs(event)) lexware.place(placeFrom(place)); });
+  ipcMain.on('lexware-extra-zu', (event) => { if (fromUs(event)) lexware.closeExtra(); });
+  ipcMain.handle('lexware-bild', (event) => (fromUs(event) ? lexware.picture() : ''));
+  ipcMain.on('lexware-stand', (event) => { if (fromUs(event)) event.sender.send('lexware', lexware.shown); });
   app.on('window-all-closed', () => app.quit());
   // Der Server beendet erst den angefangenen Schritt und schließt das Lexware-Fenster.
   app.on('before-quit', (event) => {

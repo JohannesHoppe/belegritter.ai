@@ -12,30 +12,42 @@ Drei Gedanken tragen alles:
 
 Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon nach.
 
-| Teil                               | Aufgabe                                                                                                                                                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Band oben** (`app-stage-bar`)    | steht nur im Übungsbetrieb und bei _Nur ansehen_, denn dort geschieht weniger, als man erwartet. _Arbeiten_ ist der Alltag und braucht kein Band, der Schalter zurück steht dann in der Kopfzeile |
-| **Navigation links**               | Gespräch, Übersicht, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                                                      |
-| **Mitte**                          | die Seite                                                                                                                                                                                         |
-| **Live rechts** (`app-live-panel`) | Stopp-Knopf, was läuft und ansteht, Bild des Lexware-Fensters, was auf den Nutzer wartet, Schritte                                                                                                |
+| Teil                                     | Aufgabe                                                                                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Band oben** (`app-stage-bar`)          | steht nur im Übungsbetrieb und bei _Nur ansehen_, denn dort geschieht weniger, als man erwartet. _Arbeiten_ ist der Alltag und braucht kein Band, der Schalter zurück steht dann in der Kopfzeile |
+| **Navigation links**                     | Gespräch, Übersicht, Rückfragen, Belege, Umsätze, Berichte, Regeln, Logbuch, mit der Zahl des Offenen; einklappbar auf eine Leiste mit Icons                                                      |
+| **Mitte**                                | die Seite                                                                                                                                                                                         |
+| **Lexware rechts** (`app-lexware-panel`) | in der Desktop-Anwendung, sobald Lexware offen ist: das echte Lexware zum Zusehen und Selbermachen, darüber, wer gerade dran ist, darunter die Schritte                                           |
+| **Live rechts** (`app-live-panel`)       | sonst, auch am Handy: Stopp-Knopf, was läuft und ansteht, Bild aus Lexware, was auf den Nutzer wartet, Schritte                                                                                   |
 
-| Fensterbreite | Verhalten                                                         |
-| ------------- | ----------------------------------------------------------------- |
-| unter 768 px  | Sheets füllen den Bildschirm, Navigation und Live sind Schubladen |
-| ab 768 px     | Sheets liegen als Seitenblatt rechts                              |
-| ab 1024 px    | die Navigation steht fest                                         |
-| ab 1280 px    | Live steht neben dem Inhalt; ob offen oder zu, merkt sich die App |
+| Fensterbreite | Verhalten                                                                   |
+| ------------- | --------------------------------------------------------------------------- |
+| unter 768 px  | Sheets füllen den Bildschirm, Navigation und Live sind Schubladen           |
+| ab 768 px     | Sheets liegen als Seitenblatt rechts                                        |
+| ab 1024 px    | die Navigation steht fest                                                   |
+| ab 1280 px    | Live steht neben dem Inhalt; ob offen oder zu, merkt sich die App           |
+| ab 1096 px    | Lexware steht neben dem Inhalt, darunter wechselt ein Knopf zwischen beiden |
 
 ### Live
 
-- **Jeder Schritt steht da,** der neueste oben, mit Zustand (läuft, erledigt, fehlgeschlagen), Uhrzeit und Ort: Lexware-Fenster, Lexware-Schnittstelle oder dieser Rechner. So ist auch Arbeit ohne Fenster zu sehen.
-- **Über jedem Bild und jeder Gruppe von Schritten steht die Aufgabe,** für das Lexware-Fenster genauso wie für die Schnittstelle. Darunter steht, was als Nächstes kommt. So weiß der Nutzer immer, warum gerade etwas geschieht.
+- **Jeder Schritt steht da,** der neueste oben, mit Zustand (läuft, erledigt, fehlgeschlagen), Uhrzeit und Ort: in Lexware, Lexware-Schnittstelle oder dieser Rechner. So ist auch Arbeit ohne Fenster zu sehen.
+- **Über jedem Bild und jeder Gruppe von Schritten steht die Aufgabe,** für die Arbeit in Lexware genauso wie für die Schnittstelle. Darunter steht, was als Nächstes kommt. So weiß der Nutzer immer, warum gerade etwas geschieht.
 - **Zwei Zeichen unterscheiden, wer arbeitet:** Klammern für einen festen Ablauf, ein Stern für einen KI-Agenten, dazu der Name des Modells.
 - **Der große Stopp-Knopf ist erreichbar, solange irgendetwas läuft.** Ist die Spalte zu, steht er in der Kopfzeile. Er fragt vorher nicht nach und bricht sofort ab. Den Grund erfragt Belegritter danach im Gespräch. Danach wird aus ihm _Weiter_, daneben steht _Alles verwerfen_. Das Kreuz an einer Aufgabe betrifft nur diese.
 - **_Wartet auf dich_ sammelt jede offene Frage** (`app-waiting`), denn im Gespräch rutscht sie nach oben weg. Die Knöpfe sind dieselben wie dort (`app-answer-buttons`). Steht die Frage im Gespräch gerade daneben, genügen ihre ersten zwei Zeilen und der Knopf _Zur Frage_. Ein Ja geht auch, während etwas läuft: Es stellt sich an.
-- **Kein altes Bild als aktuelles.** Ist das Fenster zu, heißt das Bild _Letztes Bild_; eine neue Aufgabe beginnt ohne das Bild der vorigen.
-- **Das Bild ist nur zum Ansehen.** Eingreifen kann der Nutzer im Lexware-Fenster selbst.
+- **Kein altes Bild als aktuelles.** Ist Lexware zu, heißt das Bild _Letztes Bild_; eine neue Aufgabe beginnt ohne das Bild der vorigen.
+- **Das Bild ist nur zum Ansehen.** Eingreifen kann der Nutzer in Lexware selbst.
 - **Eine getrennte Verbindung wird gezeigt.** Stille darf nicht aussehen wie _alles erledigt_.
+
+### Lexware
+
+- **Ein Fenster.** In der Desktop-Anwendung steht Lexware rechts neben dem Belegritter. Es ist das echte: Der Nutzer kann jederzeit selbst darin klicken.
+- **Der Balken darüber sagt, wer dran ist.** Petrol: Der Belegritter arbeitet, daneben steht _Anhalten_. Orange: Er hat angehalten oder wartet auf den Nutzer. Läuft nichts, gibt es keinen Balken.
+- **Ein Klick in Lexware hält ihn an.** Während er arbeitet, käme der Klick sonst mitten in seine Eingabe. _Weiter_ lässt ihn die Seite neu ansehen und weiterarbeiten.
+- **Der Griff dazwischen verschiebt die Grenze,** mit der Maus oder den Pfeiltasten. Die App merkt sich die Aufteilung, ein Doppelklick teilt wieder gleichmäßig. Wird es links eng, klappt die Navigation von selbst auf die Symbolleiste.
+- **_Groß machen_ gibt Lexware das ganze Fenster** bis auf die Symbolleiste. Derselbe Knopf holt den Belegritter zurück.
+- **Lexware zeigt immer seine volle Ansicht** und erscheint im schmalen Bereich verkleinert. Für schmale Fenster lässt es selbst Knöpfe weg, die der Nutzer und der Belegritter brauchen.
+- **Nichts aus der Oberfläche liegt über Lexware.** Das Betriebssystem zeichnet es immer obenauf. Solange ein Dialog offen ist, steht deshalb ein Bild davon an der Stelle (`data/lexware-view.ts`). Kurze Meldungen erscheinen links.
 
 ## Seitentypen
 
@@ -85,7 +97,7 @@ Die Startseite. Alles in einer schmalen Spalte, das Neueste unten, das Eingabefe
 
 ### Einrichtung
 
-Steht ohne Rahmen da, weil es ohne Verbindung zu Lexware noch nichts zu zeigen gibt. Drei Schritte, oben immer zu sehen: _KI wählen_, _Bei Lexware anmelden_, _Los geht’s_. Je Schritt eine Frage und ein gefüllter Knopf. Sie verlangt nur, ohne was gar nichts geht; alles Weitere richtet sich von selbst ein oder fragt im Gespräch, sobald es gebraucht wird. Arbeitet der Nutzer gerade im Lexware-Fenster, steht hier, was er dort als Nächstes tut. Nach einer Ablehnung bleibt die Eingabe stehen. Ist nur das Internet weg, genügt _Erneut versuchen_.
+Steht ohne Rahmen da, weil es ohne Verbindung zu Lexware noch nichts zu zeigen gibt. Drei Schritte, oben immer zu sehen: _KI wählen_, _Bei Lexware anmelden_, _Los geht’s_. Je Schritt eine Frage und ein gefüllter Knopf. Sie verlangt nur, ohne was gar nichts geht; alles Weitere richtet sich von selbst ein oder fragt im Gespräch, sobald es gebraucht wird. Meldet sich der Nutzer gerade bei Lexware an, steht Lexware rechts daneben und hier, was er dort als Nächstes tut. Nach einer Ablehnung bleibt die Eingabe stehen. Ist nur das Internet weg, genügt _Erneut versuchen_.
 
 ## Bausteine
 

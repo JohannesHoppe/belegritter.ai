@@ -71,7 +71,7 @@ describe('Live-Spalte', () => {
     expect(rows.map((r) => r.dataset['channel'])).toEqual(['browser', 'local', 'api']);
     expect(rows[0]?.textContent).toContain('Schritt 3');
     expect(rows[1]?.querySelector('[aria-label="Wartet auf dich"]')).not.toBeNull();
-    expect(rows[0]?.textContent).toContain('Lexware-Fenster');
+    expect(rows[0]?.textContent).toContain('In Lexware');
 
     const image = get<HTMLImageElement>('live-frame');
     expect(image.src).toBe('data:image/jpeg;base64,Qg==');

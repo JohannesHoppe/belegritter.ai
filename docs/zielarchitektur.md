@@ -87,7 +87,7 @@ Die Hülle lädt nur die eigene Oberfläche. Ihre Einstellungen folgen der [Sich
 
 ### Browser für Lexware
 
-Lexware läuft in einem eigenen Fenster mit eigenem Profil, getrennt vom Alltagsbrowser. Die Desktop-Anwendung bringt dafür alles mit: Das Fenster ist das Chromium, das in Electron ohnehin steckt, als eigener Prozess (`desktop/lexwareWindow.ts`). Niemand muss dafür einen bestimmten Browser installiert haben, und jeder arbeitet mit genau der Fassung, mit der getestet wurde. Aus dem Quelltext ohne Hülle gestartet, öffnet der Belegritter das installierte Chrome, sonst Edge.
+Lexware läuft mit eigenem Profil, getrennt vom Alltagsbrowser. Die Desktop-Anwendung bringt dafür alles mit: Lexware steht rechts im selben Fenster, angezeigt vom Chromium, das in Electron ohnehin steckt (`desktop/lexwareArea.ts`). Die Oberfläche hält den Platz frei, die Hülle legt Lexware darauf. Beide wissen nichts voneinander, und die Lexware-Seite erreicht weder die Oberfläche noch den Server. Niemand muss dafür einen bestimmten Browser installiert haben, und jeder arbeitet mit genau der Fassung, mit der getestet wurde. Aus dem Quelltext ohne Hülle gestartet, öffnet der Belegritter das installierte Chrome, sonst Edge, in einem eigenen Fenster.
 
 ## Der Weg einer Aktion
 
@@ -122,7 +122,7 @@ Was in Lexware schreibt, liegt in `src/lexware/`, je Vorgang an einer Stelle: Be
 Solange die Anwendung läuft, sieht Belegritter jede Stunde von sich aus nach neuen Belegen und Umsätzen (`src/server/rhythm.ts`). Er darf dabei nie mehr als sonst:
 
 - Bei *Nur ansehen* liest er nur. Bei *Arbeiten* lädt er hoch, was im Ordner liegt, und bucht, was eine Regel ohne Rückfrage erlaubt. Alles andere wird eine Rückfrage.
-- Umsätze gibt es nur in der Weboberfläche. Ist das Lexware-Fenster offen, liest er sie dort in einem Tab im Hintergrund, sonst in einem unsichtbaren Browser mit derselben Anmeldung. Was der Nutzer vor sich hat, bleibt, wie es ist. Bei *Arbeiten* verknüpft er dabei, was eindeutig ist. Neue Umsätze von der Bank ruft er nicht ab, denn das kann eine TAN verlangen.
+- Umsätze gibt es nur in der Weboberfläche. Ist Lexware offen, liest er sie dort in einer Seite im Hintergrund, sonst in einem unsichtbaren Browser mit derselben Anmeldung. Was der Nutzer vor sich hat, bleibt, wie es ist. Bei *Arbeiten* verknüpft er dabei, was eindeutig ist. Neue Umsätze von der Bank ruft er nicht ab, denn das kann eine TAN verlangen.
 - Ist der Nutzer bei Lexware nicht angemeldet, sagt er das einmal und lässt die Umsätze bis zur nächsten Anmeldung aus.
 - Läuft schon etwas, wartet die Runde. Sie selbst sieht sich höchstens zehn Belege an, damit der Nutzer nicht lange warten muss; der Rest folgt in den nächsten Runden. *Stopp* gilt auch hier.
 - War der Rechner im Ruhezustand oder die Anwendung zu, holt er danach eine Runde nach, nicht jede versäumte.
@@ -159,9 +159,9 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 - Der Server lauscht auf `127.0.0.1` an einem freien Port. Jede Anfrage braucht ein zufälliges Geheimnis, das Hülle und Oberfläche beim Start teilen, und wird auf ihre Herkunft geprüft. So kann keine fremde Webseite im Browser des Nutzers die Anwendung bedienen.
 - Das Handy bekommt bei der Kopplung einen eigenen, widerrufbaren Zugang.
 
-**So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. In Lexware läuft immer nur eine Aufgabe (`src/server/live.ts`), was der Nutzer im Gespräch freigibt, stellt sich dahinter an. Daneben kann ein KI-Agent nachdenken. Jede Aufgabe sagt, ob ein fester Ablauf oder ein Agent arbeitet, und jeder Schritt nennt seine Aufgabe, ob im Lexware-Fenster oder über die Schnittstelle. Schritte, Aufgaben und laufend Bilder des Fensters gehen als Ereignisse an die Oberfläche.
+**So läuft es heute:** `npm run app` startet den Server (`src/server/`) und nennt die Adresse der Oberfläche. Was beide austauschen, steht in `src/server/protocol.ts`. In Lexware läuft immer nur eine Aufgabe (`src/server/live.ts`), was der Nutzer im Gespräch freigibt, stellt sich dahinter an. Daneben kann ein KI-Agent nachdenken. Jede Aufgabe sagt, ob ein fester Ablauf oder ein Agent arbeitet, und jeder Schritt nennt seine Aufgabe, ob in Lexware oder über die Schnittstelle. Schritte, Aufgaben und laufend Bilder aus Lexware gehen als Ereignisse an die Oberfläche.
 
-**Anhalten und weitermachen:** *Stopp* bricht sofort ab, auch mitten in einem Klick oder einer Anfrage, und hält alles an, was ansteht. Belegritter lässt dabei das Lexware-Fenster los. Es bleibt stehen, wie es ist, und der Nutzer kann darin selbst etwas ändern. Im Gespräch fragt Belegritter nach dem Grund. *Weiter* sieht zuerst nach, was in Lexware noch angekommen ist, und beginnt den Auftrag dann mit dem neuen Stand; Fertiges bleibt fertig. *Alles verwerfen* räumt ab, was läuft und ansteht. Schließt der Nutzer das Lexware-Fenster, endet nur die laufende Aufgabe.
+**Anhalten und weitermachen:** *Stopp*, neben Lexware *Anhalten*, bricht sofort ab, auch mitten in einem Klick oder einer Anfrage, und hält alles an, was ansteht. Dasselbe geschieht, wenn der Nutzer währenddessen in Lexware klickt. Belegritter lässt Lexware dabei los. Es bleibt stehen, wie es ist, und der Nutzer kann darin selbst etwas ändern. Im Gespräch fragt Belegritter nach dem Grund. *Weiter* sieht zuerst nach, was in Lexware noch angekommen ist, und beginnt den Auftrag dann mit dem neuen Stand; Fertiges bleibt fertig. *Alles verwerfen* räumt ab, was läuft und ansteht. Geht Lexware zu, endet nur die laufende Aufgabe.
 
 **Unterbrechungen von außen:** Fällt das Internet oder Lexware aus, wartet Belegritter und sagt es im Gespräch. Verlangt Lexware eine neue Anmeldung, bittet er darum. Danach macht er von selbst weiter (`src/server/recovery.ts`):
 
@@ -177,7 +177,7 @@ Die Bilder werden nicht gespeichert. `npm run desktop` öffnet dasselbe als Desk
 
 1. **Dein Geschäft.** Eine oder mehrere Betriebsarten antippen, oder in eigenen Worten schreiben, was man macht. Damit kennt der Assistent von Anfang an Alltag und typische Fallen ([harness.md](harness.md)). Danach richtet sich auch, welche KI der Belegritter empfiehlt.
 2. **KI wählen.** Anbieter antippen, Schlüssel einfügen oder ein Modell auf dem eigenen Rechner nehmen. Dieser Schritt lässt sich nicht überspringen, denn ohne KI versteht der Belegritter keinen Satz. Erst danach gibt es den Übungsbetrieb.
-3. **Bei Lexware anmelden.** Der Belegritter öffnet das Lexware-Fenster, wartet auf die Anmeldung und fragt nach dem Ja zu Lexwares Nutzungsbedingungen. Danach erstellt er den Schlüssel für die Public API selbst. Einen eigenen Schlüssel einzufügen geht auch.
+3. **Bei Lexware anmelden.** Der Belegritter öffnet Lexware, wartet auf die Anmeldung und fragt nach dem Ja zu Lexwares Nutzungsbedingungen. Danach erstellt er den Schlüssel für die Public API selbst. Einen eigenen Schlüssel einzufügen geht auch.
 4. **Los geht's.** Im Gespräch steht, was der Belegritter schon gesehen hat und wo der Belegordner liegt. Der Ordner ist schon angelegt, in den Dokumenten des Nutzers, und lässt sich auf der Seite *Belege* ändern. Liegt im ausgesuchten Ordner schon etwas, entsteht darin ein eigener, denn alles im Belegordner geht zu Lexware. Die Texterkennung lädt der Belegritter im Hintergrund.
 
 Nach dem Postfach fragt er erst, wenn darin zum ersten Mal etwas gesucht werden soll.

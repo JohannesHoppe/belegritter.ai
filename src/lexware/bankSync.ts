@@ -107,7 +107,7 @@ export async function fetchFromBank(page: Page, { logbook, trigger, mayContinue,
     for (;;) {
       mayContinue();
       if (await done.isVisible()) return summary();
-      if (Date.now() - began > maxMs) return { outcome: 'unclear', detail: 'Der Abruf dauert ungewöhnlich lange. Sieh bitte im Lexware-Fenster nach.', accounts: [] };
+      if (Date.now() - began > maxMs) return { outcome: 'unclear', detail: 'Der Abruf dauert ungewöhnlich lange. Sieh bitte in Lexware nach.', accounts: [] };
       if (await dialog.isVisible()) {
         seen = Date.now();
         const now = await look();

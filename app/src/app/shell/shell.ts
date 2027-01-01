@@ -19,8 +19,9 @@ import { Books } from '../data/books';
 import { Live } from '../data/live';
 import { Viewer } from '../features/viewer/viewer';
 import { ON_PHONE } from '../phone/on-phone';
-import { readStored, writeStored } from '../shared/device-storage';
 import { UiBreakpoints } from '../ui/breakpoints';
+import { Divider } from './divider';
+import { LexwarePanel } from './lexware-panel';
 import { LiveAnnouncer } from './live-announcer';
 import { LivePanel } from './live-panel';
 import { NewVersion } from './new-version';
@@ -37,7 +38,7 @@ interface NavSection {
   items: { label: string; icon: string; link: string; badge?: number }[];
 }
 
-/** Die Hülle: oben das Band, solange er nicht arbeitet, links die Navigation (am Desktop einklappbar, darunter eine Schublade), in der Mitte die Seite, rechts die Live-Spalte. */
+/** Die Hülle: oben das Band, solange er nicht arbeitet, links die Navigation (am Desktop einklappbar, darunter eine Schublade), in der Mitte die Seite, rechts die Live-Spalte oder Lexware selbst. */
 @Component({
   selector: 'app-shell',
   imports: [
@@ -48,6 +49,8 @@ interface NavSection {
     MatListModule,
     MatButtonModule,
     MatIconModule,
+    Divider,
+    LexwarePanel,
     LiveAnnouncer,
     LivePanel,
     NewVersion,
@@ -78,9 +81,6 @@ export class Shell {
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
 
   readonly navOpen = signal(false);
-  readonly navCollapsed = signal(readStored('navCollapsed') === '1');
-  /** Die Navigation steht als schmale Icon-Leiste (nur am Desktop). */
-  readonly rail = computed(() => this.bp.desktop() && this.navCollapsed());
   readonly company = computed(() => this.books.overview.value()?.companyName ?? '');
 
   /** Fragen im Gespräch, die auf ein Ja oder Nein warten. */
@@ -122,16 +122,15 @@ export class Shell {
       const what = this.live.show();
       if (what) untracked(() => viewer.open(what));
     });
+    // Muss der Nutzer in Lexware selbst etwas tun, soll er es auch sehen.
+    effect(() => {
+      if (this.live.activity().lexware === 'yours') untracked(() => this.state.setLive(true));
+    });
     // Der Inhalt scrollt für sich; eine neue Seite beginnt oben.
     inject(Router)
       .events.pipe(takeUntilDestroyed())
       .subscribe((e) => {
         if (e instanceof NavigationEnd) this.scroller()?.nativeElement.scrollTo({ top: 0 });
       });
-  }
-
-  toggleNavCollapsed(): void {
-    this.navCollapsed.update((v) => !v);
-    writeStored('navCollapsed', this.navCollapsed() ? '1' : '0');
   }
 }

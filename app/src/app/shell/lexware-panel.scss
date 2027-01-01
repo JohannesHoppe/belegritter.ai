@@ -1,0 +1,83 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 0 16px 12px;
+  box-sizing: border-box;
+}
+
+.lexware-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  margin-bottom: -12px;
+}
+
+.lexware-title {
+  margin: 0 0 0 4px;
+  font: var(--mat-sys-title-large);
+  color: var(--mat-sys-on-surface);
+}
+
+/* Petrol heißt: läuft gerade. Orange heißt: hier bist du dran. */
+.lexware-turn {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px 10px 20px;
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--farbe-orange-hell);
+  color: var(--farbe-tinte);
+
+  p {
+    flex: 1 1 200px;
+    margin: 0;
+    font: var(--mat-sys-title-medium);
+    overflow-wrap: anywhere;
+  }
+}
+
+.lexware-turn[data-turn='works'] {
+  background: var(--farbe-petrol-hell);
+}
+
+/* Hier liegt das echte Lexware. Die Hülle rundet seine Ecken ebenso. */
+.lexware-place {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface);
+  box-shadow: 0 0 0 1px var(--mat-sys-outline-variant);
+
+  img {
+    display: block;
+    width: 100%;
+  }
+}
+
+.lexware-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding-left: 4px;
+
+  p {
+    max-width: none;
+    margin: 0;
+  }
+}
+
+.lexware-steps {
+  flex: none;
+  max-height: 40%;
+  padding: 0 4px;
+  overflow-y: auto;
+}

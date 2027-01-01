@@ -51,6 +51,9 @@ export class Live {
   #control = new AbortController();
   #cut = false;
   #troubled = false;
+  /** Die laufende Aufgabe arbeitet in der Seite, die der Nutzer vor sich hat. */
+  #inLexware = false;
+  #yours = false;
   #finishing = false;
   readonly #pace: Pace;
   readonly #awaited = new Map<Trouble, { count: number; told: boolean }>();
@@ -63,7 +66,7 @@ export class Live {
   constructor(now: () => Date = () => new Date(), { recording = false, pace = usualPace }: { recording?: boolean; pace?: Pace } = {}) { this.#now = now; this.#recording = recording; this.#pace = pace; }
 
   get activity(): Activity {
-    return { works: this.#works, ...(this.#paused ? { paused: true as const } : {}), ...(this.#running ? { running: { ...this.#running, stopping: this.#stopping } } : {}), steps: this.#steps, browserOpen: this.#frame !== undefined, ...(this.#recording ? { recording: true } : {}) };
+    return { works: this.#works, ...(this.#paused ? { paused: true as const } : {}), ...(this.#running ? { running: { ...this.#running, stopping: this.#stopping } } : {}), steps: this.#steps, browserOpen: this.#frame !== undefined, ...(this.#inLexware && this.#busy && !this.#paused ? { lexware: this.#yours ? 'yours' as const : 'works' as const } : {}), ...(this.#recording ? { recording: true } : {}) };
   }
 
   /** Wer dazukommt, sieht sofort den jetzigen Stand. */
@@ -86,6 +89,19 @@ export class Live {
     this.#frame = { type: 'frame', jpeg, width, height };
     if (first) this.#changed();
     this.send(this.#frame);
+  }
+
+  /** Ab jetzt geht ein Klick des Nutzers in Lexware nicht mehr dazwischen, er hält an. Gilt bis zum Ende der Aufgabe. */
+  usesLexware(): void {
+    if (this.#inLexware || !this.#busy) return;
+    this.#inLexware = true;
+    this.#changed();
+  }
+  /** Der Nutzer muss selbst etwas in Lexware tun, und Belegritter wartet darauf. */
+  yourTurn(yours: boolean): void {
+    if (this.#yours === yours) return;
+    this.#yours = yours;
+    this.#changed();
   }
 
   windowClosed(): void {
@@ -147,7 +163,7 @@ export class Live {
     } finally {
       if (id !== undefined) this.#drop(id);
       this.#running = this.#current = undefined;
-      this.#busy = false;
+      this.#busy = this.#inLexware = this.#yours = false;
       this.#startNext();
       this.#changed();
     }

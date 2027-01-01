@@ -194,7 +194,7 @@
           [subtitle]="
             signedIn() || byHand()
               ? ''
-              : 'Ich öffne dafür ein Fenster. Du meldest dich dort an wie immer, und ich richte den Rest ein.'
+              : 'Ich öffne Lexware. Du meldest dich dort an wie immer, und ich richte den Rest ein.'
           "
         >
           @if (connection.error(); as message) {
@@ -204,7 +204,7 @@
           @switch (connection.setup()?.waiting) {
             @case ('signIn') {
               <div role="status" data-testid="setup-waiting">
-                <p><strong>Melde dich jetzt im Lexware-Fenster an.</strong> Ich warte so lange.</p>
+                <p><strong>Melde dich jetzt bei Lexware an.</strong> Ich warte so lange.</p>
                 <mat-progress-bar mode="indeterminate" aria-hidden="true" />
               </div>
             }

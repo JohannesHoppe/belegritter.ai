@@ -10,10 +10,10 @@ import { transitAccount } from '../core/transit.ts';
 import { german } from '../core/day.ts';
 import { practiceId, type PracticeLexware } from './practiceLexware.ts';
 
-const style = `body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#222;background:#f6f5f3}header{background:#ffdbcf;padding:10px 24px}main{padding:16px 24px}h4,p{margin:0;font-size:1em}
+const style = `body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#222;background:#f4f4f8}header{background:#c9effa;padding:10px 24px}main{padding:16px 24px}h4,p{margin:0;font-size:1em}
 [role=row]{display:grid;grid-template-columns:1fr 120px 200px;gap:16px;padding:12px;background:#fff;border-bottom:1px solid #ddd}[role=row] p{color:#555}[role=row] div>p:first-child{color:#222;font-weight:600}
-[data-field=amount]{text-align:right}.link{color:#9c4221;cursor:pointer}[role=dialog]{position:fixed;inset:60px 15%;overflow:auto;background:#fff;padding:24px;box-shadow:0 8px 40px #0005;border-radius:12px}
-button{font:inherit;padding:6px 14px;margin:4px;border:1px solid #888;border-radius:18px;background:#fff}#go{background:#9c4221;color:#fff}td{padding:8px;border-bottom:1px solid #eee}input:not([type]){font:inherit;padding:6px;margin:4px 0}[role=option]{padding:6px;background:#f6f5f3}`;
+[data-field=amount]{text-align:right}.link{color:#12707f;cursor:pointer}[role=dialog]{position:fixed;inset:60px 15%;overflow:auto;background:#fff;padding:24px;box-shadow:0 8px 40px #0005;border-radius:12px}
+button{font:inherit;padding:6px 14px;margin:4px;border:1px solid #888;border-radius:18px;background:#fff}#go{background:#12707f;color:#fff}td{padding:8px;border-bottom:1px solid #eee}input:not([type]){font:inherit;padding:6px;margin:4px 0}[role=option]{padding:6px;background:#f4f4f8}`;
 
 const frame = (heading: string, body: string) => `<!doctype html><html lang="de"><meta charset="utf-8"><title>Übungsbetrieb</title><style>${style}</style><header>Übungsbetrieb: Diese Seite ist nachgebaut. Nichts davon geht ins Netz.</header><main><h1>${heading}</h1>${body}</main></html>`;
 

@@ -27,7 +27,7 @@ export interface Transaction extends BankLine { id: string; account: string; sta
 export const restCents = ({ cents, openCents }: Pick<Transaction, 'cents' | 'openCents'>): number => openCents ?? cents;
 
 /** Lieber anhalten als raten: Sieht die Seite anders aus als erwartet, wird nichts gelesen und nichts geändert. */
-export const unknown = (what: string): never => { throw new Error(`Die Lexware-Seite sieht anders aus als erwartet (${what}). Ich habe angehalten. Sieh bitte im Lexware-Fenster nach, ob dort etwas im Weg ist, und versuch es noch einmal.`); };
+export const unknown = (what: string): never => { throw new Error(`Die Lexware-Seite sieht anders aus als erwartet (${what}). Ich habe angehalten. Sieh bitte in Lexware nach, ob dort etwas im Weg ist, und versuch es noch einmal.`); };
 
 const amountPattern = /^(-?)((?:\d{1,3}(?:\.\d{3})+|\d+)),(\d{2}) €$/;
 export function parseAmount(text: string): number {
@@ -53,7 +53,7 @@ export async function openLexware(page: Page, path: string): Promise<void> {
   await login.or(page.locator('h1')).first().waitFor({ timeout: 20_000 }).catch(async () => {
     if (signingIn()) return;
     // Auch gewöhnliche Seiten binden so etwas unsichtbar ein. Deshalb zählt es erst, wenn sonst nichts dasteht.
-    if (await page.locator('iframe[src*="captcha" i], iframe[src*="challenges.cloudflare.com"]').filter({ visible: true }).count() > 0) throw new NotSignedIn('Lexware will wissen, ob du ein Mensch bist. Beantworte das bitte im Lexware-Fenster und starte es dann noch einmal.');
+    if (await page.locator('iframe[src*="captcha" i], iframe[src*="challenges.cloudflare.com"]').filter({ visible: true }).count() > 0) throw new NotSignedIn('Lexware will wissen, ob du ein Mensch bist. Beantworte das bitte dort und starte es dann noch einmal.');
     unknown('keine Überschrift');
   });
   if (signingIn() || await login.count() > 0) throw new NotSignedIn('Du bist bei Lexware nicht angemeldet. Melde dich an und starte es dann noch einmal.');
@@ -101,7 +101,7 @@ export async function checkAccount(page: Page, { companyName, organizationId }: 
     if (shown.startsWith('Ups!')) throw new Error('Lexware zeigt gerade nur eine Fehlerseite. Versuch es bitte in ein paar Minuten noch einmal.');
     if (shown === 'Firmenname bearbeiten') throw new Error('In Lexware fehlt der Name deines Betriebs, deshalb kann ich nicht prüfen, ob es das richtige Konto ist. Trag ihn dort bitte unter Einstellungen, Firmendaten ein.');
     const heard = shown === companyName ? await answers.within(waitMs) : 'other';
-    if (heard === 'other') throw new Error('Im Lexware-Fenster ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
+    if (heard === 'other') throw new Error('In Lexware ist ein anderes Konto angemeldet als das, zu dem dein API-Schlüssel gehört. Ich habe nichts geändert. Melde dich dort bitte ab und mit dem richtigen Konto wieder an.');
     if (heard === 'none') unknown('Kennung des Kontos');
   } finally { answers.stop(); }
 }
@@ -913,7 +913,7 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
   let line: BankLine = { date, name: '', purpose: '', cents };
   // Beim allerersten Öffnen liegt Lexwares Einführung über der Seite und fängt jeden Klick ab.
   await page.getByRole('button', { name: 'Buchung erfassen' }).click({ timeout: 10_000 }).catch((error: unknown) => {
-    if ((error as Error).name === 'TimeoutError') refuse('Etwas liegt über dem Kassenbuch, vermutlich Lexwares Einführung. Schließ sie bitte einmal im Lexware-Fenster, dann versuch es noch einmal.');
+    if ((error as Error).name === 'TimeoutError') refuse('Etwas liegt über dem Kassenbuch, vermutlich Lexwares Einführung. Schließ sie bitte einmal in Lexware, dann versuch es noch einmal.');
     throw error;
   });
   const dialog = await fillDialog(page, async (d) => {

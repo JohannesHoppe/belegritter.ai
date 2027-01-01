@@ -20,7 +20,7 @@ electronFuses:
 files:
   - package.json
   - LICENSE
-  - desktop/*.ts
+  - desktop/*.{ts,cjs}
   - src/**
   # Werkzeug für die Entwicklung, siehe docs/mitschnitt.md
   - '!src/{debug/**,recording.ts}'

@@ -167,7 +167,7 @@ export class Live {
 
   /** Ist das Fenster zu, bleibt sein letztes Bild stehen. */
   readonly frameTitle = computed(() =>
-    this.activity().browserOpen ? 'Lexware-Fenster' : 'Letztes Bild aus dem Lexware-Fenster',
+    this.activity().browserOpen ? 'Lexware' : 'Letztes Bild aus Lexware',
   );
 
   /** Warum im Gespräch gerade kein Ja möglich ist. */

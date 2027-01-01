@@ -79,7 +79,7 @@ export class Recovery {
     const { live, api, signIn, pausesMs = usualPausesMs } = this.#tools;
     if (live.stopping) return false;
     if (error instanceof NotSignedIn) {
-      live.tell('Lexware will, dass du dich anmeldest. Mach das bitte im Lexware-Fenster. Danach mache ich von selbst weiter.');
+      live.tell('Lexware will, dass du dich anmeldest. Mach das bitte dort. Danach mache ich von selbst weiter.');
       await signIn();
       return true;
     }

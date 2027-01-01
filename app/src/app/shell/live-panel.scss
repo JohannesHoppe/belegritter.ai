@@ -105,49 +105,10 @@
   margin: 0;
 }
 
-.live-step {
-  display: flex;
-  gap: 12px;
-  padding: 10px 0;
-}
-
-.live-step + .live-step {
-  border-top: 1px solid var(--mat-sys-outline-variant);
-}
-
-.live-state {
-  flex: none;
-  width: 18px;
-  padding-top: 1px;
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.live-step[data-state='failed'] .live-state {
-  color: var(--mat-sys-error);
-}
-
-.live-text {
-  margin: 0 0 4px;
-  overflow-wrap: anywhere;
-}
-
-.live-meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-  margin: 0;
-  max-width: none;
-}
-
-/* Über jedem Bild und jeder Gruppe von Schritten steht, zu welcher Aufgabe sie gehören. */
+/* Unter dem Titel steht, zu welcher Aufgabe das Bild gehört. */
 .live-task {
-  margin: 0 0 4px;
-  overflow-wrap: anywhere;
-  font: var(--mat-sys-label-large);
-}
-
-.live-window .live-task {
   display: block;
   margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--mat-sys-label-large);
 }

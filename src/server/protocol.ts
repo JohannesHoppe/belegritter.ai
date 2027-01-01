@@ -352,8 +352,24 @@ export interface Activity {
   steps: Step[];
   /** Ob gerade ein Lexware-Fenster offen ist, von dem Bilder kommen. */
   browserOpen: boolean;
+  /** Was in Lexware gerade gilt: `works`, er arbeitet darin. `yours`, er wartet auf den Nutzer, etwa auf die Anmeldung. */
+  lexware?: 'works' | 'yours';
   /** Nur bei der Entwicklung: Gerade wird alles mitgeschnitten. */
   recording?: true;
+}
+
+/** Der freie Platz für Lexware in der Oberfläche, in deren eigenen Pixeln. */
+export interface Place { x: number; y: number; width: number; height: number }
+/** Was dort zu sehen ist. `extra`: Über Lexware liegt eine weitere Seite, etwa ein PDF. */
+export interface LexwareShown { host: string; title: string; extra: boolean }
+/** Was die Desktop-Hülle der Oberfläche anbietet, als `window.belegritter`. Im Browser und am Handy fehlt es. */
+export interface ShellWindow {
+  /** Legt das echte Lexware genau auf diesen Platz. `null` nimmt es weg, gearbeitet wird trotzdem weiter. */
+  place(place: Place | null): void;
+  closeExtra(): void;
+  /** Ein Bild davon als Daten-URL, für die Zeit, in der etwas darüberliegen muss. */
+  picture(): Promise<string>;
+  onLexware(listener: (shown: LexwareShown | null) => void): void;
 }
 
 /** Eine Anmerkung zum Mitschnitt. `page` ist die Seite der Oberfläche, auf der sie entstand. */

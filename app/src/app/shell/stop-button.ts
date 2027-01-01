@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, booleanAttribute, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Live } from '../data/live';
@@ -17,13 +17,13 @@ import { Live } from '../data/live';
       <button
         type="button"
         matButton="filled"
-        class="ui-danger"
+        [class.ui-danger]="!calm()"
         data-testid="stop"
         [disabled]="live.stopping()"
         (click)="live.stop()"
       >
         <mat-icon svgIcon="stop" aria-hidden="true" />
-        {{ live.stopping() ? 'Hält an …' : 'Stopp' }}
+        {{ live.stopping() ? 'Hält an …' : calm() ? 'Anhalten' : 'Stopp' }}
       </button>
     }
   `,
@@ -41,4 +41,6 @@ import { Live } from '../data/live';
 })
 export class StopButton {
   readonly live = inject(Live);
+  /** Neben Lexware, wo er immer zu sehen ist, braucht er kein Rot. */
+  readonly calm = input(false, { transform: booleanAttribute });
 }

@@ -100,7 +100,7 @@ test('sprechen Handy und Rechner verschiedene Fassungen, sagt das Handy, welches
 test('ändert sich, was Handy und Rechner austauschen, fällt es hier auf', async () => {
   // Kommentare und Leerraum zählen nicht mit.
   const text = (await Promise.all(['../src/server/protocol.ts', '../src/remote/wire.ts'].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))).join('\n').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').replace(/\s+/g, ' ');
-  assert.deepEqual({ version, sum: createHash('sha256').update(text).digest('hex').slice(0, 16) }, { version: 2, sum: '17cd11f7cf8b39a9' }, `Was Handy und Rechner austauschen, hat sich geändert.
+  assert.deepEqual({ version, sum: createHash('sha256').update(text).digest('hex').slice(0, 16) }, { version: 2, sum: '929a4b1a4d8367e5' }, `Was Handy und Rechner austauschen, hat sich geändert.
 Die Nummer \`version\` in src/remote/wire.ts muss steigen, wenn eine Seite die andere nicht mehr versteht: Das Handy liest ein neues Feld, das ein älterer Rechner nicht schickt, oder ein Feld oder ein Weg fällt weg oder bedeutet etwas anderes.
 Nur die Prüfsumme hier ändert sich, wenn beide Seiten ohne das Neue auskommen.`);
 });

@@ -1,0 +1,47 @@
+<ol class="plain-list live-steps" reversed data-testid="live-steps">
+  @for (step of steps(); track step.id; let i = $index) {
+    <li class="live-step" [attr.data-channel]="step.channel" [attr.data-state]="step.state">
+      <span class="live-state">
+        @switch (step.state) {
+          @case ('running') {
+            <mat-progress-spinner mode="indeterminate" diameter="18" aria-label="Läuft" />
+          }
+          @case ('done') {
+            <mat-icon class="icon-18" svgIcon="check_circle" aria-label="Erledigt" />
+          }
+          @case ('asks') {
+            <mat-icon class="icon-18" svgIcon="question" aria-label="Wartet auf dich" />
+          }
+          @case ('failed') {
+            <mat-icon class="icon-18" svgIcon="error" aria-label="Fehlgeschlagen" />
+          }
+        }
+      </span>
+      <div class="grow">
+        @if (step.work && step.work.id !== steps()[i - 1]?.work?.id) {
+          <p class="live-task icon-text" data-testid="step-task">
+            <mat-icon
+              class="icon-16"
+              [svgIcon]="step.work.by === 'agent' ? 'agent' : 'code'"
+              aria-hidden="true"
+            />
+            {{ workTitle(step.work) }}
+          </p>
+        }
+        <p class="live-text">
+          {{ step.text }}
+          @if (step.count > 1) {
+            <span class="muted" data-testid="step-count">{{ step.count }}-mal</span>
+          }
+        </p>
+        <p class="muted small live-meta">
+          <span class="icon-text">
+            <mat-icon class="icon-16" [svgIcon]="channels[step.channel].icon" aria-hidden="true" />
+            {{ channels[step.channel].name }}
+          </span>
+          <time [attr.datetime]="step.at">{{ clock(step.at) }}</time>
+        </p>
+      </div>
+    </li>
+  }
+</ol>

@@ -235,7 +235,7 @@ test('beim Anmelden abgebrochen, gescheitert oder den Schlüssel doch selbst ein
   assert.equal(window.agreed({ text: 'Ja', url: 'https://agb.lexware.de/erfunden' }), false, 'ein Ja gilt nur für einen Anlauf');
   window.closed(new Error('page.goto: Target page, context or browser has been closed'));
   await connection.cancel();
-  assert.match((await connection.setup()).message!, /Fenster ging zu/);
+  assert.match((await connection.setup()).message!, /Lexware ging zu/);
   problem.of = () => new LexwareError('nein', 401);
   await connection.signIn();
   window.created('falsch');

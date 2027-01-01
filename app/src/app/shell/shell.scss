@@ -10,8 +10,13 @@
 }
 
 .shell {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.shell-parts {
+  height: 100%;
 }
 
 .shell-nav {
@@ -149,6 +154,11 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Lexware füllt den Platz; was dahinter liegt, soll niemand mit der Tastatur erreichen. */
+.shell-content--away {
+  visibility: hidden;
 }
 
 .shell-scroller {

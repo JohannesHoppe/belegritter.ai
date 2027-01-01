@@ -25,8 +25,8 @@ Jeder Start legt neben den eigenen Daten von Belegritter einen Ordner `mitschnit
 | `begin`, `call` | jeder Aufruf an Public API, Regeln, Rückfragen, Logbuch, Texterkennung und Modell sowie alles, was die Oberfläche fragt oder auslöst: Eingabe, Ergebnis, Dauer, Fehler mit Codestelle. Kommt von Lexware noch einmal dieselbe Antwort, verweist `sameAs` auf die erste; aus eigenen Speichern steht sie nur einmal da. |
 | `decision` | ein Beleg mit gelesenem Text, erkannten Angaben, Entscheidung und Gründen |
 | `match` | alle offenen Umsätze mit Zuordnung und Grund, dazu die Belege, die zur Wahl standen |
-| `window` | Seite im Lexware-Fenster. Unter derselben Nummer liegen Text und Felder samt eingebetteter Rahmen (`.txt`), das Bild (`.jpg`), auch von Seiten im Hintergrund, und nach einem Fehler der Aufbau der Seite (`.html`). |
-| `action` | Klicks und Eingaben im Lexware-Fenster, gleich ob von Belegritter oder vom Nutzer |
+| `window` | Seite in Lexware. Unter derselben Nummer liegen Text und Felder samt eingebetteter Rahmen (`.txt`), das Bild (`.jpg`), auch von Seiten im Hintergrund, und nach einem Fehler der Aufbau der Seite (`.html`). |
+| `action` | Klicks und Eingaben in Lexware, gleich ob von Belegritter oder vom Nutzer |
 | `model` | was an das Modell ging und was es antwortete, beides im Wortlaut |
 | `ui` | Belegritters eigene Oberfläche: der sichtbare Text (`.txt`), Klicks, Eingaben und Fehler, mit der Seite, auf der es geschah. In der Desktop-Anwendung liegt ein Bild daneben (`.jpg`), im Browser geht das nicht. |
 | `remark` | Anmerkung aus der Oberfläche |

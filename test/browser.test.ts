@@ -11,10 +11,13 @@ import type { Page } from 'playwright-core';
 import { LexwareWindow } from '../src/server/lexwareWindow.ts';
 import { Live } from '../src/server/live.ts';
 
+/** `test/e2e/fenster.e2e.ts` führt dieselben Prüfungen mit dem Lexware-Bereich der Anwendung aus. Dort gibt es weder ein fremdes Programm noch einen Port. */
+const inShell = process.env['BELEGRITTER_IN_HUELLE'] === '1', onlyChrome = { skip: inShell };
+
 test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async (t) => {
   const server = createServer((req, res) => {
-    const loggedIn = /sitzung=erfunden/.test(req.headers.cookie ?? '') && (!process.env['BELEGRITTER_FENSTER'] || /kurz=auch/.test(req.headers.cookie ?? ''));
-    // Im eigenen Fenster muss auch ein Cookie ohne Ablauf bleiben: Damit meldet Lexware an.
+    const loggedIn = /sitzung=erfunden/.test(req.headers.cookie ?? '') && (!inShell || /kurz=auch/.test(req.headers.cookie ?? ''));
+    // In der Anwendung muss auch ein Cookie ohne Ablauf bleiben: Damit meldet Lexware an.
     if (req.url === '/anmelden') res.setHeader('set-cookie', ['sitzung=erfunden; Max-Age=3600; HttpOnly', 'kurz=auch; HttpOnly; SameSite=Lax']);
     res.setHeader('content-type', 'text/html; charset=utf-8');
     res.end(`<h1>${loggedIn ? 'Angemeldet' : 'Abgemeldet'}</h1>`);
@@ -41,13 +44,16 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
   assert.equal(await page.evaluate(() => navigator.webdriver), false, 'verhält sich wie der Browser des Nutzers');
   assert.match(await page.evaluate(() => navigator.language), /^de\b/);
 
-  const same = await openBrowser(settings);
-  assert.equal(same.context.pages().length, first.context.pages().length, 'ein offenes Fenster wird weiterbenutzt');
   await page.goto(`${url}/anmelden`);
-  const [, pid] = (await readFile(join(settings.profileDir, 'belegritter-fenster'), 'utf8')).split('\n');
-  assert.doesNotThrow(() => process.kill(Number(pid), 0));
-  await first.close();
-  assert.throws(() => process.kill(Number(pid), 0), { code: 'ESRCH' }, 'erst wenn Chrome beendet ist, liegt die Anmeldung sicher im Profil');
+  if (inShell) await first.close();
+  else {
+    const same = await openBrowser(settings);
+    assert.equal(same.context.pages().length, first.context.pages().length, 'ein offenes Fenster wird weiterbenutzt');
+    const [, pid] = (await readFile(join(settings.profileDir, 'belegritter-fenster'), 'utf8')).split('\n');
+    assert.doesNotThrow(() => process.kill(Number(pid), 0));
+    await first.close();
+    assert.throws(() => process.kill(Number(pid), 0), { code: 'ESRCH' }, 'erst wenn Chrome beendet ist, liegt die Anmeldung sicher im Profil');
+  }
 
   const second = await open();
   const again = await second.context.newPage();
@@ -79,7 +85,7 @@ test('offene Eingaben halten ihn nicht auf, weder beim Weitergehen noch beim Sch
   assert.equal(browser.context.pages().length, 0);
 });
 
-test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein Fenster trotzdem', { timeout: 60_000 }, async (t) => {
+test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein Fenster trotzdem', { ...onlyChrome, timeout: 60_000 }, async (t) => {
   const taken = createServer((_, res) => { res.end('{}'); });
   await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
@@ -88,7 +94,7 @@ test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein
   assert.equal(await (await browser.context.newPage()).evaluate(() => 1 + 1), 2);
 });
 
-test('stürzt Chrome beim Start ab, versucht er es genau einmal neu, sonst sagt er gleich Bescheid', { skip: process.platform === 'win32' }, async (t) => {
+test('stürzt Chrome beim Start ab, versucht er es genau einmal neu, sonst sagt er gleich Bescheid', { skip: inShell || process.platform === 'win32' }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   const starts = async () => (await readFile(join(dir, 'starts'), 'utf8')).trim().split('\n').length, settings = { visible: false, profileDir: join(dir, 'profil') };
@@ -107,7 +113,7 @@ test('stürzt Chrome beim Start ab, versucht er es genau einmal neu, sonst sagt 
   assert.equal(browser.found, false);
 });
 
-test('ein Profilordner, den es schon gibt, und die Adresse des Fensters gehören danach nur dem Nutzer', { skip: process.platform === 'win32' }, async (t) => {
+test('ein Profilordner, den es schon gibt, und die Adresse des Fensters gehören danach nur dem Nutzer', { skip: inShell || process.platform === 'win32' }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), profileDir = join(dir, 'profil');
   await mkdir(profileDir, { mode: 0o755 });
   const browser = await openBrowser({ visible: false, profileDir });
@@ -139,7 +145,7 @@ test('Arbeit nebenher rührt den Tab des Nutzers nicht an, und ohne offenes Fens
   assert.deepEqual([await own.title(), own.context().pages().length, own.isClosed()], ['meins', 1, false]);
 });
 
-test('ein Fenster, das noch offen ist, gehört dem Nutzer: Arbeit nebenher rührt es nicht an und lässt es offen', { timeout: 60_000 }, async (t) => {
+test('ein Fenster, das noch offen ist, gehört dem Nutzer: Arbeit nebenher rührt es nicht an und lässt es offen', { ...onlyChrome, timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), settings = { visible: false, profileDir: join(dir, 'profil') };
   const theirs = await openBrowser(settings);
   t.after(async () => { await theirs.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
@@ -150,7 +156,7 @@ test('ein Fenster, das noch offen ist, gehört dem Nutzer: Arbeit nebenher rühr
   assert.deepEqual([await page.title(), theirs.context.pages().length], ['meins', 1]);
 });
 
-test('ist das Fenster schon offen, arbeitet er in einem eigenen Tab und nicht in dem des Nutzers', { timeout: 60_000 }, async (t) => {
+test('ist das Fenster schon offen, arbeitet er in einem eigenen Tab und nicht in dem des Nutzers', { ...onlyChrome, timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), settings = { visible: false, profileDir: join(dir, 'profil') };
   const theirs = await openBrowser(settings);
   t.after(async () => { await theirs.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });

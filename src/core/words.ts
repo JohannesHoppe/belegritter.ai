@@ -56,8 +56,8 @@ export function explain(error: unknown): string {
   const text = (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
   if (/net::ERR_|fetch failed/.test(text) || (error instanceof DOMException && error.name === 'TimeoutError')) return offline;
   if (/^ENOSPC|database or disk is full/.test(text)) return full;
-  if (/has been closed|Target closed/.test(text)) return 'Das Lexware-Fenster ging zu, bevor ich fertig war. Versuch es bitte noch einmal.';
-  if (/^(?:page|locator|frame|frameLocator|browser|browserContext|elementHandle|keyboard|mouse|download)\.\w+: /.test(text)) return 'Im Lexware-Fenster ging es nicht weiter. Sieh dort bitte nach und versuch es noch einmal.';
+  if (/has been closed|Target closed/.test(text)) return 'Lexware ging zu, bevor ich fertig war. Versuch es bitte noch einmal.';
+  if (/^(?:page|locator|frame|frameLocator|browser|browserContext|elementHandle|keyboard|mouse|download)\.\w+: /.test(text)) return 'In Lexware ging es nicht weiter. Sieh dort bitte nach und versuch es noch einmal.';
   // In Klammern steht, woran er es merkte. Das hilft beim Suchen im Mitschnitt, dem Nutzer nicht.
   return text.replace(/(sieht anders aus als erwartet) \(.*\)(?=\. Ich habe angehalten)/, '$1');
 }
