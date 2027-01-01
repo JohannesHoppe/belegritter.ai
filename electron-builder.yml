@@ -50,15 +50,29 @@ dmg:
   # Der Name bleibt bei jeder Version gleich, so führt der Link immer zur neuesten.
   artifactName: Belegritter.dmg
   title: Belegritter ${version}
+  # Links der Belegritter, rechts der Ordner, dazwischen der gemalte Pfeil aus desktop/installer/bilder.html. Die Plätze passen zusammen.
+  background: dmg.png
+  iconSize: 128
+  iconTextSize: 13
+  window: { width: 640, height: 420 }
+  contents:
+    - { x: 160, y: 215, type: file }
+    - { x: 480, y: 215, type: link, path: /Applications, name: Programme }
   sign: false
   writeUpdateInfo: false
 win:
   target: nsis
   icon: icon.png
 nsis:
-  # Ein Klick, nur für den angemeldeten Nutzer, ohne Administratorrechte.
-  oneClick: true
+  # Ein Assistent mit Willkommen und Abschluss, nur für den angemeldeten Nutzer, ohne Administratorrechte.
+  oneClick: false
   perMachine: false
+  allowElevation: false
+  installerLanguages: [de_DE]
+  language: '1031'
+  include: desktop/installer/setup.nsh
+  installerSidebar: setup.bmp
+  uninstallerSidebar: setup.bmp
   artifactName: Belegritter-Setup.exe
 linux:
   target: AppImage

@@ -1,0 +1,47 @@
+name: Installer ansehen
+on: { push: { branches: [versuch/installer] } }
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc }
+      - run: npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts && npm run app:bauen && ./scripts/mac/package-dmg.sh dmg
+      - run: |
+          mkdir -p bilder; hdiutil attach dist/Belegritter.dmg; sleep 2; V=$(ls -d /Volumes/Belegritter*); ls -la "$V"; open "$V"; sleep 6
+          for m in false true; do osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $m"; sleep 4; screencapture -x bilder/mac-$m.png; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: bilder-mac, path: bilder, retention-days: 7 }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc }
+      - shell: bash
+        run: npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts && npm run app:bauen && npm run installer
+      - shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force bilder | Out-Null
+          function Foto($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\bilder\$n.png") }
+          $p = Start-Process dist\Belegritter-Setup.exe -PassThru
+          Start-Sleep 12; Foto 'win-1-willkommen'
+          $s = New-Object -ComObject WScript.Shell
+          $null = $s.AppActivate($p.Id); Start-Sleep 1; $s.SendKeys('{ENTER}'); Start-Sleep 5; Foto 'win-2-laeuft'
+          for ($n = 0; $n -lt 40 -and -not (Test-Path "$env:LOCALAPPDATA\Programs\belegritter\Uninstall Belegritter.exe"); $n++) { Start-Sleep 3 }
+          Start-Sleep 20; Foto 'win-3-fertig'
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" | Select-Object Name
+          Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" | Select-Object FullName
+          $null = $s.AppActivate($p.Id); Start-Sleep 1; $s.SendKeys('{ENTER}'); Start-Sleep 20; Foto 'win-4-gestartet'
+          Get-Process Belegritter -ErrorAction SilentlyContinue | Select-Object Id, Path
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: bilder-windows, path: bilder, retention-days: 7 }

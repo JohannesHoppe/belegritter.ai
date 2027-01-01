@@ -18,6 +18,7 @@
     "app": "node src/server/main.ts",
     "desktop": "electron .",
     "installer": "electron-builder --publish never",
+    "installer:bilder": "node scripts/installerImages.ts",
     "app:bauen": "npm --prefix app run build",
     "belege": "node src/receipts.ts",
     "umsatz": "node src/payments.ts",
