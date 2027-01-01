@@ -13,10 +13,11 @@ export function lexwareIn(shell: Shell): OpenLexware {
     const hear = ({ data }: { data: FromShell }) => {
       if (typeof data === 'string' || !('lexware' in data) || !('line' in data.lexware) || data.lexware.line !== line) return;
       const news = data.lexware;
-      if ('heard' in news) transport.onmessage?.(news.heard);
+      // Playwright ordnet jede Nachricht erst ein, bevor es die nächste versteht. Kämen mehrere auf einen Schlag, hörte es von einer Seite, die es noch nicht kennt, und wartete danach ewig auf sie.
+      if ('heard' in news) setImmediate(() => transport.onmessage?.(news.heard));
       else if ('opened' in news) opened(news.opened);
       else if ('problem' in news) failed(new Error(news.problem));
-      else { shell.off('message', hear); gone(); transport.onclose?.(); }
+      else { shell.off('message', hear); setImmediate(() => { gone(); transport.onclose?.(); }); }
     };
     shell.on('message', hear);
     let asked = false;
