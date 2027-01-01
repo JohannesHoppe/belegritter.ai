@@ -136,14 +136,18 @@ export async function readGrid<Row extends { id: string }>(page: Page, visible: 
     const wanted = found.size + to - from + 1;
     // Lange Listen zeichnet die Seite nur dort, wo man gerade hinsieht.
     const scroller = page.locator('.MuiDataGrid-virtualScroller').last();
-    for (let quiet = 0; found.size < wanted && quiet < 20;) {
-      const before = found.size;
-      for (const row of await visible(page)) found.set(row.id, row);
-      if (until && found.has(until)) return [...found.values()];
+    // Ein langsamer Rechner zeichnet sie erst, wenn er schon weitergerollt ist. Fehlen am Ende Zeilen, beginnt er oben noch einmal und lässt der Seite mehr Zeit.
+    for (const pause of [150, 400, 1000]) {
       if (found.size >= wanted) break;
-      quiet = found.size > before ? 0 : quiet + 1;
-      if (await scroller.count() > 0) await scroller.evaluate((e) => { e.scrollTop += e.clientHeight / 2; });
-      await sleep(150);
+      // Unten bleibt er noch kurz stehen, denn manche Zeilen kommen nach.
+      for (let still = 0, toTop = pause > 150; still < 6; toTop = false) {
+        for (const row of await visible(page)) found.set(row.id, row);
+        if (until && found.has(until)) return [...found.values()];
+        if (found.size >= wanted) break;
+        const moved = await scroller.count() > 0 && await scroller.evaluate((e, top) => { const from = e.scrollTop; e.scrollTop = top ? 0 : from + e.clientHeight / 2; return e.scrollTop !== from; }, toTop);
+        still = moved ? 0 : still + 1;
+        await sleep(pause);
+      }
     }
     if (found.size !== wanted) unknown(`${found.size} statt ${wanted} Zeilen gelesen`);
     if (to >= total) return [...found.values()];
