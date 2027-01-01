@@ -7,7 +7,7 @@ import type { Position } from '../core/changeItems.ts';
 import { calculate } from '../core/calculate.ts';
 import type { ContactFacts } from '../core/contactFacts.ts';
 import { german } from '../core/day.ts';
-import { euro, type Told } from '../core/decide.ts';
+import { cents, euro, type Told } from '../core/decide.ts';
 import { given, type Order, type OrderName, type Which } from '../core/orders.ts';
 import { openPeriod, shiftDay } from '../core/period.ts';
 import { usualDays } from '../core/reminder.ts';
@@ -111,7 +111,6 @@ function orders<F extends z.ZodObject>(effect: 'zeigt' | 'fragt', title: string,
   });
 }
 
-const cents = (amount: number) => Math.round(amount * 100);
 const filled = (text: string) => text.trim() || undefined;
 const yes = (is: boolean) => (is ? true as const : undefined);
 /** Leere Felder heißen „egal“. `null` und leerer Text statt weggelassener Felder, weil manche Anbieter jedes Feld verlangen. */
@@ -121,7 +120,8 @@ const tag = day.nullable().describe('null: egal');
 /** Ohne führende Null ließe sich die Uhrzeit nicht vergleichen. */
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullable();
 const betrag = z.number().nullable().describe('In Euro. null: egal');
-const zeitraum = { vonMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM. Leer: letzter Monat'), bisMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, einschließlich. Leer: nur vonMonat') };
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), monthOrEmpty = z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/);
+const zeitraum = { vonMonat: monthOrEmpty.describe('JJJJ-MM. Leer: letzter Monat'), bisMonat: monthOrEmpty.describe('JJJJ-MM, einschließlich. Leer: nur vonMonat') };
 const prozent = z.number().min(0).lt(100);
 
 function periodOf({ vonMonat, bisMonat }: { vonMonat: string; bisMonat: string }) {
@@ -206,7 +206,7 @@ const catalog: Record<string, Tool> = {
   zeigen: orders('zeigt', 'Zeigen', 'Zeigt dem Nutzer den Überblick über alles Offene mit Namen und Beträgen, frisch aus Lexware, die Rückfragen, den Merkzettel oder die Hilfe.', z.object({ was: z.enum(names(views)), nurNachsehen }), ({ was }) => ({ command: views[was] })),
   beleg_zeigen: orders('zeigt', 'Belege suchen', 'Sucht Belege, Rechnungen, Angebote oder Entwürfe heraus und zeigt sie dem Nutzer.', z.object({
     name, nummer, tag, betrag, arten: z.array(z.enum(['eingangsrechnung', ...names(salesTypes)])).describe('Leer: alle'), nurEntwuerfe: z.boolean(), nurNeuester: z.boolean(), oeffnen, nurNachsehen,
-    vonMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM. Leer: egal'), bisMonat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, einschließlich. Leer: egal'),
+    vonMonat: monthOrEmpty.describe('JJJJ-MM. Leer: egal'), bisMonat: monthOrEmpty.describe('JJJJ-MM, einschließlich. Leer: egal'),
   }), (f) => ({
     command: 'show', kind: 'document', ...which(f), ...(f.vonMonat || f.bisMonat ? periodOf({ vonMonat: f.vonMonat || openPeriod.from, bisMonat: f.bisMonat || openPeriod.to }) : {}),
     ...given({ types: f.arten.length > 0 ? f.arten.flatMap((a): string[] => (a === 'eingangsrechnung' ? ['purchaseinvoice', 'purchasecreditnote'] : a === 'rechnung' ? ['invoice', 'salesinvoice'] : a === 'gutschrift' ? ['creditnote', 'salescreditnote'] : [salesTypes[a]])) : undefined, drafts: yes(f.nurEntwuerfe), newest: yes(f.nurNeuester), quiet: yes(!f.oeffnen) }),
@@ -222,7 +222,7 @@ const catalog: Record<string, Tool> = {
   // Auswertungen
   monat_auswerten: orders('zeigt', 'Monat zusammenzählen', 'Zählt Einnahmen, Ausgaben, Gewinn und Umsatzsteuer eines Monats zusammen.', z.object({ monat: zeitraum.vonMonat, nurNachsehen }), ({ monat }) => ({ command: 'readMonth', ...periodOf({ vonMonat: monat, bisMonat: '' }) })),
   zeitraum_auswerten: orders('zeigt', 'Zeitraum zusammenzählen', 'Zählt alle gebuchten Einnahmen und Ausgaben mehrerer Monate, eines Halbjahrs oder eines Jahres zusammen, mit Umsatzsteuer. Nimm es statt vieler einzelner Monate. Mit Name nur für diesen Kunden oder Lieferanten, mit Kategorie nur, was dafür ausgegeben wurde. Ohne beides nennt es auch die größten Kunden und Lieferanten.', z.object({
-    vonMonat: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('JJJJ-MM'), bisMonat: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('JJJJ-MM, einschließlich'), name, kategorie: z.string().describe('Wofür das Geld ausgegeben wurde, etwa Miete, Kraftstoff oder Telefon, wenn der Nutzer danach und nicht nach einem Namen fragt. Leer: alles'), nurNachsehen,
+    vonMonat: month.describe('JJJJ-MM'), bisMonat: month.describe('JJJJ-MM, einschließlich'), name, kategorie: z.string().describe('Wofür das Geld ausgegeben wurde, etwa Miete, Kraftstoff oder Telefon, wenn der Nutzer danach und nicht nach einem Namen fragt. Leer: alles'), nurNachsehen,
   }), (f) => {
     if (f.bisMonat < f.vonMonat) throw new Error('Der letzte Monat liegt vor dem ersten.');
     return { command: 'sumPeriod', period: { from: f.vonMonat, to: f.bisMonat }, ...given({ name: filled(f.name), category: filled(f.kategorie) }) };
@@ -235,10 +235,10 @@ const catalog: Record<string, Tool> = {
   bwa_holen: orders('zeigt', 'BWA holen', 'Holt die betriebswirtschaftliche Auswertung aus Lexware als PDF. Ein Monat oder ein ganzes Quartal.', z.object(zeitraum), (f) => ({ command: 'fetchBwa', ...periodOf(f) })),
   monat_exportieren: orders('fragt', 'Monat exportieren', 'Exportiert einen abgeschlossenen Monat für den Steuerberater als Datei. Verschickt wird sie nicht.', z.object({ monat: zeitraum.vonMonat }), ({ monat }) => ({ command: 'exportMonth', ...periodOf({ vonMonat: monat, bisMonat: '' }) })),
   mappe_zusammenstellen: orders('zeigt', 'Mappe zusammenstellen', 'Lädt gebuchte Belege eines Zeitraums herunter und legt sie mit einer Übersicht in einen Ordner auf diesem Rechner, etwa für eine Prüfung.', z.object({
-    vonMonat: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('JJJJ-MM'), bisMonat: zeitraum.bisMonat, art: z.enum(['ausgaben', 'einnahmen', 'beides']), name, kategorie: z.string().describe('Buchungskategorie. Leer: alle'),
+    vonMonat: month.describe('JJJJ-MM'), bisMonat: zeitraum.bisMonat, art: z.enum(['ausgaben', 'einnahmen', 'beides']), name, kategorie: z.string().describe('Buchungskategorie. Leer: alle'),
   }), (f) => ({ command: 'collectBinder', ...periodOf(f), kind: ({ ausgaben: 'expenses', einnahmen: 'income', beides: 'all' } as const)[f.art], ...given({ name: filled(f.name), category: filled(f.kategorie) }) })),
   kontostand_vergleichen: orders('zeigt', 'Kontostand vergleichen', 'Vergleicht, was laut Lexware auf Konto oder in der Kasse sein müsste, mit dem Betrag, den der Nutzer nennt.', z.object({
-    konto: z.string().describe('Name des Kontos, „Bank“ oder „Kasse“. Leer: alle'), monat: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/).describe('JJJJ-MM, Stand am Monatsende, im laufenden Monat heute. Leer: letzter Monat'), stand: z.number().nullable().describe('Der Betrag auf dem Auszug in Euro. null: nicht genannt'), nurNachsehen,
+    konto: z.string().describe('Name des Kontos, „Bank“ oder „Kasse“. Leer: alle'), monat: monthOrEmpty.describe('JJJJ-MM, Stand am Monatsende, im laufenden Monat heute. Leer: letzter Monat'), stand: z.number().nullable().describe('Der Betrag auf dem Auszug in Euro. null: nicht genannt'), nurNachsehen,
   }), (f) => ({ command: 'checkBalance', ...given({ account: filled(f.konto), month: filled(f.monat), actualCents: f.stand === null ? undefined : cents(f.stand) }) })),
   betriebsdaten_neu_lesen: orders('zeigt', 'Betriebsdaten neu lesen', 'Liest neu aus den Einstellungen von Lexware, was für ein Betrieb das ist: Unternehmenstyp, EÜR oder Bilanz, Kleinunternehmer, Ist- oder Soll-Versteuerung. Nimm es, wenn der Nutzer sagt, dass sich davon etwas geändert hat, oder wenn er dem widerspricht, was du darüber weißt. Ändern muss er es selbst in Lexware.', z.object({ nurNachsehen }), () => ({ command: 'readCompany' })),
   kassenbuch_zeigen: orders('zeigt', 'Kassenbuch zeigen', 'Zeigt, was im Kassenbuch steht und wie viel an jedem Tag in der Kasse war.', z.object({ von: day.nullable(), bis: day.nullable(), nurNachsehen }), (f, { today }) => ({ command: 'showCash', ...given({ days: f.von || f.bis ? { from: f.von ?? '2000-01-01', to: f.bis ?? today } : undefined }) })),

@@ -89,7 +89,7 @@ test('lehnt Lexware den ersten Beleg ab, ist nichts geschehen, und bei einem Abb
 });
 
 test('blieb offen, ob die private Zahlung ankam, trägt er sie nicht gleich ein zweites Mal ein', async () => {
-  const { lexware, logbook, plan, book, find } = await setUp();
+  const { lexware, logbook, book, find } = await setUp();
   // Die Zahlung geht hinaus, aber Lexware führt den Beleg noch als offen.
   const lagging = { post: lexware.post.bind(lexware), attach: lexware.attach.bind(lexware), get: async (path: string) => JSON.parse(JSON.stringify(await lexware.get(path)).replaceAll('"voucherStatus":"paid"', '"voucherStatus":"open"').replace(/"openAmount":0(?=[,}])/, '"openAmount":24')) } as unknown as Pick<PracticeLexware, 'get' | 'post' | 'attach'>;
   assert.equal((await book(undefined, lagging)).outcome, 'unclear');

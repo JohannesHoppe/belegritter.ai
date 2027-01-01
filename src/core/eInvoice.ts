@@ -1,6 +1,6 @@
 import { isDay } from './period.ts';
 import type { Position, Receipt } from './decide.ts';
-import { containsName } from './rules.ts';
+import { bareIban, containsName } from './rules.ts';
 import { all, parseXml, textAt, type Element } from './xml.ts';
 
 export type InvoiceData = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'taxOnMe'> & { doubts: string[] };
@@ -121,7 +121,7 @@ function finish(raw: Raw, ownName: string | undefined): InvoiceData {
   if (!raw.currency) doubts.push('Die E-Rechnung nennt keine Währung.');
   if (!buyer) doubts.push('In den Daten der E-Rechnung fehlt der Name des Empfängers. Lexware hält sie dann für fehlerhaft und setzt vorerst keine Vorsteuer an. Ich kann sie beim Lieferanten reklamieren.');
   return {
-    kind, positions, doubts, ...(raw.lines.some((l) => l.kind === reverseCharge) ? { taxOnMe: true as const } : {}), ibans: [...new Set(raw.ibans.map((i) => i.replace(/\s+/g, '').toUpperCase()).filter(Boolean))],
+    kind, positions, doubts, ...(raw.lines.some((l) => l.kind === reverseCharge) ? { taxOnMe: true as const } : {}), ibans: [...new Set(raw.ibans.map(bareIban).filter(Boolean))],
     ...(supplier ? { supplier } : {}), ...(raw.number ? { number: raw.number } : {}), ...(raw.date && isDay(raw.date) ? { date: raw.date } : {}),
     ...(total !== undefined && euro ? { grossCents: signed(total) } : {}), ...(total !== undefined && raw.currency && !euro ? { foreign: { currency: raw.currency, cents: Math.abs(total) } } : {}),
     ...(ownName && buyer && !raw.buyer.some(isOwn) ? { foreignNames: [buyer] } : {}),

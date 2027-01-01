@@ -1,11 +1,11 @@
 import { brokenOff } from '../core/neverPress.ts';
 import type { FrameLocator, Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { bareAmount, euro } from '../core/decide.ts';
 import { plain } from '../core/rules.ts';
 import type { StandingWish, TaxChoice } from '../core/standing.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
-import { lookAgain, openLexware, readGrid, staysEmpty, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, readGrid, staysEmpty, unknown, type Assigned } from './transactions.ts';
 
 /** Ein Dauerbeleg, so wie Lexware ihn ausgefüllt zeigt. */
 export interface StandingPlan extends StandingWish { /** Mit Nummer. */ account: string; tax: TaxChoice }
@@ -14,15 +14,9 @@ const listPath = '/vouchers#!/VoucherList/voucher-templates/list';
 const refuse = (why: string): never => { throw new Error(`Nicht angelegt: ${why}`); };
 const firstLine = (text: string) => text.split('\n')[0]!.trim();
 
-async function open(page: Page, path: string): Promise<void> {
-  // Zwischen zwei Adressen, die sich nur hinter dem „#“ unterscheiden, lüde der Browser nichts neu.
-  await page.goto('about:blank');
-  await openLexware(page, path);
-}
-
 /** Wie viele Dauerbelege schon genauso in der Liste stehen. */
 async function countSame(page: Page, { supplier, label, interval, first }: StandingWish): Promise<{ same: number; similar: number }> {
-  await open(page, listPath);
+  await openAnew(page, listPath);
   const rows = page.locator('[role=row][data-id]');
   // Gibt es noch gar keinen, zeigt Lexware statt der Liste nur den Knopf. Beendete blendet es aus, sie dürfen neu angelegt werden.
   const button = page.getByRole('button', { name: 'Neuen Dauerbeleg anlegen' }), empty = page.getByText(/^(Keine Einträge|Keine Ergebnisse gefunden\.)$/);
@@ -38,7 +32,7 @@ async function countSame(page: Page, { supplier, label, interval, first }: Stand
 
 /** Füllt die Maske aus und speichert nichts. Zurück kommt, was danach darin steht. */
 async function fill(page: Page, wish: StandingWish & { account?: string }): Promise<{ form: FrameLocator; plan: StandingPlan }> {
-  await open(page, `${listPath}/new`);
+  await openAnew(page, `${listPath}/new`);
   const form = page.frameLocator('iframe[src*="voucher-template"]');
   await form.getByText('Kein Bilddokument verwenden').click({ timeout: 20_000 }).catch(() => unknown('Maske für Dauerbelege'));
 
@@ -75,7 +69,7 @@ async function fill(page: Page, wish: StandingWish & { account?: string }): Prom
     await tax.click({ timeout: 5000 });
     await form.getByRole('option', { name: wish.tax, exact: true }).click({ timeout: 5000 });
   }
-  const amount = form.getByLabel(/^Gesamtbetrag/), plainAmount = euro(wish.cents).replace(/\s?€$/, '');
+  const amount = form.getByLabel(/^Gesamtbetrag/), plainAmount = bareAmount(wish.cents);
   await amount.fill(plainAmount.replaceAll('.', ''));
   await page.keyboard.press('Tab');
   if ((await amount.inputValue()).replaceAll('.', '') !== plainAmount.replaceAll('.', '')) unknown('Betrag');

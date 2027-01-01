@@ -1,4 +1,5 @@
 import type { Foreign } from '../core/decide.ts';
+import { shiftDay } from '../core/period.ts';
 
 /**
  * Wert in Euro zum Referenzkurs der Europäischen Zentralbank, am Tag selbst oder am letzten Banktag davor.
@@ -8,7 +9,7 @@ import type { Foreign } from '../core/decide.ts';
 export async function inEuro({ currency, cents }: Foreign, date: string, load: typeof fetch = fetch): Promise<number | undefined> {
   if (!/^[A-Z]{3}$/.test(currency) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
   // Zehn Tage reichen über jede Reihe von Feiertagen.
-  const from = new Date(Date.parse(date) - 10 * 86_400_000).toISOString().slice(0, 10);
+  const from = shiftDay(date, -10);
   // Die erste Verbindung scheitert gelegentlich, die zweite gelingt dann.
   const get = () => load(`https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A?startPeriod=${from}&endPeriod=${date}&format=csvdata`, { signal: AbortSignal.timeout(10_000) });
   try {

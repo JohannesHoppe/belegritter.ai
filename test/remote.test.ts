@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { request, type IncomingMessage } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Channel, newPair, randomText, toBytes, toText, type Pair } from '../src/remote/channel.ts';
@@ -122,7 +119,7 @@ test('zu Großes lehnt der Rechner ab, und die Verbindung bleibt', async (t) => 
 });
 
 test('die App auf dem Startbildschirm übernimmt die Kopplung des Browsers, ohne den Nutzer zu fragen', async (t) => {
-  const { host, address, connect, again, access } = await setUp(t), browser = await connect(), app = await newPair();
+  const { address, connect, again, access } = await setUp(t), browser = await connect(), app = await newPair();
   const move = async () => (await (await browser.request('/api/move', { method: 'POST' })).json() as { code: string }).code;
   const old = await move(), code = await move();
   await assert.rejects(connect(old, app), 'Der neuere Code löst den alten ab.');

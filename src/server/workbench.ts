@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
 import { assignPayments, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, creditTypes, type Assignment } from '../core/assignPayment.ts';
-import { collectiveContact, countedInMonth, mayClose, monthReport, withoutAdvances, periodSums, type PeriodSums, type Taxed, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
+import { collectiveContact, countedInMonth, mayClose, monthReport, withoutAdvances, periodSums, type Taxed, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
 import { howPaid } from '../core/transfer.ts';
@@ -546,7 +546,7 @@ export class Workbench {
     if (!paper) throw new Refused('missing', 'Den Bescheid dazu habe ich nicht mehr. Lies ihn bitte noch einmal ein.');
     try {
       const file = { ...paper, name: `Bescheid ${name} ${year}.${{ 'application/pdf': 'pdf', 'image/jpeg': 'jpg' }[paper.type] ?? 'png'}` };
-      const { outcome, detail } = await this.#safely(() => live.step('local', `Ich lege den Beleg zur ${name} über ${euro(rate.cents)} an.`, () => bookTaxReceipt(api, logbook, { plan, company: isCorporation(this.#form), paper: file, trigger: { kind: 'user', device: 'desktop' } })), { after: async () => { await this.#refresh(); await this.#rematch(); } });
+      const { outcome, detail } = await this.#safely(() => live.step('local', `Ich lege den Beleg zur ${name} über ${euro(rate.cents)} an.`, () => bookTaxReceipt(api, logbook, { plan, company: isCorporation(this.#form), paper: file, trigger: { kind: 'user', device: 'desktop' } })), { after: () => this.#reload() });
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht angelegt: ${detail}` : `Unklar, ob der Beleg fertig ist: ${detail} Sag es mir bitte noch einmal, dann sehe ich nach.`);
       const found = await this.#safely(() => voucherByNumber(api, number));
       if (!found) throw new Refused('notBooked', 'Der Beleg ist angelegt, aber Lexware zeigt ihn mir gerade nicht.');
@@ -850,24 +850,16 @@ export class Workbench {
   /** `shown` ist der Satz, den der Nutzer zu diesem Umsatz gelesen hat. Hat sich der Vorschlag seither geändert, gilt sein Ja nicht. */
   async confirmTransaction(id: string, shown: string): Promise<void> {
     this.#mustMayWrite();
-    const { live } = this.#tools;
-    await this.#safely(async () => {
+    await this.#safely(() => this.#atTransaction(async () => {
       const row = this.#transactions.find((r) => r.transaction.id === id);
       if (!row || !this.#confirmable(row.transaction, row.match)) throw new Refused('settled', 'Hier gibt es nichts mehr zu bestätigen.');
       if (row.match?.message !== shown) throw new Refused('changed', 'Zu diesem Umsatz passt inzwischen etwas anderes. Sieh ihn dir bitte noch einmal an.');
-      try {
-        const page = await this.#openToWrite();
-        // Eine Umbuchung geht erst auf, wenn beide Seiten gebucht sind. Ein Ja gilt für beide.
-        if ('partner' in row.match) return await this.#bookSides(page, [id, row.match.partner], unasked(row.match.message));
-        const { outcome, detail } = await this.#link(page, row, 'user');
-        if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht erledigt')}: ${detail}`);
-      } catch (error) {
-        if (error instanceof NotSignedIn) this.#signedIn = false;
-        throw error;
-      } finally {
-        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
-      }
-    });
+      const page = await this.#openToWrite();
+      // Eine Umbuchung geht erst auf, wenn beide Seiten gebucht sind. Ein Ja gilt für beide.
+      if ('partner' in row.match) return await this.#bookSides(page, [id, row.match.partner], unasked(row.match.message));
+      const { outcome, detail } = await this.#link(page, row, 'user');
+      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht erledigt')}: ${detail}`);
+    }));
   }
 
   /** Eingänge gehören nicht dazu: Wer eine Einnahme versehentlich für privat erklärt, dem fehlt sie in der Steuer. Löhne und mögliche Doppelzahlungen auch nicht, dort wäre ein Klick zu schnell. */
@@ -959,7 +951,7 @@ export class Workbench {
   async #split(id: string, shownCents: number, reason: string, parts: { category: string; cents: number; as: string }[]): Promise<void> {
     const { live, logbook } = this.#tools, done: string[] = [], left = [...parts];
     let openNow = shownCents;
-    await this.#safely(async () => {
+    await this.#safely(() => this.#atTransaction(async () => {
       if (left.length === 0) return;
       const row = this.#transactions.find((r) => r.transaction.id === id);
       if (!row) throw new Refused('settled', 'Den Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.');
@@ -982,15 +974,11 @@ export class Workbench {
           const { openCents: _, ...line } = transaction;
           row.transaction = openCents === 0 ? { ...line, state: 'assigned' } : { ...line, state: 'partial', openCents };
         }
-      } catch (error) {
-        if (error instanceof NotSignedIn) this.#signedIn = false;
-        throw error;
       } finally {
         // Zum Rest kann jetzt ein Beleg passen, der zum ganzen Betrag nicht gepasst hat.
         if (done.length > 0) await this.#afterwards(() => this.#rematch());
-        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
       }
-    }, { goesOn: true }).catch((error: unknown) => {
+    }), { goesOn: true }).catch((error: unknown) => {
       // Was schon gebucht ist, muss der Nutzer auch dann erfahren, wenn der Rest gar nicht erst anfing. Sonst sagt er denselben Satz noch einmal.
       if (done.length === 0 || (error instanceof Refused && error.code === 'halted')) throw error;
       throw new Refused('notBooked', `Gebucht sind erst ${done.join(' und ')}. ${explain(error)}`);
@@ -1168,11 +1156,7 @@ export class Workbench {
         if (!done || error instanceof Refused || error instanceof Stopped || error instanceof NotSignedIn) throw error;
         throw new Refused('notBooked', `${done}${explain(error)}`);
       } finally {
-        await this.#afterwards(async () => {
-          await this.#refresh();
-          await this.#rematch();
-        });
-        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+        await this.#afterwards(() => this.#reload());
       }
     }));
   }
@@ -1193,11 +1177,7 @@ export class Workbench {
         const { openCents: _, ...line } = payout;
         this.#payment(payout.id).transaction = { ...line, state: 'assigned' };
       } finally {
-        await this.#afterwards(async () => {
-          await this.#refresh();
-          await this.#rematch();
-        });
-        live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
+        await this.#afterwards(() => this.#reload());
       }
     }));
   }
@@ -1457,7 +1437,7 @@ export class Workbench {
     if (missing === 0) return { leftCents: 0, discountCents: 0 };
     if (!one) return { no: `Zusammen sind ${euro(open)} offen, gezahlt wurden ${euro(paid)}. Mehrere Belege kann ich nur zuordnen, wenn es genau aufgeht.` };
     if (transaction.state === 'partial') return { no: 'Von dieser Zahlung ist schon ein Teil zugeordnet. Den Rest ordne bitte in Lexware selbst zu.' };
-    const usual = missing <= open * maxDiscount, returned = one && returnedFor(this.#entries.find((e) => e.id === voucherIds[0])!, [transaction]);
+    const usual = missing <= open * maxDiscount, returned = returnedFor(this.#entries.find((e) => e.id === voucherIds[0])!, [transaction]);
     if (!discount) return { leftCents: missing, discountCents: 0, ...(usual && !returned ? { maybeDiscount: true as const } : {}) };
     if (!usual) return { no: `Es fehlen ${euro(missing)} von ${euro(open)}. Das ist mehr, als bei Skonto üblich ist. Steckt noch ein Guthaben oder eine Gutschrift darin? Ich kann die Zahlung als Teilzahlung zuordnen, dann bleibt der Rest offen.` };
     return { leftCents: 0, discountCents: missing };
@@ -1489,10 +1469,7 @@ export class Workbench {
       const { openCents: _, ...line } = transaction;
       row.transaction = { ...line, state: 'open' };
       // Die Belege warten jetzt wieder auf eine Zahlung.
-      await this.#afterwards(async () => {
-        await this.#refresh();
-        await this.#rematch();
-      });
+      await this.#afterwards(() => this.#reload());
     }));
   }
 
@@ -1757,7 +1734,7 @@ export class Workbench {
   async planRuleFix(id: number, category: string): Promise<RuleFix> {
     const { version, rule } = this.#rule(id);
     if (rule.type !== 'book') throw new Refused('unknownRule', 'Diese Regel bucht nichts.');
-    const { live, api, logbook } = this.#tools;
+    const { api, logbook } = this.#tools;
     const byRule = new Set(logbook.byRule(id).map((e) => e.id)), corrected = new Set(this.#log().flatMap((e) => ('corrects' in e && e.corrects !== undefined && e.outcome === 'done' ? [e.corrects] : [])));
     const booked = this.bookings().filter((e) => byRule.has(e.id) && !corrected.has(e.id)).map((e) => `${e.subject}: ${e.change}`);
     const to = targetCategory(category, await this.#safely(() => readCategories(api))), fixed = to === rule.category ? undefined : fixRule(rule, to);
@@ -2000,7 +1977,7 @@ export class Workbench {
     this.#mustMayWrite();
     const { live, logbook } = this.#tools;
     try {
-      const { outcome, detail } = await this.#inWindow(`Ich storniere ${euro(line.cents)} im Kassenbuch.`, (page) => cancelCash(page, logbook, line, why, { kind: 'user', device: 'desktop' }), { rebuilt: true, after: async () => { await this.#refresh(); await this.#rematch(); } });
+      const { outcome, detail } = await this.#inWindow(`Ich storniere ${euro(line.cents)} im Kassenbuch.`, (page) => cancelCash(page, logbook, line, why, { kind: 'user', device: 'desktop' }), { rebuilt: true, after: () => this.#reload() });
       if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht storniert', 'ob der Eintrag storniert ist')}: ${detail}`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
@@ -2013,7 +1990,7 @@ export class Workbench {
     if ('category' in entry.for) this.#refusePrivate(entry.for.category);
     const { live, api, logbook } = this.#tools, { date, cents } = entry;
     try {
-      const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true, after: async () => { await this.#refresh(); await this.#rematch(); } });
+      const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true, after: () => this.#reload() });
       if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht in die Kasse eingetragen', 'ob es in der Kasse steht')}: ${detail}`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
@@ -2049,7 +2026,7 @@ export class Workbench {
       const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', 'Ich erfasse den Beleg als privat bezahlt.', () => payPrivately(page, api, logbook, { voucherId, cents, date, trigger: { kind: 'user', device: 'desktop' } }));
-      }, { after: async () => { await this.#refresh(); await this.#rematch(); } });
+      }, { after: () => this.#reload() });
       if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht als bezahlt erfasst')}: ${detail}`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
@@ -2067,7 +2044,7 @@ export class Workbench {
       const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', 'Ich nehme die private Zahlung zurück.', () => undoPrivatePayment(page, api, logbook, payment, { kind: 'user', device: 'desktop' }));
-      }, { after: async () => { await this.#refresh(); await this.#rematch(); } });
+      }, { after: () => this.#reload() });
       if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht zurückgenommen')}: ${detail}`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
@@ -2259,7 +2236,7 @@ export class Workbench {
       const { outcome, detail } = await this.#safely(async () => {
         const page = await this.#openToWrite();
         return live.step('browser', 'Ich buche die Forderung aus.', () => writeOff(page, api, logbook, { id, openCents, why, date: today(), trigger: { kind: 'user', device: 'desktop' } }));
-      }, { after: async () => { await this.#refresh(); await this.#rematch(); } });
+      }, { after: () => this.#reload() });
       if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht ausgebucht')}: ${detail}`);
     } finally {
       live.send({ type: 'changed', what: ['overview', 'transactions', 'reports', 'log'] });
@@ -3059,6 +3036,11 @@ export class Workbench {
     // Wenige nennt er beim Namen, sonst müsste der Nutzer erst nachsehen, worum es geht.
     const named = rows.length === left && left <= 4 ? `: ${rows.map((t) => `${t.name}, ${euro(Math.abs(t.openCents ?? t.cents))}`).join('; ')}` : '';
     live.note('local', `Fertig. ${linked === 0 ? 'Keine Zahlung war' : linked === 1 ? 'Eine Zahlung habe ich zugeordnet, sie war' : `${linked} Zahlungen habe ich zugeordnet, sie waren`} eindeutig.${left > 0 ? ` ${left === 1 ? 'Eine ist' : `${left} sind`} noch offen${named}.` : ''}`);
+  }
+
+  async #reload(): Promise<void> {
+    await this.#refresh();
+    await this.#rematch();
   }
 
   async #refresh(): Promise<void> { this.#entries = await readEntries(this.#tools.api); }

@@ -9,10 +9,10 @@ import { billTypes, creditTypes, maxDiscount } from '../core/assignPayment.ts';
 import { german } from '../core/day.ts';
 import { brokenOff, NeverPressed, permitting } from '../core/neverPress.ts';
 import { shortDay } from '../core/cash.ts';
-import { euro } from '../core/decide.ts';
+import { bareAmount, euro } from '../core/decide.ts';
 import { privateAccount } from '../core/privatePayments.ts';
 import { sameCategory, taxFree } from '../core/withoutReceipt.ts';
-import { isPrivate } from '../core/rules.ts';
+import { escaped, isPrivate } from '../core/rules.ts';
 import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
 import { describeState, readLike, readState, stateWord, isPayment, stillUnclear } from './bookVoucher.ts';
 import { isStop, type PublicApi } from './publicApi.ts';
@@ -58,6 +58,12 @@ export async function openLexware(page: Page, path: string): Promise<void> {
     unknown('keine Überschrift');
   });
   if (signingIn() || await login.count() > 0) throw new NotSignedIn('Du bist bei Lexware nicht angemeldet. Melde dich an und starte es dann noch einmal.');
+}
+
+/** Lädt die Seite ganz neu. Zwischen zwei Adressen, die sich nur hinter dem „#“ unterscheiden, lüde der Browser sonst nichts. */
+export async function openAnew(page: Page, path: string): Promise<void> {
+  await page.goto('about:blank');
+  await openLexware(page, path);
 }
 
 /** Der Betrieb, der auf der Startseite von Lexware steht. */
@@ -513,7 +519,7 @@ export async function assignCategory(page: Page, logbook: Logbook, { transaction
     }
     if (await tax.inputValue() !== '0') refuse(`„${category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
     const amount = d.locator('input[name=voucherAmount]');
-    const plain = (value: number) => euro(Math.abs(value)).replace(/\s?€$/, '');
+    const plain = (value: number) => bareAmount(Math.abs(value));
     if (await amount.inputValue() !== plain(restCents(transaction))) unknown('Betrag');
     if (leftCents === 0) return;
     await amount.fill(plain(cents).replaceAll('.', ''));
@@ -743,7 +749,7 @@ export async function showAgain(page: Page, logbook: Logbook, { transaction, tri
 async function chooseCategory(d: Locator, category: string, refuse: (why: string) => never): Promise<string> {
   const field = d.getByRole('combobox', { name: /^(Konto|Kategorie)$/ });
   await field.fill(category.replace(/ \(\d+\)$/, ''));
-  const option = d.page().getByRole('option').filter({ hasText: new RegExp(`^${category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(\\d+\\))?`) });
+  const option = d.page().getByRole('option').filter({ hasText: new RegExp(`^${escaped(category)}( \\(\\d+\\))?`) });
   await option.first().waitFor({ timeout: 10_000 }).catch(async () => refuse(await d.page().getByText('Mehr anzeigen', { exact: true }).isVisible()
     ? `Lexware zeigt nur drei ähnliche Kategorien, und „${category}“ ist nicht dabei. Ordne diesen Umsatz bitte selbst zu.` : `Die Kategorie „${category}“ gibt es hier nicht.`));
   const names = (await option.allInnerTexts()).map((t) => t.split('\n')[0]!.trim());
@@ -940,7 +946,7 @@ export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, 
     const chosen = await chooseCategory(d, what.category, refuse);
     // Vorsteuer gibt es nur mit Rechnung, und Einnahmen mit Umsatzsteuer brauchen einen Beleg.
     if (await d.getByTestId('cashBoxVoucherItems.0.taxRate-select').inputValue() !== '0') refuse(`„${what.category}“ rechnet mit Umsatzsteuer. Dafür braucht es einen Beleg.`);
-    const amount = euro(Math.abs(cents)).replace(/\s?€$/, '');
+    const amount = bareAmount(Math.abs(cents));
     const input = d.locator('input[name="cashBoxVoucherItems.0.amount"]');
     await input.fill(amount.replaceAll('.', ''));
     await page.keyboard.press('Tab');

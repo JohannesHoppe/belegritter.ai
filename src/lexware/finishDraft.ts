@@ -6,7 +6,7 @@ import { appears, following } from './loading.ts';
 import { itemAmount, itemLines, totalsIn, type FullSales, type PricedItem } from './salesItems.ts';
 import type { PublicApi } from './publicApi.ts';
 import { mailNames, salesPaths, type SalesKind } from './sendSales.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, unknown, type Assigned } from './transactions.ts';
 
 type Api = Pick<PublicApi, 'get'>;
 interface Draft { voucherStatus: string; voucherNumber?: string; version: number; address?: { name?: string }; lineItems: PricedItem[]; taxConditions?: FullSales['taxConditions']; totalPrice?: FullSales['totalPrice'] }
@@ -43,8 +43,7 @@ export async function finishDraft(page: Page, api: Api, logbook: Logbook, shown:
   // Die Vorschau speichert den Entwurf und zählt dabei die Version hoch.
   if ((!own.saved && before.version !== shown.version) || !same(before)) changed();
 
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/${salesPaths[shown.kind]}/edit/${encodeURIComponent(shown.id)}`);
+  await openAnew(page, `/permalink/${salesPaths[shown.kind]}/edit/${encodeURIComponent(shown.id)}`);
   const button = (name: RegExp) => page.getByRole('button', { name }).filter({ visible: true }).first();
   const next = button(/^weiter zur vorschau$/i), withoutEInvoice = button(/^weiter ohne e-rechnung$/i), later = button(/^mache ich später$/i), others = button(/^select merge strategy$/i);
   await next.waitFor({ timeout: steps }).catch(() => unknown('Knopf „Weiter zur Vorschau“'));

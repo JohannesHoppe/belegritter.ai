@@ -1,7 +1,8 @@
 import { countedInMonth, isExpense, type Entry } from '../core/books.ts';
-import { shiftMonth, type Period } from '../core/period.ts';
+import { monthsIn, type Period } from '../core/period.ts';
 import { isTaxOffice, sameCategory, taxes, taxOf, type Tax } from '../core/withoutReceipt.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
+import { categoryNames } from '../lexware/readBooks.ts';
 
 /** Ein Beleg über eine Steuer, der woanders steht, als Lexware es vorsieht. Ohne `tax` nennt der Beleg die Steuer nicht. */
 export interface OddTax { entry: Entry; categories: string[]; tax?: Tax; /** Die Kategorie, wie sie am Beleg heißt. */ expected?: string }
@@ -13,11 +14,9 @@ const fits = (shown: string, tax: Tax) => sameCategory(shown, taxes[tax].categor
 
 /** Sucht gebuchte Steuern, die unter einer anderen Kategorie stehen. Eine Stadt schickt auch Rechnungen über Müll oder Miete, deshalb zählt bei ihr nur, was eine Steuer nennt. Ändert in Lexware nichts. */
 export async function reviewTaxes(api: Pick<PublicApi, 'get'>, entries: Entry[], { from, to }: Period, company = false, mayContinue: () => void = () => {}): Promise<TaxReview> {
-  const months: string[] = [];
-  for (let m = from; m <= to; m = shiftMonth(m, 1)) months.push(m);
-  const asked = months.flatMap((m) => countedInMonth(entries, m)).filter((e) => isExpense(e.type) && (isTaxOffice({ name: e.name, purpose: '' }) || taxOf({ name: '', purpose: `${e.name} ${e.number ?? ''}` })));
+  const asked = monthsIn({ from, to }).flatMap((m) => countedInMonth(entries, m)).filter((e) => isExpense(e.type) && (isTaxOffice({ name: e.name, purpose: '' }) || taxOf({ name: '', purpose: `${e.name} ${e.number ?? ''}` })));
   if (asked.length === 0) return { seen: 0, odd: [] };
-  const names = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name])), odd: OddTax[] = [];
+  const names = await categoryNames(api), odd: OddTax[] = [];
   let seen = 0;
   for (const entry of asked) {
     mayContinue();

@@ -1,18 +1,17 @@
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { bareAmount } from '../core/decide.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { permitting } from '../core/neverPress.ts';
 import { readState } from './bookVoucher.ts';
-import { due, openLexware, pay, refuseIfUnclear, unknown, type Assigned } from './transactions.ts';
+import { due, openAnew, pay, refuseIfUnclear, unknown, type Assigned } from './transactions.ts';
 
 const words = 'Zahlung erfassen';
 
 /** Füllt das Fenster „Zahlung erfassen“ an einem Beleg aus. Das kann nur die Oberfläche, nicht die Public API. Zurück kommt der letzte Klick, der noch aussteht. */
 export async function openPrivatePayment(page: Page, { id, number, cents, date }: { id: string; number: string; cents: number; date: string }): Promise<() => Promise<void>> {
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/vouchers/view/${encodeURIComponent(id)}`);
+  await openAnew(page, `/permalink/vouchers/view/${encodeURIComponent(id)}`);
   const open = page.getByRole('button', { name: words, exact: true }).first();
   await open.waitFor({ timeout: 30_000 }).catch(() => unknown(`Knopf „${words}“ am Beleg`));
   await open.click({ timeout: 10_000 });
@@ -23,7 +22,7 @@ export async function openPrivatePayment(page: Page, { id, number, cents, date }
   await day.fill(german(date), { timeout: 10_000 });
   await day.press('Tab');
   if (await day.inputValue() !== german(date)) unknown('Zahldatum');
-  if (await amount.inputValue() !== euro(cents).replace(/\s*€/, '')) unknown('Betrag der Zahlung');
+  if (await amount.inputValue() !== bareAmount(cents)) unknown('Betrag der Zahlung');
   return () => dialog.getByRole('button', { name: words, exact: true }).click({ timeout: 10_000 });
 }
 
@@ -53,9 +52,8 @@ export async function undoPrivatePayment(page: Page, api: Pick<PublicApi, 'get'>
   if (now?.cents !== cents || now.date !== date || state.status !== 'paid') refuse('Die Zahlung am Beleg hat sich in Lexware inzwischen geändert.');
   // Eine Teilzahlung hätte einen anderen Weg zurück.
   if (state.grossCents !== cents || !number) return refuse('Diese Zahlung passt nicht genau zum Beleg. Nimm sie bitte in Lexware selbst zurück.');
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/vouchers/view/${encodeURIComponent(voucherId)}`);
-  const row = page.locator('dl').filter({ hasText: german(date) }).filter({ hasText: euro(cents).replace(/\s*€/, '') }), bin = row.locator('i.grld-icon-trash').filter({ visible: true });
+  await openAnew(page, `/permalink/vouchers/view/${encodeURIComponent(voucherId)}`);
+  const row = page.locator('dl').filter({ hasText: german(date) }).filter({ hasText: bareAmount(cents) }), bin = row.locator('i.grld-icon-trash').filter({ visible: true });
   await bin.first().waitFor({ timeout: 30_000 }).catch(() => unknown('Papierkorb neben der Zahlung'));
   if (await bin.count() !== 1) unknown('genau eine Zahlung am Beleg');
   await page.locator('h1').filter({ hasText: number }).first().waitFor({ timeout: 15_000 }).catch(() => unknown(`Überschrift mit der Nummer ${number}`));

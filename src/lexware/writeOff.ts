@@ -3,7 +3,7 @@ import { german } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
-import { due, openLexware, pay, refuseIfUnclear, unknown, type Assigned } from './transactions.ts';
+import { due, openAnew, pay, refuseIfUnclear, unknown, type Assigned } from './transactions.ts';
 
 const words = 'Forderung ausbuchen', longest = 255;
 
@@ -12,8 +12,7 @@ export async function writeOff(page: Page, api: Pick<PublicApi, 'get'>, logbook:
   const refuse = (text: string): never => { throw new Error(`Nicht ausgebucht: ${text}`); };
   refuseIfUnclear(logbook, { voucherIds: [id] }, refuse);
   const vouchers = await due(api, [id], openCents, 0, undefined, refuse), { number } = vouchers[0]!;
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/vouchers/view/${encodeURIComponent(id)}`);
+  await openAnew(page, `/permalink/vouchers/view/${encodeURIComponent(id)}`);
   await page.locator('h1').filter({ hasText: number }).first().waitFor({ timeout: 30_000 }).catch(() => unknown(`Überschrift mit der Nummer ${number}`));
   // Erst wenn dieser Knopf da ist, sind auch die Einträge im Menü daneben geladen.
   await page.getByRole('button', { name: 'Zahlung erfassen', exact: true }).first().waitFor({ timeout: 30_000 }).catch(() => unknown('Knopf „Zahlung erfassen“ an der Rechnung'));

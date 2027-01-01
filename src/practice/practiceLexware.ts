@@ -8,11 +8,12 @@ import { isPrivate } from '../core/rules.ts';
 import { byRate, gross, lines, type Paper } from './paper.ts';
 import { textPdf } from '../documents/textPdf.ts';
 import { outgoCategories } from './categories.ts';
-import { depositCategory, tripCategory } from '../core/trip.ts';
+import { depositCategory } from '../core/trip.ts';
 import { smallCategory, tipsCategory } from '../core/takings.ts';
 import { itemCents, salesTotals, taxShares, type SalesTax } from '../core/salesDraft.ts';
 import type { Arrival, Business, PracticeLine, Told } from './business.ts';
 import { electrician } from './story.ts';
+import { shiftDay } from '../core/period.ts';
 
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher { [key: string]: unknown; type: string; voucherStatus: string; voucherNumber?: string; voucherDate: string; totalGrossAmount: number; voucherItems: Item[]; contactName: string; files: string[]; version: number }
@@ -83,7 +84,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
 
   get lines(): readonly Line[] { this.#arrive(); return this.#lines; }
 
-  day(daysAgo: number): string { return new Date(Date.parse(`${this.#today}T12:00:00Z`) - daysAgo * 86_400_000).toISOString().slice(0, 10); }
+  day(daysAgo: number): string { return shiftDay(this.#today, -daysAgo); }
   paper({ daysAgo, ...rest }: Told): Paper { return { ...rest, date: this.day(daysAgo) }; }
 
   /** Der Text jedes schon gebuchten Belegs, als hätte Belegritter ihn damals selbst gelesen. */

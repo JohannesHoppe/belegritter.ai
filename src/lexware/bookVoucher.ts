@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { joinMeals } from '../core/businessMeal.ts';
-import { euro, type Share } from '../core/decide.ts';
+import { cents, euro, type Share } from '../core/decide.ts';
 import { type AnyEntry, recent, type Intent, type Logbook, type Outcome, type VoucherState, type LogEntry } from '../storage/logbook.ts';
 import { certainlyNot, LexwareError, noon, type PublicApi } from './publicApi.ts';
 import { explain } from '../core/words.ts';
@@ -36,7 +36,6 @@ export const stateWord = (status: string) => words[status] ?? `in einem Stand, d
 /** Der Stand eines Belegs in Worten, für das Logbuch. */
 export const describeState = ({ status, grossCents, openCents, items, remark }: VoucherState) => `${euro(grossCents)}, ${items.map((i) => `${i.category} ${euro(i.grossCents)}`).join(' und ') || 'ohne Kategorie'}, ${remark ? `„${remark}“, ` : ''}${stateWord(status)}${openCents === undefined ? '' : `, noch ${euro(openCents)} offen`}`;
 
-const cents = (euros: number) => Math.round(euros * 100);
 
 /**
  * Bucht einen Eingangsbeleg auf Kategorien. Zahlungen und Zahlungserinnerungen schreiben `transactions.ts` und `reminder.ts`.

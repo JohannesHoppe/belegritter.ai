@@ -1,5 +1,6 @@
 import type { Position } from './decide.ts';
 import { isoDate } from './readText.ts';
+import { only } from './words.ts';
 
 export interface TillValues { number?: string; date?: string; grossCents: number; positions: Position[] }
 interface Item { text: string; cents: number; mark: string }
@@ -52,9 +53,9 @@ export function readTill(lines: string[]): TillValues | undefined {
   const tolerance = sum(taxes.map((t) => (t.grossCents !== undefined ? 0 : (100 + t.percent) / t.percent))) + 1;
   if (taxes.some((t) => t.percent === 0) || (taxes.length > 0 ? Math.abs(implied - grossCents) > tolerance : !paymentFits)) return undefined;
 
-  const number = single(lines.flatMap((l) => /^(?:beleg|bon|quittung)s?(?:\s*-?\s*(?:nr|nummer))?\.?\s*:?\s*([\w/-]*\d[\w/-]*)(?:\s|$)/i.exec(l)?.[1] ?? /\b(?:beleg|bon)\s*-?\s*(?:nr|nummer)\.?\s*:?\s*([\w/-]*\d[\w/-]*)/i.exec(l)?.[1] ?? []));
+  const number = only(lines.flatMap((l) => /^(?:beleg|bon|quittung)s?(?:\s*-?\s*(?:nr|nummer))?\.?\s*:?\s*([\w/-]*\d[\w/-]*)(?:\s|$)/i.exec(l)?.[1] ?? /\b(?:beleg|bon)\s*-?\s*(?:nr|nummer)\.?\s*:?\s*([\w/-]*\d[\w/-]*)/i.exec(l)?.[1] ?? []));
   // Ohne das Wort „Datum“ zählt nur ein Tag, der allein oder neben einer Uhrzeit steht.
-  const date = single(lines.flatMap((l) => {
+  const date = only(lines.flatMap((l) => {
     const m = /(?<!\d)(\d{2})\.(\d{2})\.(\d{4}|\d{2})(?!\d)/.exec(l);
     // „Gewinnspiel bis 31.01.2026 18:00 Uhr“ nennt eine Frist und nicht den Tag des Einkaufs.
     if (!m || /(?<!\p{L})(?:bis|gültig|ab)(?!\p{L})/iu.test(l.slice(0, m.index)) || !(/datum/i.test(l) || /\b\d{1,2}:\d{2}\b/.test(l) || m[0] === l)) return [];
@@ -63,7 +64,6 @@ export function readTill(lines: string[]): TillValues | undefined {
   return { ...(number !== undefined ? { number } : {}), ...(date !== undefined ? { date } : {}), grossCents, positions: itemsFit ? assignTaxes(items, taxes) : [] };
 }
 
-const single = <T>(values: T[]): T | undefined => (new Set(values).size === 1 ? values[0] : undefined);
 
 /** Steuerzeilen nennen einen Satz und nur die Steuer oder dazu Netto und Brutto, in beliebiger Reihenfolge. */
 function readTax(line: string): Tax[] {

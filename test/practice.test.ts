@@ -540,7 +540,7 @@ test('eine neue Regel sieht nur die Belege an, auf die sie passt, und bucht die 
 test('steckt die Zahlung einer Rechnung schon in einer früheren Tageseinnahme, warnt er vor dem Buchen', async (t) => {
   const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
   const orders: Order[] = [{ command: 'bookTakings', said: '', takings: { date: today, cash: { ...none, at7: 41230 }, card: none, provider: '' } }, { command: 'cashEntry', said: '', move: 'paid', name: 'Kanzlei Siegelring' }];
-  const { workbench, chat } = await practise(t, { business: businesses.baeckerei!, minds: { assistant: async ({ run }) => { await run(orders.shift()!, 'Kasse'); return 'NICHTS'; } } });
+  const { chat } = await practise(t, { business: businesses.baeckerei!, minds: { assistant: async ({ run }) => { await run(orders.shift()!, 'Kasse'); return 'NICHTS'; } } });
   for (const sentence of ['Heute hatte ich 412,30 € in der Kasse', 'Die Kanzlei hat bar bezahlt']) {
     chat.say(sentence);
     await chat.settled();
@@ -698,7 +698,7 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
 });
 
 test('zur Rückfrage gehört die passende Abbuchung, auch bei einer Rechnung in Dollar', async (t) => {
-  const { live, workbench } = await practise(t, { business: businesses.itdienst! });
+  const { workbench } = await practise(t, { business: businesses.itdienst! });
   await workbench.begin({ job: 'bookReceipts' });
   await workbench.begin({ job: 'readTransactions' });
   const debits = workbench.questions().map((q) => [q.supplier, q.debit?.cents]);
@@ -1027,7 +1027,7 @@ test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner'
 });
 
 test('Malerin: Schulden zwei Kunden denselben Betrag, nennt die Übersicht die Rechnungen, zu denen die Zahlung passt', async (t) => {
-  const { workbench, chat } = await practise(t, { business: businesses.maler! });
+  const { chat } = await practise(t, { business: businesses.maler! });
   await chat.order({ command: 'status', said: '' });
   const line = chat.page().messages.at(-1)!.items!.find((i) => i.startsWith('Passt eindeutig'))!;
   assert.match(line, /Hausverwaltung Haustür, 654,50.€ vom 23\.12\.2026, bezahlt [^;]*RE-3041[^;]*RE-3044/);

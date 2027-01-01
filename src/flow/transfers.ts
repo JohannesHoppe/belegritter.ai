@@ -4,6 +4,7 @@ import { containsName, similarCompany, type Rule } from '../core/rules.ts';
 import { planTransfer, type TransferPlan } from '../core/transfer.ts';
 import { preparedBefore } from '../lexware/prepareTransfer.ts';
 import { readReceipt, type Flow, type Voucher } from './processReceipts.ts';
+import { categoryNames } from '../lexware/readBooks.ts';
 
 /** Ein offener Beleg und was mit ihm zu tun ist. */
 export interface TransferRow { voucherId: string; supplier: string; number?: string; grossCents: number; openCents: number; /** `JJJJ-MM-TT` */ due?: string; plan: TransferPlan }
@@ -22,7 +23,7 @@ export async function planTransfers(flow: Omit<Flow, 'questions'>, entries: Entr
   const earlier = preparedBefore(logbook);
   // Wohin das Geld schon einmal ging, zeigen nur bezahlte Belege. Eine zweite falsche Rechnung bestätigt die erste nicht.
   const paid = entries.filter((e) => isExpense(e.type) && e.openCents === 0);
-  const categories = rules.some((r) => r.type === 'transfer' && r.when.words) ? new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name])) : undefined;
+  const categories = rules.some((r) => r.type === 'transfer' && r.when.words) ? await categoryNames(api) : undefined;
 
   /** Die Konten auf bezahlten Belegen dieses Lieferanten. Hat Belegritter noch keinen davon gelesen, holt er die neuesten nach, denn sonst fiele ein ausgetauschtes Konto gerade am Anfang nicht auf. */
   const accountsOf = async (supplier: string): Promise<string[]> => {

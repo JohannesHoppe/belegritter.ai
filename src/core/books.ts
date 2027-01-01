@@ -1,6 +1,6 @@
 import { isTripDeposit } from './trip.ts';
 import { german } from './day.ts';
-import { shiftMonth, type Period } from './period.ts';
+import { daysBetween, monthsIn, shiftMonth, type Period } from './period.ts';
 import { euro } from './decide.ts';
 import { companyKey, isPrivate, plain } from './rules.ts';
 import { isTakings, tipsCategory } from './takings.ts';
@@ -36,7 +36,6 @@ export const isCredit = (type: string) => [...salesCredits, ...purchaseCredits].
 /** Nach dem Fälligkeitstag heißt ein offener Beleg in der Belegliste `overdue`. */
 export const unpaid = ['open', 'overdue'];
 
-const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 export function repeated<T>(items: T[], key: (item: T) => string | undefined): T[][] {
@@ -77,14 +76,14 @@ export function reviewBooks(entries: Entry[], contacts: Contact[], today: string
     add('duplicate', group, `${group.length}-mal erfasst: ${group[0]!.number} von ${group[0]!.name}.`);
   }
 
-  for (const e of entries.filter((x) => x.status === 'draft' && days(x.created, today) > oldDraftDays)) {
-    add('draft', [e], `Entwurf seit ${days(e.created, today)} Tagen: ${euro(e.grossCents)} für ${e.name || 'unbekannt'}.`);
+  for (const e of entries.filter((x) => x.status === 'draft' && daysBetween(x.created, today) > oldDraftDays)) {
+    add('draft', [e], `Entwurf seit ${daysBetween(e.created, today)} Tagen: ${euro(e.grossCents)} für ${e.name || 'unbekannt'}.`);
   }
   const unchecked = entries.filter((e) => e.status === 'unchecked');
   if (unchecked.length > 0) add('unchecked', unchecked, `${count(unchecked.length, 'Beleg ist', 'Belege sind')} noch nicht geprüft, der älteste vom ${german(unchecked.map((e) => e.date ?? e.created).sort()[0]!)}.`);
 
-  for (const e of entries.filter((x) => unpaid.includes(x.status) && x.due && days(x.due, today) > oldOpenDays)) {
-    add('old', [e], `Seit ${days(e.due!, today)} Tagen fällig und noch offen: ${e.number ?? 'ohne Nummer'}, ${e.name}, ${euro(e.openCents ?? e.grossCents)}.`);
+  for (const e of entries.filter((x) => unpaid.includes(x.status) && x.due && daysBetween(x.due, today) > oldOpenDays)) {
+    add('old', [e], `Seit ${daysBetween(e.due!, today)} Tagen fällig und noch offen: ${e.number ?? 'ohne Nummer'}, ${e.name}, ${euro(e.openCents ?? e.grossCents)}.`);
   }
   return findings;
 }
@@ -98,7 +97,7 @@ export function openInvoices(entries: Entry[], today: string): Debtor[] {
     const debtor = debtors.get(plain(entry.name)) ?? { name: entry.name, openCents: 0, invoices: [] };
     const openCents = entry.openCents ?? entry.grossCents;
     debtor.openCents += openCents;
-    debtor.invoices.push({ entry, openCents, daysOverdue: entry.due ? Math.max(0, days(entry.due, today)) : 0 });
+    debtor.invoices.push({ entry, openCents, daysOverdue: entry.due ? Math.max(0, daysBetween(entry.due, today)) : 0 });
     debtors.set(plain(entry.name), debtor);
   }
   const longest = (d: Debtor) => Math.max(...d.invoices.map((i) => i.daysOverdue));
@@ -161,8 +160,7 @@ function largest(entries: Entry[]): Share[] {
 }
 /** Gebuchte Einnahmen und Ausgaben mehrerer Monate nach Belegdatum, mit Umsatzsteuer. Mit `name` nur, was zu diesem Kunden oder Lieferanten gehört. */
 export function periodSums(entries: Entry[], { from, to }: Period, fits: (e: Entry) => boolean = () => true, current = '9999-12'): PeriodSums & { average?: Average; names: string[]; most: { income: Share[]; expenses: Share[] } } {
-  const months: string[] = [];
-  for (let m = from; m <= to; m = shiftMonth(m, 1)) months.push(m);
+  const months = monthsIn({ from, to });
   const counted = months.flatMap((m) => countedInMonth(entries, m)).filter(fits);
   const total = (all: Entry[]) => ({ count: all.length, cents: sum(all.map((e) => (isCredit(e.type) ? -1 : 1) * e.grossCents)) });
   // Vor dem ersten Beleg und im laufenden Monat fehlt das meiste. Mitgezählt zögen diese Monate den Schnitt nach unten.

@@ -997,7 +997,7 @@ test('was die KI selbst eingesetzt hat, steht ganz oben in der Frage', async (t)
 
 test('holt der Assistent ein Ergebnis nicht ab, erfährt der Nutzer es trotzdem', async (t) => {
   let calls = 0;
-  const { say, chat, finish } = setUp(t, { assistant: async ({ run }) => { if (++calls === 1) await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return `Antwort ${calls}`; } });
+  const { chat, finish } = setUp(t, { assistant: async ({ run }) => { if (++calls === 1) await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return `Antwort ${calls}`; } });
   chat.say('Schau mal, ob alles sauber ist');
   await new Promise((r) => setTimeout(r, 5));
   await chat.settled();
@@ -1066,7 +1066,7 @@ test('das Ergebnis eines Auftrags steht genau einmal da, auch wenn der Assistent
 test('während ein Auftrag läuft, bleibt das Gespräch frei', async (t) => {
   let calls = 0;
   const seen: Shown[] = [];
-  const { say, chat, finish, last } = setUp(t, { assistant: async ({ run }) => { calls++; if (calls > 1) return 'Alles gut.'; seen.push(...await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen')); return 'Läuft.'; } });
+  const { chat, finish, last } = setUp(t, { assistant: async ({ run }) => { calls++; if (calls > 1) return 'Alles gut.'; seen.push(...await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen')); return 'Läuft.'; } });
   chat.say('Schau mal, ob bei mir alles sauber ist, und fass es zusammen');
   await new Promise((r) => setTimeout(r, 5));
   await chat.settled();

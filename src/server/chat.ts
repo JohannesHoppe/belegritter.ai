@@ -18,7 +18,6 @@ import { hasFacts, type ContactFacts } from '../core/contactFacts.ts';
 import type { ContactEdit } from '../lexware/editContact.ts';
 import { doubledContacts, isCollective, planArchive, type ContactCard } from '../core/doubledContacts.ts';
 import { needsAsset, tooSmallForAsset } from '../core/assets.ts';
-import { isExpense } from '../core/books.ts';
 import { agrees, startsWithYes, commands, onlyReal, wantsDiscard, wantsResume, wantsStop, type CommandName } from '../core/commands.ts';
 import { given, type Order, type OrderOf, type PressName, type Which } from '../core/orders.ts';
 import { siteIn } from '../core/imprint.ts';
@@ -33,7 +32,7 @@ import { companyKey, fold, bothWays, containsName, groupIban, plain, type Rule }
 import { describeItems, type RebookPlan } from '../flow/rebook.ts';
 import { bwaPeriod } from '../lexware/bwa.ts';
 import type { TransferRow } from '../flow/transfers.ts';
-import { isCredit, isIncome, unpaid, type Entry } from '../core/books.ts';
+import { isCredit, isExpense, isIncome, unpaid, type Entry } from '../core/books.ts';
 import type { Follow, InvoiceView } from '../lexware/correctInvoice.ts';
 import { kindOf, mailNames, type MailOrder, type MailPreview, type SalesKind } from '../lexware/sendSales.ts';
 import { CustomerAbroad, type Template } from '../lexware/salesDraft.ts';
@@ -228,6 +227,9 @@ function bestNamed(rows: LogRow[], name: string): LogRow[] {
   return most === 0 ? [] : rows.filter((_, i) => hits[i] === most);
 }
 /** Was die genannte Nummer trägt. */
+/** Ohne Namen passt jeder Beleg. */
+const calledLike = (name?: string) => (e: Entry, alsoCalled: string): boolean => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name));
+
 function numberedIn<T extends { number?: string }>(all: T[], { number }: Which): T[] {
   return number === undefined ? [] : all.filter((e) => !!e.number && e.number.length >= 3 && (containsName(number, e.number) || containsName(e.number, number)));
 }
@@ -1060,8 +1062,7 @@ export class Chat {
     let found: Viewable[], known: string[];
     if (kind === 'transaction') {
       if (workbench.transactions().length === 0) {
-        const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-        if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+        if (!await this.#readPayments()) return;
       }
       const fits = meant(given({ day, name }));
       const lines = workbench.transactionsLike((line) => fits(line) && inTime(line.date) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents))));
@@ -1072,7 +1073,7 @@ export class Chat {
     } else {
       await workbench.freshen();
       const numbered = number ? workbench.documentsLike((e) => !!e.number && containsName(e.number, number)) : [];
-      const entries = number ? numbered : workbench.documentsLike((e, alsoCalled) => (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!types || types.includes(e.type)) && (!drafts || e.status === 'draft') && inTime(e.date) && (amounts.length === 0 || amounts.includes(e.grossCents)));
+      const entries = number ? numbered : workbench.documentsLike((e, alsoCalled) => calledLike(name)(e, alsoCalled) && (!types || types.includes(e.type)) && (!drafts || e.status === 'draft') && inTime(e.date) && (amounts.length === 0 || amounts.includes(e.grossCents)));
       found = entries.map((e) => ({ kind: 'document', id: e.id, label: documentLabel(e) }));
       known = entries.map((e) => [documentLabel(e), ...(e.openCents ? [`davon offen ${euro(e.openCents)}`] : []), statusWords[e.status] ?? e.status].join(', '));
       if (entries.length <= fewFound && this.#watched) known.push(...await this.#notBooked((r) => entries.some((e) => e.id === r.id)));
@@ -1274,8 +1275,7 @@ export class Chat {
     const { workbench } = this.#tools, { name } = which;
     if (amounts.length === 0) { this.#lack('missing', { text: missing }); return undefined; }
     if (workbench.transactions().length === 0) {
-      const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-      if (!ok || stopped) { this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) }); return undefined; }
+      if (!await this.#readPayments()) return undefined;
     }
     const found = workbench.splittable(amounts, meant(which)), [only] = found;
     if (!only) this.#lack('none', { text: `Ich finde keine offene Abbuchung${name ? ` von „${name}“` : ''}, von der dieser Betrag ein Teil sein kann.`, page: 'transactions' });
@@ -1285,13 +1285,19 @@ export class Chat {
     return undefined;
   }
 
+  /** Liest die Umsätze. Gelingt es nicht, sagt er selbst, warum. */
+  async #readPayments(): Promise<boolean> {
+    const { ok, stopped, text } = await this.#tools.workbench.begin({ job: 'readTransactions' });
+    if (ok && !stopped) return true;
+    this.#say({ text, ...(ok ? {} : { state: 'failed' as const }) });
+    return false;
+  }
 
   async #linkPayment({ cents: amounts = [], numbers, discount, ...which }: OrderOf<'linkPayment'>): Promise<void> {
     const { workbench } = this.#tools, { name } = which, fits = meant(which);
     if (numbers.length === 0) return this.#lack('missing', { text: 'Zu welchem Beleg gehört die Zahlung? Nenn mir bitte seine Nummer.' });
     if (workbench.transactions().length === 0) {
-      const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-      if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+      if (!await this.#readPayments()) return;
     }
     const found = workbench.transactions().filter((line) => fits(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents)))), open = found.filter((l) => l.state !== 'assigned');
     const [only = found[0]] = open;
@@ -1328,8 +1334,7 @@ export class Chat {
     const find = () => workbench.assignedTo((line) => (id === undefined ? fits(line) : line.id === id) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents))));
     // Seit dem letzten Lesen kann der Nutzer selbst etwas zugeordnet haben.
     if (find().length === 0) {
-      const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-      if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+      if (!await this.#readPayments()) return;
     }
     const found = find();
     const [only] = found;
@@ -1343,8 +1348,7 @@ export class Chat {
   async #hide({ cents: amounts = [], doubled, private: own, ...which }: OrderOf<'hideTransaction'>): Promise<void> {
     const { workbench } = this.#tools;
     if (own) return this.#say({ text: 'Private Zahlungen blende ich nicht aus, sonst stimmt dein Kontostand in den Büchern nicht mehr. Ich buche sie als privat. Sag mir dazu den Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
-    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    if (!await this.#readPayments()) return;
     const named = meant(which), specific = which.name !== undefined || amounts.length > 0;
     const fits = (line: BankLine) => named(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents)));
     const { doubles, stuck } = workbench.doubles(fits, specific), [only] = doubles;
@@ -1504,7 +1508,7 @@ export class Chat {
     await workbench.freshen();
     const numbered = numberedIn(workbench.receiptsLike(() => true), which);
     if (numbered.length === 0 && !name && !number) return this.#lack('missing', { text: 'Welchen Beleg meinst du? Nenn mir bitte den Lieferanten oder die Belegnummer.' });
-    const found = numbered.length > 0 || number ? numbered : workbench.receiptsLike((e, alsoCalled) => plain(`${e.name} ${alsoCalled}`).includes(plain(name!)) && (amounts.length === 0 || amounts.includes(e.grossCents)) && (!day || (e.date ?? '').endsWith(day)));
+    const found = numbered.length > 0 || number ? numbered : workbench.receiptsLike((e, alsoCalled) => calledLike(name)(e, alsoCalled) && (amounts.length === 0 || amounts.includes(e.grossCents)) && (!day || (e.date ?? '').endsWith(day)));
     const [only] = found;
     if (!only) return this.#lack('none', { text: `Ich finde keinen gebuchten Beleg${name ? ` von „${name}“` : ''}, der dazu passt.` });
     if (found.length > 1) return this.#lack('several', { text: 'Welchen Beleg meinst du? Sag es mir bitte noch einmal mit der Belegnummer.', items: cut(found.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).map((e) => `${e.name}, ${e.number ? `Nr. ${e.number}` : 'ohne Nummer'}${e.date ? `, ${german(e.date)}` : ''}: ${storedAmount(e)}`)) });
@@ -1664,8 +1668,7 @@ export class Chat {
   /** Fragt einmal für alle Zahlungen, bei denen nur das Ja fehlt. Bleibt an Beleg oder Zahlung etwas offen, entscheidet er das einzeln. */
   async #confirmPayments({ name }: OrderOf<'confirmPayments'>): Promise<void> {
     const { workbench } = this.#tools;
-    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    if (!await this.#readPayments()) return;
     const fits = meant(given({ name })), waiting = workbench.transactions().filter((l) => l.confirm && fits(l)), all = waiting.filter((l) => ['link', 'private'].includes(l.confirm!)), now = all.slice(0, atOnce);
     const single = waiting.length - all.length, apart = single > 0 ? `${oneOrMany(single, 'Eine Zahlung braucht', 'Zahlungen brauchen')} ein eigenes Ja, etwa wegen Skonto oder einer Teilzahlung. Du findest sie unter „Umsätze“.` : '';
     if (now.length === 0) return this.#lack('none', { text: apart || `Es gibt keine Zahlung${name ? ` von oder an „${name}“` : ''}, bei der nur noch dein Ja fehlt.`, page: 'transactions' });
@@ -1682,8 +1685,7 @@ export class Chat {
     if (workbench.noPrivate && (as === 'private' || wanted === 'income')) return this.#say({ text: workbench.noPrivate });
     if (as === 'private' && names.length === 0) return this.#lack('missing', { text: 'Welche Zahlungen waren privat? Sag es mir bitte mit dem Namen, etwa: Buch alle Zahlungen an das Kino als privat.' });
     // Für „alle“ zählt der heutige Stand.
-    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    if (!await this.#readPayments()) return;
     const fits = names.map((n) => ({ name: n, is: meant({ name: n }) })), named = (line: BankLine) => names.length === 0 || fits.some(({ is }) => is(line));
     // Nennt der Nutzer die Bank, zählt sein Wort, auch wenn der Zweck nicht nach einer Gebühr klingt.
     const byWord = as === 'fees' && names.length > 0 && workbench.withoutReceipt((line) => isFee(line) && named(line)).length === 0;
@@ -1712,8 +1714,7 @@ export class Chat {
     if (own) return this.#say({ text: 'Geld zwischen deinem geschäftlichen und deinem privaten Konto ist keine Umbuchung, sondern privat. Sag mir dazu den Namen, der am Umsatz steht, etwa: Buch alle Zahlungen an das Kino als privat.' });
     if (withdrawn && !cash) return this.#lack('missing', { text: 'Hast du das Geld in deine Kasse gelegt? Dann sag es mir bitte mit dem Betrag, etwa: Ich habe 200 € abgehoben und in die Kasse gelegt. Hast du es für dich behalten, ist es privat.' });
     if (cash && amounts.length !== 1) return this.#lack('missing', { text: 'Um welchen Betrag geht es? Sag es mir bitte so: Ich habe 200 € abgehoben und in die Kasse gelegt.' });
-    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    if (!await this.#readPayments()) return;
     // Was auf dem Umsatz als Bareinzahlung steht, kam aus der Kasse, auch wenn der Nutzer das nicht dazusagt.
     if (!cash && amounts.length === 1 && workbench.transactions().some((l) => l.cents === amounts[0] && isDeposit(l))) cash = { direction: 'in' };
     const found = workbench.transits(amounts, meant(which), cash);
@@ -1825,7 +1826,7 @@ export class Chat {
     const all = workbench.receiptsLike((e) => ['purchaseinvoice', 'purchasecreditnote'].includes(e.type) && e.status !== 'voided');
     const numbered = numberedIn(all, which);
     if (numbered.length === 0 && !name && !number && amounts.length === 0) return this.#lack('missing', { text: 'Welche Rechnung soll ich reklamieren? Nenn mir bitte den Lieferanten, die Belegnummer oder den Betrag.' });
-    const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
+    const ids = new Set(workbench.receiptsLike(calledLike(name)).map((e) => e.id));
     const found = numbered.length > 0 || number ? numbered : all.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.grossCents)));
     const [only] = found, show = (e: Entry) => ({ show: [{ kind: 'document' as const, id: e.id, label: documentLabel(e) }] });
     if (!only) return this.#lack('none', { text: `Ich finde keinen Beleg${name ? ` von „${name}“` : ''}, der dazu passt.`, page: 'receipts' });
@@ -1880,7 +1881,7 @@ export class Chat {
       const open = workbench.documentsLike((e) => ['purchaseinvoice', 'invoice', 'salesinvoice'].includes(e.type) && unpaid.includes(e.status) && (e.openCents ?? 0) > 0);
       const numbered = numberedIn(open, which);
       if (numbered.length === 0 && !name && !number && amounts.length === 0) return this.#lack('missing', { text: 'Welcher Beleg wurde bar bezahlt? Nenn mir bitte den Namen, die Belegnummer oder den Betrag.' });
-      const ids = new Set(workbench.documentsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
+      const ids = new Set(workbench.documentsLike(calledLike(name)).map((e) => e.id));
       const fits = numbered.length > 0 || number ? numbered : open.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.openCents!)));
       [found] = fits;
       if (!found) return this.#lack('none', { text: `Ich finde keinen gebuchten und noch offenen Beleg${name ? ` von „${name}“` : ''}, der dazu passt. Ist er noch neu, buch ihn zuerst. Ging es um dein eigenes Geld, sag etwa: Ich habe 50 € privat in die Kasse gelegt.`, page: 'receipts' });
@@ -1936,7 +1937,7 @@ export class Chat {
     const { workbench } = this.#tools;
     if (!name && !number && amounts.length === 0) return this.#lack('missing', { text: 'Bei welchem Beleg soll ich die private Zahlung zurücknehmen? Nenn mir bitte den Lieferanten, die Belegnummer oder den Betrag.' });
     await workbench.freshen();
-    const paid = workbench.receiptsLike((e, alsoCalled) => e.type === 'purchaseinvoice' && ['paid', 'paidoff'].includes(e.status) && (!name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))) && (!number || (!!e.number && containsName(e.number, number))) && (amounts.length === 0 || amounts.includes(e.grossCents)));
+    const paid = workbench.receiptsLike((e, alsoCalled) => e.type === 'purchaseinvoice' && ['paid', 'paidoff'].includes(e.status) && calledLike(name)(e, alsoCalled) && (!number || (!!e.number && containsName(e.number, number))) && (amounts.length === 0 || amounts.includes(e.grossCents)));
     // Zu jedem fragt er Lexware einzeln, das dauert.
     const found: { e: Entry; payment: OwnPayment }[] = [];
     for (const e of paid.toSorted((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 10)) { const payment = await workbench.ownPayment(e.id); if (payment) found.push({ e, payment }); }
@@ -1965,7 +1966,7 @@ export class Chat {
     // Nennt der Nutzer zweimal dasselbe, etwa zwei Einkäufe beim selben Händler, meint er zwei Belege.
     for (const same of Map.groupBy(wanted, (w) => JSON.stringify([w.name && plain(w.name), w.number, w.cents])).values()) {
       const { name, number, cents: amounts = [] } = same[0]!, numbered = numberedIn(open, same[0]!);
-      const ids = new Set(workbench.receiptsLike((e, alsoCalled) => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name))).map((e) => e.id));
+      const ids = new Set(workbench.receiptsLike(calledLike(name)).map((e) => e.id));
       const found = numbered.length > 0 || number ? numbered : open.filter((e) => ids.has(e.id) && (amounts.length === 0 || amounts.includes(e.grossCents)));
       if (found.length < same.length) missing.push([name, number, ...amounts.map(euro)].filter(Boolean).join(', '));
       if (found.length > same.length) unclear.push(...found);
@@ -2084,8 +2085,7 @@ export class Chat {
   async #payout({ numbers, pasted, day, cents, provider, tax }: OrderOf<'bookPayout'>): Promise<void> {
     const { workbench } = this.#tools, from = provider ? ` von ${provider}` : '';
     if (pasted && !this.#statement) return this.#say({ text: 'Die Abrechnung habe ich nicht mehr. Füg sie bitte noch einmal hier ein.' });
-    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    if (!await this.#readPayments()) return;
     const look = (fits: (line: BankLine) => boolean) => workbench.planPayout({ numbers, provider, cents, ...(pasted ? { statement: this.#statement! } : {}), fits });
     // Der Tag kann auch zu einer Rechnung gehören. Dann passt er zu keiner Auszahlung.
     const onDay = look(meant(given({ day }))), found = 'no' in onDay && day ? look(() => true) : onDay;
@@ -2107,8 +2107,7 @@ export class Chat {
 
   async #settleReturn({ kind, cents = [], ...which }: OrderOf<'settleReturn'>): Promise<void> {
     const { workbench } = this.#tools;
-    const { ok, stopped, text: why } = await workbench.begin({ job: 'readTransactions' });
-    if (!ok || stopped) return this.#say({ text: why, ...(ok ? {} : { state: 'failed' as const }) });
+    if (!await this.#readPayments()) return;
     const found = await workbench.planReturn(kind, cents, meant(which));
     if ('no' in found) return this.#lack('none', { text: found.no, page: 'transactions' });
     if ('choose' in found) return this.#lack('several', { text: 'Das passt auf mehrere Zahlungen. Nenn mir bitte den Betrag oder den Tag, etwa: am 14.12.', items: cut(found.choose.map(describeLine)) });

@@ -2,7 +2,7 @@ import { answered, appears } from './loading.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { FrameLocator, Locator, Page } from 'playwright-core';
 import { dayOf, german } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { bareAmount, euro } from '../core/decide.ts';
 import { brokenOff } from '../core/neverPress.ts';
 import type { Transfer } from '../core/transfer.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
@@ -72,7 +72,7 @@ export async function prepareTransfer(page: Page, api: Pick<PublicApi, 'get'>, l
   const save = form.getByRole('button', { name: /^überweisung speichern$/i });
   await save.waitFor({ timeout: 15_000 }).catch(() => unknown('Maske „Überweisung vorbereiten“'));
 
-  const amount = euro(transfer.cents).replace(/\s?€$/, '').replaceAll('.', '');
+  const amount = bareAmount(transfer.cents).replaceAll('.', '');
   const fields = [
     { what: 'Empfänger', field: form.getByRole('combobox', { name: 'Name oder Kontoinhaber' }), value: transfer.recipient, same: (v: string) => v === transfer.recipient },
     { what: 'IBAN', field: form.getByRole('combobox', { name: 'IBAN', exact: true }), value: transfer.iban, same: (v: string) => compact(v) === transfer.iban },

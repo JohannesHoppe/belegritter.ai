@@ -4,7 +4,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createMistral } from '@ai-sdk/mistral';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { APICallError, RetryError, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from 'ai';
+import { APICallError, RetryError, wrapLanguageModel, type LanguageModel } from 'ai';
 import { german } from '../core/day.ts';
 import { shiftDay } from '../core/period.ts';
 import { explain } from '../core/words.ts';
@@ -234,7 +234,6 @@ export const hostOf = (mind: Mind): string => new URL(mind.provider === 'local' 
 export const readsFiles = (mind: Mind): boolean => mind.provider !== 'local' && providerOf(mind.provider).readsFiles === true;
 /** Ein Modell auf dem eigenen Rechner hat neben allen Werkzeugen kaum noch Platz für das Gespräch, siehe `areas.ts`. */
 export const wantsFewTools = (mind: Mind): boolean => mind.provider === 'local';
-export const priceOf = (mind: Mind): Price | undefined => (mind.provider === 'local' ? undefined : providerOf(mind.provider).models.find((m) => m.id === mind.model)?.price);
 
 /** Der Anbieter ist überlastet oder gestört. Die Antwort bleibt dabei, falls auch Warten nicht hilft. */
 class Unavailable extends Error {
@@ -407,12 +406,11 @@ function explained(error: unknown, mind: Mind): never {
   throw passing ? new NoAnswer(why, { cause }) : new Error(why, { cause });
 }
 
-type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
 /**
  * Mistral nimmt als Kennung eines Aufrufs nur neun Buchstaben und Ziffern an. Hat vorher eine andere KI gearbeitet, stehen im Gespräch längere. Aufruf und Ergebnis bekommen dieselbe neue.
  * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/1049305235/packages/ai/src/protocols/utils/mistral-tool-id.ts, angesehen am 01.01.2027.
  */
-function asMistralLikes(prompt: Prompt): Prompt {
+function asMistralLikes(prompt: Asked): Asked {
   const short = <P extends { type: string }>(part: P): P => ('toolCallId' in part && typeof part.toolCallId === 'string' && !/^[A-Za-z0-9]{9}$/.test(part.toolCallId) ? { ...part, toolCallId: createHash('sha256').update(part.toolCallId).digest('hex').slice(0, 9) } : part);
   // Direkt auf ein Ergebnis folgt bei Mistral eine Antwort und kein neuer Satz des Nutzers.
   return prompt.flatMap((m, i) => [
@@ -441,10 +439,10 @@ export function thinkingWith(mind: Mind, { ledger, steadily = (ask) => ask(), ov
         return mind.provider === 'mistral' ? { ...params, prompt: asMistralLikes(params.prompt) } : params;
       },
       wrapGenerate: async ({ doGenerate, params }) => {
-        const entry = ledger?.begin(messagesIn(params.prompt as Asked));
+        const entry = ledger?.begin(messagesIn(params.prompt));
         try {
           const result = await doGenerate();
-          if (entry !== undefined) ledger?.finish(entry, mind.provider === 'local' ? 0 : costOf(priceOf(mind), result.usage));
+          if (entry !== undefined) ledger?.finish(entry, mind.provider === 'local' ? 0 : costOf(providerOf(mind.provider).models.find((m) => m.id === mind.model)?.price, result.usage));
           return result;
         } catch (error) { return explained(error, mind); }
       },

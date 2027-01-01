@@ -1,4 +1,4 @@
-import { plain } from './rules.ts';
+import { escaped, plain } from './rules.ts';
 
 /** Nachnamen, die kleingeschrieben ein gewöhnliches Wort sind. Bei „Zeig mir kurz“ ist niemand gemeint. */
 const everyday = new Set(['kurz', 'lang', 'klein', 'groß', 'gross', 'jung', 'alt', 'neu', 'weiß', 'weiss', 'schwarz', 'braun', 'grün', 'blau', 'roth', 'reich', 'stark', 'schön', 'wild', 'frei', 'frisch', 'ernst', 'gut', 'hart', 'fein', 'still', 'recht', 'bald', 'klar', 'heute', 'morgen', 'sauer', 'fröhlich', 'fromm']);
@@ -6,7 +6,6 @@ const everyday = new Set(['kurz', 'lang', 'klein', 'groß', 'gross', 'jung', 'al
 /** Eine Person aus den Kontakten. */
 export interface Known { name: string; /** Kürzere Formen, unter denen er auch vorkommt. */ also?: string[] }
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const nobility = String.raw`(?:(?:von|vom|van|de|der|den|zu|zur)\s+)*`;
 const person = new RegExp(String.raw`(?<!\p{L})(Herrn?|Frau|Familie|Eheleute|Ehepaar)\s+((?:(?:Dr|Prof|Dipl|Ing|Mag|med|dent|vet|jur|rer|nat|phil|habil)\.(?:-\p{L}+\.?)?\s*)*${nobility}(?:\p{Lu}\.\s*)*\p{Lu}[\p{L}'-]+(?:\s+${nobility}\p{Lu}[\p{L}'-]+)?)`, 'gu');
 /** Was auch ohne Kontaktliste erkennbar zu jemandem gehört. Belege nennt es nie, damit Rechnungsnummern stehen bleiben. */

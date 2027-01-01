@@ -4,7 +4,7 @@ import { euro } from '../core/decide.ts';
 import { morningLines } from '../core/morning.ts';
 import { nudgesFor } from '../core/nudges.ts';
 import { rateId } from '../core/taxPlan.ts';
-import { count, explain } from '../core/words.ts';
+import { explain } from '../core/words.ts';
 import type { RhythmStore } from '../storage/rhythmStore.ts';
 import { questionsToShow, type Chat } from './chat.ts';
 import { Busy, type Live } from './live.ts';

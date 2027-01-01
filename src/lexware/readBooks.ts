@@ -1,6 +1,7 @@
 import { isAside, type Contact, type Entry, type Taxed } from '../core/books.ts';
 import { german } from '../core/day.ts';
 import type { PublicApi } from './publicApi.ts';
+import { cents } from '../core/decide.ts';
 
 /** Nur dieser Teil des Zugangs: Was hier steht, kann in Lexware nichts verändern. */
 export type Reader = Pick<PublicApi, 'get'>;
@@ -13,7 +14,6 @@ interface ListedVoucher {
 export interface ListedContact { id: string; archived: boolean; roles?: { customer?: { number?: number }; vendor?: { number?: number } }; company?: { name: string; vatRegistrationId?: string; contactPersons?: { firstName?: string; lastName?: string }[] }; person?: { firstName?: string; lastName: string }; addresses?: { billing?: { countryCode?: string; zip?: string; city?: string }[] } }
 
 export const contactName = (c: ListedContact) => c.company?.name ?? [c.person?.firstName, c.person?.lastName].filter(Boolean).join(' ');
-const cents = (euros: number) => Math.round(euros * 100);
 
 export async function all<T>(api: Reader, path: string): Promise<T[]> {
   const items: T[] = [];
@@ -96,6 +96,9 @@ export async function readCustomers(api: Reader): Promise<Customer[]> {
     return { id: c.id, name: contactName(c), ...(country ? { country } : {}) };
   });
 }
+
+/** Der Name zu jeder Kategorie-ID. */
+export const categoryNames = async (api: Reader): Promise<Map<string, string>> => new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
 
 /** Namen der Kategorien für Ausgaben, so wie das Konto sie führt. */
 export async function readCategories(api: Reader): Promise<string[]> {

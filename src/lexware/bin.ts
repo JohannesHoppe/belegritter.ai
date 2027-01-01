@@ -3,7 +3,7 @@ import { brokenOff, permitting } from '../core/neverPress.ts';
 import type { DeletedDocument, Logbook } from '../storage/logbook.ts';
 import { LexwareError, type PublicApi } from './publicApi.ts';
 import { salesPaths, type SalesKind } from './sendSales.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, unknown, type Assigned } from './transactions.ts';
 
 type Api = Pick<PublicApi, 'get'>;
 /** `receipt` ist ein Eingangsbeleg. */
@@ -26,8 +26,7 @@ export async function isGone(api: Api, what: { id: string; kind: Deletable }): P
  */
 export async function deleteDocument(page: Page, api: Api, logbook: Logbook, what: { id: string; kind: Deletable; number: string }, unchanged: () => Promise<void>, intent: DeletedDocument, waitMs: number): Promise<Assigned> {
   await unchanged();
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/${pathOf(what, '/view')}`);
+  await openAnew(page, `/permalink/${pathOf(what, '/view')}`);
   const bin = page.locator(`[tooltip="${word}"]`).filter({ visible: true });
   await bin.first().waitFor({ timeout: steps }).catch(() => unknown('Papierkorb des Belegs'));
   if (await bin.count() !== 1) unknown('genau ein Papierkorb');

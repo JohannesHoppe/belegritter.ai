@@ -17,16 +17,19 @@ button{font:inherit;padding:6px 14px;margin:4px;border:1px solid #888;border-rad
 
 const frame = (heading: string, body: string) => `<!doctype html><html lang="de"><meta charset="utf-8"><title>Übungsbetrieb</title><style>${style}</style><header>Übungsbetrieb: Diese Seite ist nachgebaut. Nichts davon geht ins Netz.</header><main><h1>${heading}</h1>${body}</main></html>`;
 
+const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
+/** Legt im Skript beider Seiten ein Element an. */
+const make = `const make = (tag, attributes = {}, ...children) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attributes)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v); e.append(...children); return e; };`;
+
 /** Die Seite „Umsätze“ mit dem Fenster zum Zuordnen, so weit Belegritter sie bedient. */
 function transactionsPage(lexware: PracticeLexware): string {
-  const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
   const rows = lexware.lines.map((l) => ({ ...l, date: german(l.date), amount: amount(l.cents), rest: l.openCents ?? l.cents, vouchers: lexware.payable(l.cents).map((v) => ({ ...v, amount: amount(v.cents) })) }));
   // Namen von hochgeladenen Belegen stehen in den Daten. Als Text eingesetzt, können sie auf der Seite nichts auslösen.
   const data = JSON.stringify({ rows, categories: [[`${privateAccount} (2100)`, 0], [`${privateCash.in} (2180)`, 0], [`${feeAccount} (6855)`, 19], [`${transitAccount} (1460)`, 0], [`${passAccount} (1370)`, 0], [`${loanAccounts.interest} (7320)`, 19], [`${loanAccounts.repayment} (3150)`, 0], ...Object.values(taxes).map((t) => [t.category, 0])] }).replaceAll('<', '\\u003c');
   return frame('Umsätze', `<div role="grid" id="grid"></div><p id="count"></p><div id="window"></div>
 <script>
 const { rows, categories } = ${data};
-const make = (tag, attributes = {}, ...children) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attributes)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v); e.append(...children); return e; };
+${make}
 const money = (cents) => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) + ' €';
 const plain = (cents) => money(Math.abs(cents)).slice(0, -2);
 const links = (l) => l.linked.length + (l.linked.length === 1 ? ' Zuordnung' : ' Zuordnungen');
@@ -85,7 +88,6 @@ function show(l) {
 function cashPage(lexware: PracticeLexware): string {
   const book = lexware.cashBook;
   if (!book) return frame('Kassenbuch', '<button>Kassenbuch eröffnen</button>');
-  const amount = (cents: number) => euro(cents).replace(/\s/g, '\u00a0');
   const data = JSON.stringify({
     rows: book.rows.map((r) => ({ ...r, date: german(r.date), amount: amount(r.cents) })), vouchers: [-1, 1].map((side) => lexware.payable(side).filter((v) => !v.minus).map((v) => ({ ...v, side, amount: amount(v.cents) }))).flat(),
     categories: [[`${privateAccount} (2100)`, 0], [`${privateCash.in} (2180)`, 0], [`${transitAccount} (1460)`, 0], [`${tipsCategory} (1590)`, 0], ...outgoCategories.filter((c) => ![transitAccount, tipsCategory].includes(c)).map((c) => [c, 19])],
@@ -99,7 +101,7 @@ function cashPage(lexware: PracticeLexware): string {
 <div id="without" hidden><input id="account" role="combobox" aria-label="Konto" oninput="offer()"><div id="options"></div><input id="tax" type="hidden" data-testid="cashBoxVoucherItems.0.taxRate-select"><input name="cashBoxVoucherItems.0.amount" aria-label="Betrag" id="sum"><textarea id="note" placeholder="Notiz eingeben..."></textarea></div><button id="go" onclick="save()">Einnahme erfassen</button></div>
 <script>
 const { rows, vouchers, categories } = ${data};
-const make = (tag, attributes = {}, ...children) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attributes)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v); e.append(...children); return e; };
+${make}
 const cell = (field, text) => make('div', { 'data-field': field }, make('p', {}, text));
 const by = (id) => document.getElementById(id), side = () => Number(document.querySelector('[name=kind]:checked').value);
 let picked, gone;

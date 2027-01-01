@@ -9,7 +9,7 @@ import type { TestContext } from 'node:test';
 import { costOf, gistOf, legible, messagesIn, newSince } from '../src/agent/ledger.ts';
 import { SignedOut } from '../src/agent/chatGptSignIn.ts';
 import { openRouterModels } from '../src/agent/openRouterModels.ts';
-import { KeyRefused, providers, type Ledger, type Mind } from '../src/agent/providers.ts';
+import { KeyRefused, providers, type Ledger } from '../src/agent/providers.ts';
 import type { Access } from '../src/server/connection.ts';
 import { Thinker } from '../src/server/thinker.ts';
 import { OwnStore } from '../src/storage/ownStore.ts';

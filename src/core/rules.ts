@@ -61,11 +61,16 @@ export function similarCompany(a: string, b: string): boolean {
   return x === y || (Math.min(x.length, y.length) >= 4 && (containsName(x, y) || containsName(y, x)));
 }
 
+/** Damit der Text in einem Suchmuster nur für sich selbst steht. */
+export const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** In Viererblöcken, so wie sie auf der Rechnung steht. */
 export const groupIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, '$1 ');
 
+export const bareIban = (iban: string): string => iban.replace(/\s/g, '').toUpperCase();
+
 export function validIban(iban: string): boolean {
-  const plain = iban.replace(/\s/g, '').toUpperCase();
+  const plain = bareIban(iban);
   if (!/^[A-Z]{2}\d{2}[A-Z\d]{11,30}$/.test(plain) || (plain.startsWith('DE') && !/^DE\d{20}$/.test(plain))) return false;
   const digits = (plain.slice(4) + plain.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
   return BigInt(digits) % 97n === 1n;
@@ -119,7 +124,7 @@ export function checkRule(value: unknown): Rule {
     const purpose = rule.purpose === undefined ? undefined : string(rule.purpose, 'Verwendungszweck');
     const unknown = [...purpose?.matchAll(/\{([^{}]*)\}/g) ?? []].map((m) => m[1]!).filter((p) => !placeholderNames.includes(p));
     if (unknown.length > 0) fail(`den Platzhalter {${unknown[0]}} gibt es nicht. Möglich sind ${placeholderNames.map((p) => `{${p}}`).join(', ')}.`);
-    const iban = rule.iban === undefined ? undefined : string(rule.iban, 'IBAN').replace(/\s/g, '').toUpperCase();
+    const iban = rule.iban === undefined ? undefined : bareIban(string(rule.iban, 'IBAN'));
     if (iban !== undefined && !validIban(iban)) fail('die IBAN stimmt nicht.');
     return { type: 'transfer', ...base, when, prepare: rule.prepare, ...(purpose ? { purpose } : {}), ...(iban ? { iban } : {}) };
   }

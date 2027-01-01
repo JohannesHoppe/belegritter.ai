@@ -1,5 +1,6 @@
 import type { Entry } from './books.ts';
 import { dayOf } from './day.ts';
+import { daysBetween } from './period.ts';
 
 /** Eine Frage, die Belegritter von sich aus stellt. `key` merkt er sich, damit er sie nie zweimal stellt. */
 export type Nudge = { key: string; id: string; number?: string } & ({ about: 'overdue'; days: number } | { about: 'accepted' } | { about: 'unanswered'; days: number } | { about: 'taxReceipt' });
@@ -19,14 +20,13 @@ const graceDays = 7;
 const answerDays = 14;
 /** Was länger liegt, hat der Nutzer vermutlich längst abgehakt oder anders gelöst. */
 const forgottenDays = 90;
-const age = (day: string, today: string) => Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
 
 /** Wonach Belegritter fragen könnte, das Dringendste zuerst: Steuern mit festem Termin, dann Geld, das fehlt, dann Aufträge ohne Rechnung, dann Angebote ohne Antwort. */
 export function nudgesFor({ today, taxes = [], invoices, sources, transactions }: NudgeFacts): Nudge[] {
   const received = transactions.filter((t) => t.cents > 0 && t.state !== 'assigned');
   // Liegt das Geld vermutlich schon auf dem Konto, wäre eine Erinnerung peinlich.
   const maybePaid = (i: NudgeFacts['invoices'][number]) => !!i.receivedCents || received.some((t) => (t.openCents ?? t.cents) === i.openCents || (!!i.number && t.purpose.includes(i.number)));
-  const quotes = sources.filter((e) => e.type === 'quotation').map((e) => ({ ...e, days: age(e.date ?? dayOf(e.created), today) })).filter((e) => e.days <= forgottenDays).sort((a, b) => b.days - a.days);
+  const quotes = sources.filter((e) => e.type === 'quotation').map((e) => ({ ...e, days: daysBetween(e.date ?? dayOf(e.created), today) })).filter((e) => e.days <= forgottenDays).sort((a, b) => b.days - a.days);
   const named = (e: { id: string; number?: string }) => ({ id: e.id, ...(e.number ? { number: e.number } : {}) });
   return [
     ...taxes.map((id) => ({ key: `steuerbeleg:${id}`, id, about: 'taxReceipt' as const })),

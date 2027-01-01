@@ -11,7 +11,7 @@ import { itemAmount, positionsIn, totalLines, type FullSales } from './salesItem
 import { expectSum } from './downPayment.ts';
 import type { PublicApi } from './publicApi.ts';
 import { salesPaths } from './sendSales.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, unknown, type Assigned } from './transactions.ts';
 
 type Api = Pick<PublicApi, 'get'>;
 type Draft = FullSales & { version: number };
@@ -166,8 +166,7 @@ export async function changeDraft(page: Page, api: Api, logbook: Logbook, shown:
   const { change, draft, before, items, added, old, discount } = await plan(api, shown);
   if (!isDeepStrictEqual(change, shown)) throw new Error('Nicht geändert: Der Entwurf sieht in Lexware inzwischen anders aus. Sag es mir bitte noch einmal, dann zeige ich dir den neuen Stand.');
 
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/${salesPaths[shown.kind]}/edit/${encodeURIComponent(shown.id)}`);
+  await openAnew(page, `/permalink/${salesPaths[shown.kind]}/edit/${encodeURIComponent(shown.id)}`);
   const button = page.getByTestId('update-voucher-button');
   await button.waitFor({ timeout: 40_000 }).catch(() => unknown(`Knopf „${save}“`));
   // Die Felder füllt Lexware erst nach und nach. Erst wenn sie zeigen, was die Public API nennt, ist das Formular fertig geladen.

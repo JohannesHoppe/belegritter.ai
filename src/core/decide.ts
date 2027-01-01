@@ -1,5 +1,5 @@
 import { count } from './words.ts';
-import { fold, companyKey, containsName, isPrivate, plain, similarCompany, type AskRule, type BookRule, type Condition, type Rule } from './rules.ts';
+import { bareIban, companyKey, containsName, fold, isPrivate, plain, similarCompany, type AskRule, type BookRule, type Condition, type Rule } from './rules.ts';
 import { german } from './day.ts';
 import { taxes } from './withoutReceipt.ts';
 import { filingDay } from './filingDay.ts';
@@ -82,12 +82,14 @@ export const minComparisons = 3;
 export const euro = (cents: number) =>
   new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100).replaceAll('\u00a0', ' ');
 
+/** Lexware und Modelle nennen Euro mit Nachkommastellen. */
+export const cents = (euros: number): number => Math.round(euros * 100);
+
 /** Nur die Zahl, solange die Währung nicht feststeht. */
 export const bareAmount = (cents: number): string => euro(cents).replace(' €', '');
 /** Der Betrag eines Belegs, wie Lexware ihn kennt. Bei einem ungeprüften steht die Währung noch nicht fest, denn Lexware hält auch Dollar für Euro. */
 export const storedAmount = ({ status, grossCents }: { status: string; grossCents: number }): string => (status === 'unchecked' ? `${bareAmount(grossCents)} ungeprüft` : euro(grossCents));
 
-const compact = (text: string) => text.replace(/\s+/g, '').toUpperCase();
 /** Nur Buchstaben und Ziffern, denn Striche und Leerzeichen schreibt jeder anders. */
 export const numberKey = (number: string) => number.toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** Buchstaben, die eine Texterkennung mit Ziffern verwechselt. */
@@ -161,9 +163,9 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
   if (twin?.number && receipt.number && numberKey(twin.number) !== numberKey(receipt.number)) ask('duplicate', `${twin.number} ${twinDate} hat denselben Betrag und fast dieselbe Nummer. Ist das ein zweiter Kauf oder derselbe Beleg?`);
   else if (twin) ask('duplicate', `Diesen Beleg gibt es offenbar schon: ${twin.number ?? 'ohne Nummer'} ${twinDate}.`);
 
-  const ibansOf = (list: Booked[]) => new Set(list.flatMap((b) => b.ibans.map(compact)));
+  const ibansOf = (list: Booked[]) => new Set(list.flatMap((b) => b.ibans.map(bareIban)));
   const knownIbans = ibansOf(sameSupplier).size > 0 ? ibansOf(sameSupplier) : ibansOf(similar);
-  if (knownIbans.size > 0 && receipt.ibans.some((iban) => !knownIbans.has(compact(iban)))) {
+  if (knownIbans.size > 0 && receipt.ibans.some((iban) => !knownIbans.has(bareIban(iban)))) {
     ask('iban', `Vorsicht, möglicher Betrug: ${supplier} nennt eine andere Bankverbindung als bisher. Bitte unter einer bekannten Telefonnummer nachfragen, bevor du überweist.`);
   }
 

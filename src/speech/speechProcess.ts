@@ -1,21 +1,14 @@
 /** Läuft als eigener Prozess, damit das Rechnen die Anwendung nicht aufhält und der Speicher danach wieder frei ist. Empfängt Ton und antwortet mit Text. */
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
-import { join } from 'node:path';
 import * as ort from 'onnxruntime-web';
-import type { ModelFile } from '../documents/ocr/models.ts';
+import { readChecked, type ModelFile } from '../documents/ocr/models.ts';
 import { speechModels } from './models.ts';
 import { features, pieces, pitches, withProductName } from './sound.ts';
 
 const directory = process.argv[2]!;
 ort.env.wasm.numThreads = Math.max(1, Math.min(4, availableParallelism() - 1));
 
-async function load({ file, sha256 }: ModelFile): Promise<Buffer> {
-  const bytes = await readFile(join(directory, file));
-  if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error(`${file} hat nicht den geprüften Stand.`);
-  return bytes;
-}
+const load = (model: ModelFile): Promise<Buffer> => readChecked(directory, model);
 const open = async (model: ModelFile, weights: ModelFile) =>
   ort.InferenceSession.create(await load(model), { executionProviders: ['wasm'], externalData: [{ path: weights.file, data: await load(weights) }] });
 

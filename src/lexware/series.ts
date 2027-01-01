@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { cents, euro } from '../core/decide.ts';
 import { brokenOff } from '../core/neverPress.ts';
 import type { SeriesWish } from '../core/series.ts';
 import type { Interval } from '../core/standing.ts';
@@ -9,7 +9,8 @@ import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { expectSum } from './downPayment.ts';
 import { itemLines, type LineItem } from './salesItems.ts';
 import type { PublicApi } from './publicApi.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, unknown, type Assigned } from './transactions.ts';
+import { all } from './readBooks.ts';
 
 type Api = Pick<PublicApi, 'get'>;
 /** So nennen die Auswahl in der Oberfläche und die Public API denselben Rhythmus. */
@@ -22,16 +23,8 @@ export const rhythm = (interval: Interval): string => names[interval].shown.repl
 export interface SeriesPlan extends SeriesWish { invoiceId: string; number: string; contactId: string; customer: string; grossCents: number; lines: string[]; /** Was als Leistungsdatum auf jeder Rechnung steht: der Tag, ein Zeitraum ab diesem Tag oder nichts. */ service?: 'day' | 'period' }
 interface Invoice { voucherStatus: string; voucherNumber: string; address: { contactId?: string; name: string }; lineItems: LineItem[]; closingInvoice?: boolean; shippingConditions?: { shippingType?: string }; totalPrice: { currency: string; totalGrossAmount: number } }
 interface Template { id: string; address: { contactId?: string; name?: string }; totalPrice: { totalGrossAmount: number }; recurringTemplateSettings: { finalize: boolean; executionInterval: string; nextExecutionDate?: string; endDate?: string | null; executionStatus: string } }
-const cents = (amount: number) => Math.round(amount * 100);
 
-async function templates(api: Api): Promise<Template[]> {
-  const all: Template[] = [];
-  for (let page = 0; ; page++) {
-    const { content, last } = await api.get<{ content: Template[]; last: boolean }>(`/recurring-templates?size=100&page=${page}`);
-    all.push(...content);
-    if (last) return all;
-  }
-}
+const templates = (api: Api): Promise<Template[]> => all<Template>(api, '/recurring-templates?size=100');
 
 /** Sieht nach, ob aus der Rechnung eine Serie werden kann. Liest nur. */
 export async function planSeries(api: Api, invoiceId: string, wish: SeriesWish): Promise<SeriesPlan> {
@@ -57,8 +50,7 @@ export async function createSeries(page: Page, api: Api, logbook: Logbook, plan:
   if (!isDeepStrictEqual(await planSeries(api, invoiceId, { interval, first, ...(last ? { last } : {}) }), plan)) throw new Error('Seit meiner Frage hat sich in Lexware etwas geändert. Frag mich bitte noch einmal.');
   const before = new Set((await templates(api)).map((t) => t.id));
 
-  await page.goto('about:blank');
-  await openLexware(page, `/voucher/#/?precedingSalesVoucherId=${encodeURIComponent(invoiceId)}&voucherType=RecurringTemplate`);
+  await openAnew(page, `/voucher/#/?precedingSalesVoucherId=${encodeURIComponent(invoiceId)}&voucherType=RecurringTemplate`);
   const save = page.getByRole('button', { name: /^vorlage speichern$/i });
   await save.waitFor({ timeout: 30_000 }).catch(() => unknown('Knopf „Vorlage speichern“'));
   await expectSum(page, 'Gesamtbetrag', grossCents, waitMs);
@@ -120,8 +112,7 @@ export async function changeSeries(page: Page, api: Api, logbook: Logbook, shown
   if (next && next <= today) refuse(`Der ${german(next)} liegt nicht in der Zukunft.`);
   if (next && last && last < next) refuse(`Die Serie endet am ${german(last)}. Soll sie länger laufen, ändere das Ende bitte in Lexware bei den Serienvorlagen.`);
   if (!isDeepStrictEqual((await readSeries(api)).find((s) => s.id === id), shown)) refuse('Seit meiner Frage hat sich an der Serie in Lexware etwas geändert.');
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/recurring-templates/edit/${encodeURIComponent(id)}`);
+  await openAnew(page, `/permalink/recurring-templates/edit/${encodeURIComponent(id)}`);
   const save = page.getByRole('button', { name: /^vorlage speichern$/i }), day = page.getByPlaceholder('tt.mm.jjjj').first(), before = shown.next ? german(shown.next) : '';
   await save.waitFor({ timeout: 30_000 }).catch(() => unknown('Knopf „Vorlage speichern“'));
   await expectSum(page, 'Gesamtbetrag', grossCents, waitMs);

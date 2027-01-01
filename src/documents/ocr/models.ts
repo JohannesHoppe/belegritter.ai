@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** PP-OCRv6 von PaddlePaddle (Apache-2.0). Nur diese Dateien in genau diesem Stand; alles andere lehnt der Leseprozess ab. */
@@ -16,4 +18,10 @@ export const models = {
 /** Vor dem ersten Beleg: Ohne Modelle bliebe jeder Scan ungelesen, und aus jedem würde eine sinnlose Rückfrage. */
 export function checkModels(directory: string): void {
   if (Object.values(models).some(({ file }) => !existsSync(join(directory, file)))) throw new Error('Die Texterkennung ist noch nicht geladen. Hol das bitte in der Übersicht nach, vorher kann ich deine Belege nicht lesen.');
+}
+
+export async function readChecked(directory: string, { file, sha256 }: ModelFile): Promise<Buffer> {
+  const bytes = await readFile(join(directory, file));
+  if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error(`${file} hat nicht den geprüften Stand.`);
+  return bytes;
 }

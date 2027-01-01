@@ -2,7 +2,7 @@ import type { Page } from 'playwright-core';
 import { brokenOff } from '../core/neverPress.ts';
 import type { Logbook, QuoteMarked, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, unknown, type Assigned } from './transactions.ts';
 
 export type QuoteAnswer = QuoteMarked['marked']['as'];
 const words: Record<QuoteAnswer, string> = { accepted: 'Als angenommen markieren', rejected: 'Als abgelehnt markieren' };
@@ -12,8 +12,7 @@ export async function markQuote(page: Page, api: Pick<PublicApi, 'get'>, logbook
   const status = async () => (await api.get<{ voucherStatus: string }>(`/quotations/${encodeURIComponent(id)}`)).voucherStatus, before = await status();
   if (before === as) throw new Error(`Nicht geändert: Das Angebot ist schon als ${as === 'accepted' ? 'angenommen' : 'abgelehnt'} eingetragen.`);
   if (before === 'draft') throw new Error('Nicht geändert: Das Angebot ist noch ein Entwurf.');
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/quotations/view/${encodeURIComponent(id)}`);
+  await openAnew(page, `/permalink/quotations/view/${encodeURIComponent(id)}`);
   await page.locator('h1').filter({ hasText: number }).first().waitFor({ timeout: 30_000 }).catch(() => unknown(`Überschrift mit der Nummer ${number}`));
   const menu = page.locator('a.btn-link.dropdown-toggle').filter({ visible: true }).last(), mark = page.getByText(words[as], { exact: true }).filter({ visible: true }).first();
   await menu.waitFor({ timeout: 30_000 }).catch(() => unknown('Menü am Angebot'));

@@ -2,8 +2,8 @@ import { generateText, Output, type LanguageModel } from 'ai';
 import { isDay } from '../core/period.ts';
 import { withoutAnswer } from './askModel.ts';
 import { z } from 'zod';
-import type { Receipt } from '../core/decide.ts';
-import { containsName, similarCompany } from '../core/rules.ts';
+import { cents, type Receipt } from '../core/decide.ts';
+import { bareIban, containsName, similarCompany } from '../core/rules.ts';
 
 const answerSchema = z.object({
   art: z.enum(['rechnung', 'gutschrift']),
@@ -32,7 +32,6 @@ export type Reading = Omit<Receipt, 'id'>;
 export type Reader = (pdfs: Uint8Array[], ownName: string, signal?: AbortSignal) => Promise<Reading>;
 
 const oneLine = (text: string, longest: number) => text.replace(/\s+/g, ' ').trim().slice(0, longest);
-const cents = (amount: number) => Math.round(amount * 100);
 
 /** Die Prüfungen von Belegritter rechnen danach alles nach. Hier wird nur umgeformt, und Unbrauchbares bleibt leer. */
 export function toReading(answer: Answer, ownName: string, readBy: string): Reading {
@@ -45,7 +44,7 @@ export function toReading(answer: Answer, ownName: string, readBy: string): Read
     kind: credit ? 'creditNote' : 'invoice', readBy,
     ...(supplier ? { supplier } : {}), ...(number ? { number } : {}), ...(day ? { date: day } : {}),
     ...(total === undefined ? {} : inEuro ? { grossCents: total } : { foreign: { currency: currency.slice(0, 3), cents: total } }),
-    ibans: answer.ibans.map((i) => i.replace(/\s+/g, '').toUpperCase()).filter((i) => /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(i)),
+    ibans: answer.ibans.map(bareIban).filter((i) => /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(i)),
     ...(recipient && !similarCompany(recipient, ownName) && !containsName(recipient, ownName) ? { foreignNames: [recipient] } : {}),
     ...(answer.empfaengerSchuldetSteuer ? { taxOnMe: true as const } : {}),
     positions: answer.positionen.map((p) => ({ text: oneLine(p.text, 200), taxPercent: p.steuersatz, netCents: flip * cents(p.betrag) * (answer.preiseMitSteuer ? 100 / (100 + p.steuersatz) : 1) })),

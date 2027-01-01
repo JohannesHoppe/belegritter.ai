@@ -1,4 +1,5 @@
 import { monthLabel, monthNames, shiftDay, shiftMonth } from './period.ts';
+import { only } from './words.ts';
 
 /** Was auf einer Umsatzsteuer-Voranmeldung steht. `cents` ist negativ, wenn das Finanzamt etwas erstattet. */
 export interface VatReturn { /** Etwa „November 2026“ oder „4. Quartal 2026“. */ period?: string; /** Der letzte Tag des Zeitraums. */ until?: string; cents?: number }
@@ -14,7 +15,6 @@ const monthName = new RegExp(String.raw`(?<!\p{L})(${monthNames.join('|')})(?!\p
 const quarters: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4 };
 
 const centsOf = (text: string) => { const n = Number(text.replace(/[^\d]/g, '')); return text.includes('-') ? -n : n; };
-const only = <T>(found: T[]): T | undefined => (new Set(found).size === 1 ? found[0] : undefined);
 
 /** Erkennt das PDF, das Kanzlei, ELSTER oder Steuerprogramm von einer Voranmeldung ausgibt. Nennt es mehrere Zeiträume oder Beträge, bleibt das Feld leer, geraten wird nichts. */
 export function readVatReturn(text: string): VatReturn | undefined {

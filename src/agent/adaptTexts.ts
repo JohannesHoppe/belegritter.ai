@@ -1,7 +1,7 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import type { ItemText, SalesTexts } from '../core/salesDraft.ts';
-import { companyKey, containsName, plain } from '../core/rules.ts';
+import { companyKey, containsName, escaped, plain } from '../core/rules.ts';
 import { askModel } from './askModel.ts';
 import { numbers, open as unveiled, type Veil } from './sentence.ts';
 
@@ -100,7 +100,6 @@ function allowedChange(now: string, before: string, { to, toCity = '' }: Adaptio
   return is.length > 0 && gone.length > 0 && gone.length <= 4 && gone.length < was.length && gone.every((w) => !/\d/.test(w)) && added.every((w) => fresh.has(w) || joining.has(w));
 }
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Name und Ort des alten Kunden kennt der Code aus der Vorlage. Dafür braucht es kein Modell. „Hamburger“ ist nicht Hamburg. */
 function swap(text: string, { from, to, fromCity, toCity }: Adaption): string {
   return [[from, to], [fromCity, toCity]].reduce((t, [a, b]) => (a && b && a !== b && !containsName(b, a) ? t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped(a)}(?![\\p{L}\\p{N}])`, 'giu'), () => b) : t), text);

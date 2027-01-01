@@ -1,6 +1,7 @@
 import { fits, type Receipt } from './decide.ts';
 import { german } from './day.ts';
-import { companyKey, validIban, type Rule, type TransferRule } from './rules.ts';
+import { bareIban, companyKey, validIban, type Rule, type TransferRule } from './rules.ts';
+import { monthLabel, shiftMonth } from './period.ts';
 
 /** Eine Überweisung, wie sie in Lexware vorbereitet wird. Übermittelt wird sie nur vom Nutzer. */
 export interface Transfer { recipient: string; iban: string; cents: number; purpose: string }
@@ -69,15 +70,14 @@ export const bankText = (text: string) => text.normalize('NFC')
   .replace(/&/g, '+').replace(/[\u2010-\u2015]/g, '-').normalize('NFD').replace(/\p{M}/gu, '')
   .replace(/[^A-Za-z\d/?:().,'+ -]/g, ' ').replace(/ +/g, ' ').trim();
 
-const monthOf = (day: string, back = 0) => { const [y, m] = day.split('-').map(Number); return new Date(Date.UTC(y!, m! - 1 - back, 1)); };
-const monthWord = (d: Date) => new Intl.DateTimeFormat('de-DE', { month: 'long', timeZone: 'UTC' }).format(d);
+const monthName = (month: string): string => monthLabel(month).split(' ')[0]!, before = (date: string): string => shiftMonth(date.slice(0, 7), -1);
 
 type Facts = Pick<Receipt, 'supplier' | 'number' | 'date'> & { taxNumber?: string };
 const placeholders: Record<string, { missing: string; value: (f: Facts) => string | undefined }> = {
-  Monat: { missing: 'das Belegdatum', value: ({ date }) => date && monthWord(monthOf(date)) },
+  Monat: { missing: 'das Belegdatum', value: ({ date }) => date && monthName(date.slice(0, 7)) },
   Jahr: { missing: 'das Belegdatum', value: ({ date }) => date?.slice(0, 4) },
-  Vormonat: { missing: 'das Belegdatum', value: ({ date }) => date && monthWord(monthOf(date, 1)) },
-  'Jahr des Vormonats': { missing: 'das Belegdatum', value: ({ date }) => date && String(monthOf(date, 1).getUTCFullYear()) },
+  Vormonat: { missing: 'das Belegdatum', value: ({ date }) => date && monthName(before(date)) },
+  'Jahr des Vormonats': { missing: 'das Belegdatum', value: ({ date }) => date && before(date).slice(0, 4) },
   Belegnummer: { missing: 'die Belegnummer', value: ({ number }) => number },
   Belegdatum: { missing: 'das Belegdatum', value: ({ date }) => date && german(date) },
   Lieferant: { missing: 'der Name des Lieferanten', value: ({ supplier }) => supplier },
@@ -134,11 +134,10 @@ export function planTransfer({ receipt, text, categories, openCents, rules, know
 
   const lacking: string[] = [];
   if (receipt.foreign) lacking.push('Der Beleg rechnet in fremder Währung.');
-  const compact = (iban: string) => iban.replace(/\s/g, '').toUpperCase();
-  const known = new Set(knownIbans.map(compact).filter(validIban)), printed = [...new Set(receipt.ibans.map(compact))], given = printed.filter(validIban);
+  const known = new Set(knownIbans.map(bareIban).filter(validIban)), printed = [...new Set(receipt.ibans.map(bareIban))], given = printed.filter(validIban);
   const ruleIban = fitting.map((r) => r.iban).find((i) => i !== undefined);
   const familiar = given.filter((i) => known.has(i));
-  let iban = ruleIban && compact(ruleIban);
+  let iban = ruleIban && bareIban(ruleIban);
   if (!iban && given.length > 0 && known.size > 0 && familiar.length === 0) lacking.push(`Vorsicht, möglicher Betrug: ${receipt.supplier ?? 'Der Lieferant'} nennt eine andere Bankverbindung als bisher. Frag bitte unter einer bekannten Telefonnummer nach, bevor du überweist.`);
   else if (!iban) {
     const choice = familiar.length > 0 ? familiar : given;

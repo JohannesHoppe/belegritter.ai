@@ -83,7 +83,7 @@ test('alle Bankverbindungen der Übungsbetriebe haben eine richtige Prüfziffer'
 test('nennt jemand zur Überweisung des Lieferdienstes die Rechnung und dessen Provision, behandelt er sie als Auszahlung', async (t) => {
   const business = businesses['imbiss']!, paper = business.waiting.find((p) => p.number === 'FS-124')!;
   for (const [shown, yes] of [[business, 'Rechnung buchen'], [{ ...business, waiting: [], unpaid: [{ paper, category: 'Prämie/Provision' }] }, 'Auszahlung zuordnen']] satisfies [Business, string][]) {
-    const { workbench, chat } = await practise(t, { business: shown });
+    const { chat } = await practise(t, { business: shown });
     await chat.order({ command: 'linkPayment', said: '', name: 'Flinke Sohle', cents: [64300], numbers: ['RE-0151', 'FS-124'] });
     const last = chat.page().messages.at(-1)!;
     assert.equal(last.yes, yes, last.text);

@@ -3,7 +3,7 @@ import { collectiveContact, settledStates } from '../core/books.ts';
 import type { Booked } from '../core/decide.ts';
 import { minEvidence } from '../core/learn.ts';
 import { containsName, plain, type Rule } from '../core/rules.ts';
-import { readEntries } from '../lexware/readBooks.ts';
+import { categoryNames, readEntries } from '../lexware/readBooks.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 
 /** Zwei Jahre mit einer Rechnung im Monat und einigen dazwischen. So bleibt auch der Jahresabschluss des Steuerberaters sichtbar. */
@@ -19,7 +19,7 @@ const enough = 300;
  */
 export async function readBooked(api: Pick<PublicApi, 'get'>, today: string, rules: Rule[] = [], mayContinue: () => void = () => {}, declined: string[] = []): Promise<Booked[]> {
   const from = `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
-  const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
+  const categories = await categoryNames(api);
   const entries = (await readEntries(api)).filter((e) => e.type === 'purchaseinvoice' && settledStates.includes(e.status) && e.name && !collectiveContact.test(e.name) && (e.date ?? '') >= from);
   const bySupplier = Map.groupBy(entries.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')), (e) => plain(e.name));
   // Wer schon eine Regel hat oder keine bekommen soll, kommt zuletzt dran. Sonst bliebe bei vielen Lieferanten für die übrigen nie etwas übrig.

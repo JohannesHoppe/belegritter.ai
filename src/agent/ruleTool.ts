@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { fuelStations } from '../core/catalog.ts';
 import { checkRule, plain, type Condition, type Rule } from '../core/rules.ts';
 import { day } from './fields.ts';
+import { cents } from '../core/decide.ts';
 
 /** Eine Regel in festen Feldern. Ein starkes Modell füllt sie aus dem Gespräch, gespeichert wird erst nach dem Ja des Nutzers. */
 export const ruleFields = z.object({
@@ -23,7 +24,6 @@ export const ruleFields = z.object({
 });
 export type RuleFields = z.infer<typeof ruleFields>;
 
-const cents = (amount: number) => Math.round(amount * 100);
 
 /** Baut die Regel. Was nicht aufgeht, wirft einen Satz, mit dem das Modell weiterkommt. */
 export function ruleFrom(f: RuleFields, categories: string[]): Rule {

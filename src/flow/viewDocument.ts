@@ -1,11 +1,11 @@
 import { paperType } from '../core/paperType.ts';
 import { german } from '../core/day.ts';
-import { euro, owesTax, storedAmount } from '../core/decide.ts';
+import { cents, euro, owesTax, storedAmount } from '../core/decide.ts';
 import { discountCents, itemCents } from '../core/salesDraft.ts';
 import type { Entry } from '../core/books.ts';
 import { isXml } from '../documents/xmlText.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
-import { documents } from '../lexware/readBooks.ts';
+import { categoryNames, documents } from '../lexware/readBooks.ts';
 import { itemAmount, totalsIn, type FullSales } from '../lexware/salesItems.ts';
 
 type Api = Pick<PublicApi, 'get' | 'download'>;
@@ -58,7 +58,7 @@ interface WrittenDraft {
 /** Rechnungen und Angebote mit Steuerregeln, die Belegritter nicht kennt, zeigt er lieber gar nicht als falsch. */
 async function previewDraft(api: Pick<Api, 'get'>, { id, type, name }: Entry): Promise<DraftPreview | undefined> {
   if (type !== 'invoice' && type !== 'quotation') return undefined;
-  const d = await api.get<WrittenDraft>(`/${written[type]}/${id}`), { taxType: prices } = d.taxConditions, cents = (amount: number) => Math.round(amount * 100), day = (at: string) => at.slice(0, 10);
+  const d = await api.get<WrittenDraft>(`/${written[type]}/${id}`), { taxType: prices } = d.taxConditions, day = (at: string) => at.slice(0, 10);
   if (d.totalPrice.currency !== 'EUR' || (prices !== 'net' && prices !== 'gross' && prices !== 'vatfree') || d.lineItems.some((i) => i.optional || i.alternative)) return undefined;
   // Zeilen nur mit Text haben keinen Preis.
   const priced = d.lineItems.filter((i) => i.unitPrice !== undefined), rates = new Set(priced.map((i) => i.unitPrice!.taxRatePercentage));
@@ -82,7 +82,7 @@ export async function readDetails(api: Api, entry: Entry): Promise<{ files: stri
   if (preview) return { files: [], shares: [], preview };
   if (written[type]) return status === 'draft' ? { files: [], shares: [], why: 'Das ist noch ein Entwurf. Ein fertiges Blatt gibt es in Lexware erst, wenn er abgeschlossen ist.' } : { files: [id], shares: [] };
   const { files = [], voucherItems = [], taxType } = await api.get<{ files?: string[]; taxType?: string; voucherItems?: { amount: number; taxAmount?: number; taxRatePercent: number; categoryId: string }[] }>(`/vouchers/${id}`);
-  const names = voucherItems.length > 0 ? new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name])) : new Map<string, string>();
+  const names = voucherItems.length > 0 ? await categoryNames(api) : new Map<string, string>();
   const nameOf = (id: string) => names.get(id) ?? 'Unbekannte Kategorie';
   const shares = voucherItems.map((i) => ({ category: nameOf(i.categoryId), grossCents: Math.round((i.amount + (taxType === 'net' ? i.taxAmount ?? 0 : 0)) * 100), taxPercent: i.taxRatePercent, ...(owesTax(nameOf(i.categoryId)) ? { owed: true as const } : {}) }));
   return { files, shares, ...(files.length === 0 ? { why: 'An diesem Beleg hängt in Lexware keine Datei.' } : {}) };

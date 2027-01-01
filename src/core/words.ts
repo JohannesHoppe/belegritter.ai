@@ -61,3 +61,6 @@ export function explain(error: unknown): string {
   // In Klammern steht, woran er es merkte. Das hilft beim Suchen im Mitschnitt, dem Nutzer nicht.
   return text.replace(/(sieht anders aus als erwartet) \(.*\)(?=\. Ich habe angehalten)/, '$1');
 }
+
+/** Der eine Wert, wenn alle dasselbe sagen. */
+export const only = <T>(found: T[]): T | undefined => (new Set(found).size === 1 ? found[0] : undefined);

@@ -90,27 +90,16 @@ export type UploadEntry = Upload & Recorded;
 export type CategorizedEntry = Categorized & Recorded;
 export type ReleasedEntry = Released & Recorded;
 export type HidingEntry = Hiding & Recorded;
-export type ArchivingEntry = Archiving & Recorded;
-export type ContactEditedEntry = ContactEdited & Recorded;
 export type ReminderEntry = Reminder & Recorded;
 export type SalesEntry = Sales & Recorded;
 export type StandingEntry = Standing & Recorded;
 export type ExportedEntry = Exported & Recorded;
-export type BankFetchEntry = BankFetch & Recorded;
 export type PreparedEntry = Prepared & Recorded;
 export type MailedEntry = Mailed & Recorded;
-export type FinishedDraftEntry = FinishedDraft & Recorded;
-export type DeletedEntry = DeletedDocument & Recorded;
-export type CashCancelledEntry = CashCancelled & Recorded;
-export type QuoteMarkedEntry = QuoteMarked & Recorded;
-export type SeriesChangedEntry = SeriesChanged & Recorded;
-export type DraftChangedEntry = DraftChanged & Recorded;
-export type CancelledEntry = Cancelled & Recorded;
 export type TripEntry = TripBooked & Recorded;
 export type TakingsEntry = TakingsBooked & Recorded;
-export type OwnEntry = OwnBooked & Recorded;
-export type TaxEntry = TaxBooked & Recorded;
-export type AnyEntry = LogEntry | OwnEntry | TaxEntry | MovementEntry | UploadEntry | CategorizedEntry | ReleasedEntry | HidingEntry | ArchivingEntry | ContactEditedEntry | FinishedDraftEntry | DeletedEntry | CashCancelledEntry | QuoteMarkedEntry | SeriesChangedEntry | DraftChangedEntry | ReminderEntry | SalesEntry | StandingEntry | ExportedEntry | BankFetchEntry | PreparedEntry | MailedEntry | CancelledEntry | TripEntry | TakingsEntry;
+export type Change = Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | QuoteMarked | SeriesChanged | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked | OwnBooked | TaxBooked;
+export type AnyEntry = Change & Recorded;
 
 export const logMigrations = [`
   CREATE TABLE intents (id INTEGER PRIMARY KEY, at TEXT NOT NULL, trigger TEXT NOT NULL, content TEXT NOT NULL) STRICT;
@@ -140,7 +129,7 @@ export class Logbook {
     this.#db = openDatabase(path, logMigrations);
   }
 
-  intend(intent: Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | QuoteMarked | SeriesChanged | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked | OwnBooked | TaxBooked): number {
+  intend(intent: Change): number {
     this.beforeWriting();
     const { lastInsertRowid } = this.#db.prepare('INSERT INTO intents (at, trigger, content) VALUES (?, ?, ?)').run(this.#now().toISOString(), intent.trigger.kind, JSON.stringify(intent));
     return Number(lastInsertRowid);
@@ -197,6 +186,6 @@ export class Logbook {
 
   #read(sql: string, ...values: (string | number | null)[]): AnyEntry[] {
     return (this.#db.prepare(sql).all(...values) as { id: number; at: string; content: string; outcome: Outcome | null; detail: string | null }[])
-      .map((row) => ({ ...JSON.parse(row.content) as Intent | Movements | Upload | Categorized | Released | Hiding | Archiving | ContactEdited | FinishedDraft | DeletedDocument | CashCancelled | QuoteMarked | SeriesChanged | DraftChanged | Reminder | Sales | Standing | Exported | BankFetch | Prepared | Mailed | Cancelled | TripBooked | TakingsBooked, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
+      .map((row) => ({ ...JSON.parse(row.content) as Change, id: row.id, at: row.at, ...(row.outcome ? { outcome: row.outcome } : {}), ...(row.detail ? { detail: row.detail } : {}) }));
   }
 }

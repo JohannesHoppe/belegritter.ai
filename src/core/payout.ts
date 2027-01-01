@@ -1,7 +1,7 @@
 import type { BankLine } from './bankFile.ts';
 import { isCredit, isIncome, unpaid, type Entry } from './books.ts';
 import { euro } from './decide.ts';
-import { containsName, fold } from './rules.ts';
+import { containsName, escaped, fold } from './rules.ts';
 
 type Line = BankLine & { id: string; account: string; state: string; openCents?: number };
 
@@ -30,7 +30,7 @@ const providerIn = (text: string): string | undefined => providers.find((p) => c
 /** Steht der Beleg im Text? Eine Nummer nur aus Ziffern darf kein Teil eines Betrags oder einer längeren Nummer sein. */
 function names(text: string, folded: string, { number = '', name, openCents }: Entry): 'number' | 'amount' | undefined {
   if (number.length >= 3 && /\d/.test(number)) {
-    const exact = fold(number).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exact = escaped(fold(number));
     if (new RegExp(`(?<![\\p{L}\\d]|\\d[.,/-])${exact}(?![\\p{L}\\d]|[.,/-]\\d)`, 'u').test(folded)) return 'number';
   }
   // Manche Abrechnung nennt statt der Nummer nur den Kunden und den Betrag.

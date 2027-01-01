@@ -1,5 +1,5 @@
 import type { BankLine } from './bankFile.ts';
-import { shiftDay } from './period.ts';
+import { daysBetween, shiftDay } from './period.ts';
 import { companyKey, fold } from './rules.ts';
 import { monthsLater } from './taxNotices.ts';
 
@@ -17,10 +17,9 @@ const sameUpTo = 1.15;
 /** Strom oder Telefon schwanken. Liegt der höchste Betrag weiter über dem kleinsten, sind es verschiedene Einkäufe. */
 const variesUpTo = 2.5;
 
-const gap = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 function rhythmOf(lines: Line[]): (typeof rhythms)[number] | undefined {
-  const gaps = lines.slice(1).map((l, i) => gap(lines[i]!.date, l.date));
+  const gaps = lines.slice(1).map((l, i) => daysBetween(lines[i]!.date, l.date));
   return rhythms.find(({ from, to, least }) => lines.length >= least && gaps.every((g) => g >= from && g <= to));
 }
 

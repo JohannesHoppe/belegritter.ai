@@ -5,6 +5,8 @@ import { readTill } from './readTill.ts';
 import { german } from './day.ts';
 import { readVatReturn } from './vatReturn.ts';
 import { companyKey, containsName, similarCompany } from './rules.ts';
+import { isDay } from './period.ts';
+import { only } from './words.ts';
 
 export type ReadValues = Pick<Receipt, 'kind' | 'supplier' | 'number' | 'date' | 'grossCents' | 'foreign' | 'ibans' | 'positions' | 'foreignNames' | 'taxOnMe' | 'electronic' | 'doubts' | 'vatReturn'>;
 
@@ -72,7 +74,6 @@ function readPrinted(text: string, ownName?: string): ReadValues {
       const value = match ? convert(match) : undefined;
       return value === undefined ? [] : [value];
     });
-  const only = <T>(values: T[]): T | undefined => (new Set(values).size === 1 ? values[0] : undefined);
 
   const filed = readVatReturn(text);
   if (filed) {
@@ -141,8 +142,7 @@ function readForeign(lines: string[]): Foreign | undefined {
 
 export function isoDate(day: string, month: string, year: string): string | undefined {
   const iso = `${year}-${month}-${day}`;
-  const parsed = new Date(`${iso}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso) ? iso : undefined;
+  return isDay(iso) ? iso : undefined;
 }
 
 /** Zeilen aus Text, Steuersatz und Betrag. Ob die Beträge netto sind, zeigt erst der Vergleich mit der Summe in `decide`. */

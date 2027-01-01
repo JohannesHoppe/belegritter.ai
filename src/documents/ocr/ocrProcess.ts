@@ -1,22 +1,15 @@
 /** Läuft als eigener Prozess ohne Rechte, siehe ocr.ts. Liest Bildpunkte von der Standardeingabe und schreibt die Textzeilen als JSON. */
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import * as ort from 'onnxruntime-web';
 import type { Recognized } from '../lines.ts';
 import { decodeLine, readCharacters } from './characters.ts';
 import { cut, findBoxes, wholeImage, type Image } from './image.ts';
-import { models, type ModelFile } from './models.ts';
+import { models, readChecked, type ModelFile } from './models.ts';
 
 const directory = process.argv[2]!;
 ort.env.wasm.numThreads = 1;
 
-async function load({ file, sha256 }: ModelFile): Promise<Buffer> {
-  const bytes = await readFile(join(directory, file));
-  if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error(`${file} hat nicht den geprüften Stand.`);
-  return bytes;
-}
+const load = (model: ModelFile): Promise<Buffer> => readChecked(directory, model);
 
 const input = await buffer(process.stdin);
 const image: Image = { width: input.readUInt32LE(0), height: input.readUInt32LE(4), rgb: input.subarray(8) };

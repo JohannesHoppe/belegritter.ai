@@ -5,7 +5,7 @@ import { euro } from '../core/decide.ts';
 import { brokenOff, permitting } from '../core/neverPress.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, unknown, type Assigned } from './transactions.ts';
 
 /** Belege an Kunden, die Belegritter fertigstellen kann. Eine Mahnung gehört nicht dazu, sie bleibt in Lexware immer ein Entwurf. */
 export type SalesKind = 'invoice' | 'quotation' | 'orderConfirmation' | 'deliveryNote' | 'creditNote' | 'downPayment';
@@ -43,9 +43,7 @@ const frame = 'iframe[src*="mail/send/voucherEmail/"]';
 
 /** Öffnet den Beleg und liest, wann er schon verschickt wurde. Lexware führt dort jede E-Mail in einer eigenen Zeile auf. */
 export async function openDocument(page: Page, { id, kind }: MailOrder): Promise<string[]> {
-  // Zwischen zwei Belegen ändert sich nur der Teil hinter dem „#“, dann lüde der Browser nichts neu.
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/${salesPaths[kind]}/view/${encodeURIComponent(id)}`);
+  await openAnew(page, `/permalink/${salesPaths[kind]}/view/${encodeURIComponent(id)}`);
   await envelope(page).waitFor({ timeout: 30_000 }).catch(() => unknown('Briefsymbol am Beleg'));
   await page.getByText(/^erstellt am \d/i).first().waitFor({ timeout: 15_000 }).catch(() => unknown('Zeile „erstellt am“ am Beleg'));
   // „erstellt am“ und „versendet am“ zeichnet Lexware aus derselben Auskunft. Steht das eine da, steht auch das andere da.

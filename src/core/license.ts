@@ -1,3 +1,4 @@
+import { daysBetween } from './period.ts';
 /** Was der Belegritter über Testzeit und Abo weiß. Schutz vor Tricks ist das nicht: Wer will, baut ihn sich ohne diese Prüfung. */
 export interface License {
   /** Zufällige Nummer dieser Installation. Unter ihr findet Stripe das Abo, sie verrät nichts über den Betrieb. */
@@ -20,7 +21,6 @@ const remindDays = 7;
 /** So lange geht es nach dem letzten bezahlten Tag weiter. Ohne Internet oder bei einer verspäteten Abbuchung soll niemand mitten in der Arbeit stehen. */
 const graceDays = 7;
 
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export function licenseState({ startedOn, paidUntil }: License, today: string): LicenseState {
   if (paidUntil !== undefined && daysBetween(paidUntil, today) <= graceDays) return { kind: 'paid' };

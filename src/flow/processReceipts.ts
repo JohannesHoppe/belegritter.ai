@@ -9,7 +9,7 @@ import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
 import { AlreadyBooked, bookVoucher, NotBooked, readState, resolveOpen, stillUnclear, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
 import { isStop, LexwareError, type PublicApi } from '../lexware/publicApi.ts';
-import { readEntries } from '../lexware/readBooks.ts';
+import { categoryNames, readEntries } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
 import type { Device, OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
@@ -39,7 +39,7 @@ export interface Voucher { voucherStatus: string; /** In Lexware heißt das Feld
 export async function processReceipts(flow: Flow, { write, only, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
   const profile = await api.get<{ companyName: string } & TaxSettings>('/profile'), { companyName } = profile;
-  const categories = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
+  const categories = await categoryNames(api);
   const entries = (await readEntries(api)).filter((e) => isExpense(e.type));
   const history = new History(flow, companyName, categories, entries.filter((e) => settledStates.includes(e.status)));
   const unchecked = new Map(entries.filter((e) => pending.includes(e.status)).map((e) => [e.id, e]));
@@ -102,8 +102,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
       // Diesen Beleg nimmt Lexware so nicht an, die übrigen schon. Ein Ja würde daran nichts ändern, deshalb gibt es keinen Vorschlag.
       decision = { action: 'ask', shares: [], questions: [{ reason: 'refused', message: error.message }] };
     }
-    if (!result && !only && questions.wasLeft(receipt)) result = { receipt, decision, did: 'left' };
-    else if (!result) {
+    if (!result) {
       questions.ask(receipt, decision);
       result = { receipt, decision, did: 'asked' };
     }

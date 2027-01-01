@@ -7,8 +7,9 @@ import { german } from '../core/day.ts';
 import { containsName, plain } from '../core/rules.ts';
 import { isXml } from '../documents/xmlText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
-import { documents, readEntries } from '../lexware/readBooks.ts';
+import { categoryNames, documents, readEntries } from '../lexware/readBooks.ts';
 import { safeName } from './inbox.ts';
+import { cents } from '../core/decide.ts';
 
 /** Was in die Mappe soll. Monate als JJJJ-MM, beide eingeschlossen. Ohne `kind` sind Ausgaben gemeint, `supplier` nennt bei Einnahmen den Kunden. */
 export interface BinderWish { from: string; to: string; kind?: 'expenses' | 'income' | 'all' | undefined; category?: string | undefined; supplier?: string | undefined }
@@ -22,7 +23,6 @@ interface Sale { totalPrice: { totalTaxAmount?: number } }
 export interface Voucher { taxType: string; totalTaxAmount?: number; files: string[]; voucherItems: { amount: number; taxAmount: number; categoryId: string }[] }
 interface Line { entry: Entry; sign: number; categories: string[]; matchingCents: number; taxCents: number; files: string[]; /** Wo Lexware selbst geschriebene Rechnungen dieser Art führt. */ own?: string }
 
-const cents = (euros: number) => Math.round(euros * 100);
 const number = (value: number) => (value / 100).toFixed(2).replace('.', ',');
 
 /** Namen auf Belegen kommen von Fremden. Was eine Tabelle als Formel ausführen könnte, bekommt ein Hochkomma davor. */
@@ -37,7 +37,7 @@ function ending(file: Uint8Array): string {
 export async function categoriesLike(api: Pick<PublicApi, 'get'>, category: string): Promise<{ names: Map<string, string>; wanted: Set<string> }>;
 export async function categoriesLike(api: Pick<PublicApi, 'get'>, category?: string): Promise<{ names: Map<string, string>; wanted: Set<string> | undefined }>;
 export async function categoriesLike(api: Pick<PublicApi, 'get'>, category?: string): Promise<{ names: Map<string, string>; wanted: Set<string> | undefined }> {
-  const names = new Map((await api.get<{ id: string; name: string }[]>('/posting-categories')).map((c) => [c.id, c.name]));
+  const names = await categoryNames(api);
   if (!category) return { names, wanted: undefined };
   const named = (text: string) => new Set([...names].filter(([, name]) => plain(name).includes(plain(text))).map(([id]) => id));
   let wanted = named(category);

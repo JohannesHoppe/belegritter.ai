@@ -1,12 +1,12 @@
 import type { Page } from 'playwright-core';
 import { dayOf, german } from '../core/day.ts';
-import { euro } from '../core/decide.ts';
+import { cents, euro } from '../core/decide.ts';
 import { brokenOff, permitting } from '../core/neverPress.ts';
 import { explain } from '../core/words.ts';
 import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { itemLines, type LineItem } from './salesItems.ts';
 import { certainlyNot, noon, type PublicApi } from './publicApi.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, unknown, type Assigned } from './transactions.ts';
 
 interface Invoice {
   voucherStatus: string; voucherNumber: string; voucherDate: string; version: number; language?: string; address: { contactId?: string; name?: string }; lineItems: (LineItem & { unitPrice?: { taxRatePercentage?: number } })[];
@@ -17,7 +17,6 @@ interface Invoice {
 export interface InvoiceView { id: string; number: string; customer: string; date: string; grossCents: number; openCents: number; /** Was der Kunde gezahlt hat. */ receivedCents: number; /** Was ihm fertige Gutschriften schon erlassen. */ creditedCents: number; /** Ausgebucht, weil kein Geld mehr kommt. */ lostCents: number; status: string; version: number; lines: string[] }
 type Api = Pick<PublicApi, 'get' | 'post'>;
 
-const cents = (amount: number) => Math.round(amount * 100);
 const isOpen = (status: string) => ['open', 'overdue'].includes(status);
 const read = (api: Pick<PublicApi, 'get'>, id: string) => api.get<Invoice>(`/invoices/${id}`);
 
@@ -58,8 +57,7 @@ export async function cancelInvoice(page: Page, api: Pick<PublicApi, 'get'>, log
   const no = await whyNotCancel(api, invoice);
   if (no) throw new Error(`Nicht storniert: ${no}`);
 
-  await page.goto('about:blank');
-  await openLexware(page, `/permalink/invoices/view/${encodeURIComponent(invoice.id)}`);
+  await openAnew(page, `/permalink/invoices/view/${encodeURIComponent(invoice.id)}`);
   const more = page.locator('[tooltip="Weitere Aktionen"], [class*="grld-icon-more"], [class*="icon-dots"]').filter({ visible: true }).first();
   await more.waitFor({ timeout: 30_000 }).catch(() => unknown('Menü „Weitere Aktionen“ an der Rechnung'));
   await page.locator('h1').filter({ hasText: invoice.number }).first().waitFor({ timeout: 15_000 }).catch(() => unknown(`Überschrift mit der Nummer ${invoice.number}`));

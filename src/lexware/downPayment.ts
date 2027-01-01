@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import type { Entry } from '../core/books.ts';
-import { euro } from '../core/decide.ts';
+import { bareAmount, cents, euro } from '../core/decide.ts';
 import type { DownPaymentWish } from '../core/downPayment.ts';
 import { salesTotals, type SalesTax, type SalesTotals } from '../core/salesDraft.ts';
 import { brokenOff } from '../core/neverPress.ts';
@@ -10,7 +10,7 @@ import { recent, type Logbook, type Trigger } from '../storage/logbook.ts';
 import { itemLines, type LineItem } from './salesItems.ts';
 import type { PublicApi } from './publicApi.ts';
 import { planSales } from './salesDraft.ts';
-import { lookAgain, openLexware, parseAmount, unknown, type Assigned } from './transactions.ts';
+import { lookAgain, openAnew, parseAmount, unknown, type Assigned } from './transactions.ts';
 
 type Api = Pick<PublicApi, 'get'>;
 const paths = { quotation: 'quotations', orderconfirmation: 'order-confirmations' } as const;
@@ -21,7 +21,6 @@ interface Voucher {
   voucherStatus: string; voucherNumber: string; address: { contactId?: string; name: string }; lineItems: (LineItem & { unitPrice?: { taxRatePercentage?: number } })[]; taxConditions: { taxType: string };
   totalPrice: { currency: string; totalNetAmount: number; totalGrossAmount: number }; relatedVouchers?: Related[]; closingInvoice?: boolean; claimedGrossAmount?: number | null;
 }
-const cents = (amount: number) => Math.round(amount * 100);
 const word = (type: Project['type']) => (type === 'quotation' ? 'Angebot' : 'Auftrag');
 const read = (api: Api, { id, type }: Pick<Project, 'id' | 'type'>) => api.get<Voucher>(`/${paths[type]}/${encodeURIComponent(id)}`);
 const isProject = (type: string): type is Project['type'] => type in paths;
@@ -65,8 +64,11 @@ async function downPayments(api: Api, related: Related[] = []): Promise<{ number
   return found;
 }
 
+type Refuse = (why: string) => never;
+const refusing = (project: Pick<Project, 'type' | 'number'>, what: string): Refuse => (why) => { throw new Error(`Zum ${word(project.type)} ${project.number} schreibe ich ${what}: ${why}`); };
+
 async function readProject(api: Api, project: Project, what: string): Promise<Voucher> {
-  const refuse = (why: string): never => { throw new Error(`Zum ${word(project.type)} ${project.number} schreibe ich ${what}: ${why}`); };
+  const refuse: Refuse = refusing(project, what);
   const voucher = await read(api, project), { relatedVouchers = [], voucherStatus, totalPrice, lineItems } = voucher;
   const invoice = relatedVouchers.find((v) => v.voucherType === 'invoice');
   if (invoice) refuse(`In Lexware gibt es dazu schon ${invoice.voucherNumber ? `die Rechnung ${invoice.voucherNumber}` : 'eine Rechnung'}.`);
@@ -91,7 +93,7 @@ export async function planDownPayment(api: Api, { cents: amount, percent, prices
     return { contact: { ...contact, number: await numberOf(contact.id) }, tax, totals, earlierCents: 0 };
   }
   const no = 'keinen Abschlag', { address, lineItems, taxConditions: { taxType: type }, totalPrice, relatedVouchers } = await readProject(api, project, no);
-  const refuse = (why: string): never => { throw new Error(`Zum ${word(project.type)} ${project.number} schreibe ich ${no}: ${why}`); };
+  const refuse: Refuse = refusing(project, no);
   if (type !== 'net' && type !== 'gross' && type !== 'vatfree') return refuse('Dafür gelten eigene Steuerregeln. Schreib ihn bitte in Lexware.');
   if (!address.contactId) return refuse('Der Kunde ist nicht als Kontakt gespeichert. Dann zieht Lexware den Abschlag später nicht ab.');
   const rates = [...new Set(lineItems.flatMap((i) => i.unitPrice?.taxRatePercentage ?? []))], [rate = 0] = rates;
@@ -110,7 +112,7 @@ export async function planDownPayment(api: Api, { cents: amount, percent, prices
 /** Rechnet vor, was nach allen Abschlägen übrig bleibt. Liest nur. */
 export async function planClosing(api: Api, project: Project): Promise<ClosingPlan> {
   const no = 'keine Schlussrechnung', { address, lineItems, totalPrice, relatedVouchers } = await readProject(api, project, no);
-  const refuse = (why: string): never => { throw new Error(`Zum ${word(project.type)} ${project.number} schreibe ich ${no}: ${why}`); };
+  const refuse: Refuse = refusing(project, no);
   const all = await downPayments(api, relatedVouchers), unpaid = all.filter((d) => d.status !== 'paid');
   if (all.length === 0) refuse('Dazu gibt es keinen Abschlag. Schreib einfach eine Rechnung daraus.');
   // Lexware zieht nur ab, was ganz bezahlt ist.
@@ -132,8 +134,7 @@ export async function expectSum(page: Page, label: string, expected: number, wai
 }
 /** Das Formular fragt beim Verlassen nicht nach, was nicht gespeichert ist, ist weg. */
 async function openForm(page: Page, type: 'DownPaymentInvoice' | 'Invoice', project?: Project): Promise<void> {
-  await page.goto('about:blank');
-  await openLexware(page, `/voucher/#/?${project ? `precedingSalesVoucherId=${encodeURIComponent(project.id)}&` : ''}voucherType=${type}`);
+  await openAnew(page, `/voucher/#/?${project ? `precedingSalesVoucherId=${encodeURIComponent(project.id)}&` : ''}voucherType=${type}`);
   await page.getByRole('button', { name: save }).waitFor({ timeout: 30_000 }).catch(() => unknown('Knopf „Zwischenspeichern“'));
 }
 async function chosenCustomer(page: Page, number: string): Promise<boolean> {
@@ -180,7 +181,7 @@ export async function createDownPayment(page: Page, api: Api, logbook: Logbook, 
   }
   if (!await chosenCustomer(page, contact.number)) unknown(`Kundennummer ${contact.number}`);
   const price = page.locator('input[name=netPrice], input[name=grossPrice]');
-  await price.fill(euro(tax.type === 'net' ? totals.netCents : totals.grossCents).replace(/\s?€$/, '').replaceAll('.', ''), { timeout: 10_000 }).catch(() => unknown('Feld für den Betrag'));
+  await price.fill(bareAmount(tax.type === 'net' ? totals.netCents : totals.grossCents).replaceAll('.', ''), { timeout: 10_000 }).catch(() => unknown('Feld für den Betrag'));
   await price.press('Tab');
   await expectSum(page, 'Gesamtbetrag', totals.grossCents, order.waitMs);
   return store(page, logbook, { salesKind: 'downPayment', contactId: contact.id, name: contact.name, grossCents: totals.grossCents, project }, order, async () => {
