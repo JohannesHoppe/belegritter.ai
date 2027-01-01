@@ -95,6 +95,10 @@
   padding: 20px 24px;
 }
 
+.group + .group {
+  margin-top: 24px;
+}
+
 .group-title {
   margin: 0 0 4px;
   font: var(--mat-sys-title-large);
