@@ -496,9 +496,10 @@ test('Zuordnung lösen: erst zeigen, was daran hängt, dann ins Logbuch, dann kl
   await assert.rejects(release([shown[0]!]), /inzwischen etwas anderes/);
   await assert.rejects(release([], open!), /ist nicht zugeordnet/);
   assert.deepEqual([clicks, logbook.list().length], [0, 0]);
-  assert.deepEqual(await release(shown), { outcome: 'done', detail: '' });
+  // Lexware zeigt die Belege nicht immer in derselben Reihenfolge.
+  assert.deepEqual(await release([...shown].reverse()), { outcome: 'done', detail: '' });
   assert.equal((await readTransactions(page))[1]!.state, 'open');
-  assert.match(showEntry(logbook.list()[0]!), /Turmfunk, -79,80.€[^]*T-1, .* \+ Turmfunk, T-10.* → Zuordnung gelöst/);
+  assert.match(showEntry(logbook.list()[0]!), /Turmfunk, -79,80.€[^]*T-10, .* \+ Turmfunk, T-1,.* → Zuordnung gelöst/);
   await assert.rejects(release(shown), /nicht mehr so da/);
   assert.equal(clicks, 1);
   logbook.close();

@@ -609,7 +609,8 @@ export async function releaseTransaction(page: Page, logbook: Logbook, { transac
   refuseIfUnclear(logbook, { line: transaction }, (why) => { throw new Error(`Nicht gelöst: ${why}`); });
   const { dialog, was: shown } = await openAssigned(page, transaction);
   const button = dialog.getByRole('button', { name: /^zuordnungen auflösen$/i });
-  const no = !isDeepStrictEqual(shown, was) ? 'An dem Umsatz hängt inzwischen etwas anderes.' : !await button.isEnabled() ? 'Lexware lässt diese Zuordnung nicht lösen.' : '';
+  // In welcher Reihenfolge Lexware mehrere Belege zeigt, steht nicht fest.
+  const no = !isDeepStrictEqual([...shown].sort(), [...was].sort()) ? 'An dem Umsatz hängt inzwischen etwas anderes.' : !await button.isEnabled() ? 'Lexware lässt diese Zuordnung nicht lösen.' : '';
   if (no) {
     await dialog.getByRole('button', { name: 'Schließen' }).click({ timeout: 5000 });
     throw new Error(`Nicht gelöst: ${no}`);
