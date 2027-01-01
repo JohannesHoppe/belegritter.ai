@@ -65,14 +65,16 @@ jobs:
 
   installer:
     name: Installer (${{ matrix.os }})
-    # Die Installer sind nicht signiert und nur zum Testen da.
+    # Diese Dateien sind nur zum Testen da. Veröffentlicht wird, was release.yml baut.
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
-            programm: dist/linux-unpacked/belegritter
-            datei: dist/Belegritter.AppImage
+            programm: /opt/Belegritter/belegritter
+            datei: |
+              dist/Belegritter.deb
+              dist/Belegritter.AppImage
           - os: windows-latest
             programm: dist/win-unpacked/Belegritter.exe
             datei: dist/Belegritter-Setup.exe
@@ -95,9 +97,9 @@ jobs:
         working-directory: app
       - run: npm run app:bauen
       - run: npm run installer
-      # Ubuntu verbietet Programmen außerhalb seiner Paketverwaltung die Abschottung, die Chrome braucht.
+      # Installiert wie beim Nutzer. Das Paket erlaubt dabei auch die Abschottung, die Ubuntu anderen Programmen verbietet.
       - if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        run: sudo apt-get install -y ./dist/Belegritter.deb
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm run test:start
         env:
           BELEGRITTER_PROGRAMM: ${{ matrix.programm }}

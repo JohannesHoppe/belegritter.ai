@@ -30,6 +30,17 @@ test('von Hand gestartet wird nur auf Wunsch signiert', () => {
   assert.match(job('release/release'), /^    if: github\.ref_type == 'tag'$/m);
 });
 
+test('eine Version enthält die Dateien für alle drei Systeme, auf die die Download-Seite zeigt', () => {
+  const page = readFileSync('landing/download.html', 'utf8');
+  const files = [...page.matchAll(/releases\/latest\/download\/([^"]+)"/g)].map((m) => m[1]!).sort();
+  assert.deepEqual(files, ['Belegritter-Setup.exe', 'Belegritter.AppImage', 'Belegritter.deb', 'Belegritter.dmg']);
+  assert.match(job('release/release'), /^    needs: \[sign, installer\]$/m);
+  for (const file of files) {
+    assert.ok(readFileSync('electron-builder.yml', 'utf8').includes(`artifactName: ${file}\n`), file);
+    assert.match(file.endsWith('.dmg') ? job('mac-release/finish') : job('release/release'), new RegExp(`gh release upload .*${file.replace('.', '\\.')}`), file);
+  }
+});
+
 test('nur die Landingpage behält das Zugriffstoken, denn sie schiebt ihren Stand auf gh-pages', () => {
   const steps = jobs.filter((j) => j.name !== 'website/website').flatMap((j) => j.body.split(/\n(?=\s*- )/)).filter((step) => step.includes('uses: actions/checkout@'));
   assert.ok(steps.length > 10);

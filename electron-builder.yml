@@ -76,9 +76,15 @@ nsis:
   uninstallerSidebar: setup.bmp
   artifactName: Belegritter-Setup.exe
 linux:
-  target: AppImage
+  # Das Paket richtet unter Ubuntu, Debian und Linux Mint alles ein. Ein AppImage startet unter Ubuntu erst nach Eingriffen ins System, läuft dafür auch woanders.
+  target: [deb, AppImage]
   icon: icon.png
   category: Office
+  maintainer: HAUS HOPPE - ITS
+  synopsis: Der große Held der kleinen Unternehmer
+  description: Unterstützt dich bei der Buchhaltung in Lexware Office.
+deb:
+  artifactName: Belegritter.deb
 appImage:
   artifactName: Belegritter.AppImage
 publish: null

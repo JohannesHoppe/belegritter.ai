@@ -55,6 +55,12 @@ jobs:
         with: { node-version-file: .nvmrc }
       - run: npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts && npm run app:bauen && npm run installer
       - run: |
-          sysctl kernel.apparmor_restrict_unprivileged_userns || true; ldconfig -p | grep fuse || true
-          chmod +x dist/Belegritter.AppImage
-          timeout 40 xvfb-run -a ./dist/Belegritter.AppImage; echo "Ende: $?"
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+          ls -la dist; dpkg-deb -I dist/Belegritter.deb
+          sudo apt-get install -y ./dist/Belegritter.deb
+          ls -la /opt/Belegritter/belegritter /usr/bin/belegritter /etc/apparmor.d/belegritter /usr/share/applications/belegritter.desktop; cat /usr/share/applications/belegritter.desktop
+          timeout 25 xvfb-run -a belegritter; echo "Ende: $? (124 = lief, bis die Zeit um war)"
+          export BELEGRITTER_PROGRAMM=/opt/Belegritter/belegritter
+          xvfb-run -a npm run test:start
+          xvfb-run -a npm run test:koppeln
+          sudo apt-get remove -y belegritter

@@ -1,6 +1,8 @@
 # Eine Version veröffentlichen
 
-Stand: 2026-12-24. Veröffentlicht wird bisher nur für macOS. Für Windows und Linux baut die CI bei jeder Änderung `Belegritter-Setup.exe` und `Belegritter.AppImage`, startet die verpackte Anwendung und hebt beide Dateien sieben Tage auf. Sie sind nicht signiert und nur zum Testen da.
+Stand: 2027-01-01. Eine Version enthält `Belegritter.dmg`, `Belegritter-Setup.exe`, `Belegritter.deb` und `Belegritter.AppImage`. Die Namen bleiben bei jeder Version gleich, damit die Links der Seite [Herunterladen](../landing/download.html) immer zur neuesten führen. Signiert und von Apple geprüft ist das DMG. Die Dateien für Windows und Linux tragen keine Signatur; Windows fragt deshalb vor dem ersten Start nach.
+
+Die Bilder für die Installation, also das Fenster auf dem Mac, das Seitenbild des Assistenten und das Symbol für Windows, zeichnet `npm run installer:bilder` aus [`desktop/installer/bilder.html`](../desktop/installer/bilder.html) und dem Programmsymbol.
 
 ## Eine neue Version
 
@@ -13,7 +15,7 @@ git push --follow-tags
 
 Den Rest erledigen zwei Abläufe:
 
-1. **`release.yml`** wartet, bis die Prüfungen des Commits grün sind, testet, baut dann das DMG ohne jeden Schlüssel und bucht in der fertigen Anwendung einen Beleg im Übungsbetrieb. Danach wartet er auf die **eine Freigabe** durch Johannes. Erst dann signiert er die Anwendung in genau diesem DMG, reicht es bei Apple ein, wartet bis zu 30 Minuten auf die Antwort und legt die Version auf GitHub an. Lehnt Apple ab, endet er rot und es gibt keine Version.
+1. **`release.yml`** wartet, bis die Prüfungen des Commits grün sind, testet, baut dann das DMG ohne jeden Schlüssel und bucht in der fertigen Anwendung einen Beleg im Übungsbetrieb. Daneben baut und startet er die Fassungen für Windows und Linux. Danach wartet er auf die **eine Freigabe** durch Johannes. Erst dann signiert er die Anwendung in genau diesem DMG, reicht es bei Apple ein, wartet bis zu 30 Minuten auf die Antwort und legt die Version mit den Dateien für Windows und Linux auf GitHub an. Lehnt Apple ab, endet er rot und es gibt keine Version.
 2. **`mac-release.yml`** sieht danach und alle 30 Minuten nach, ob Apples Bestätigung da ist. Er heftet sie an das DMG, prüft es wie ein fremder Mac, prüft, ob Electron darin mit den Rechten der Signatur startet, und hängt das DMG an die Version. Dafür braucht er weder Schlüssel noch Freigabe. Erst dann gilt die Version als die neueste, damit der Link zum Herunterladen nie ins Leere führt. Kommt sieben Tage lang keine Bestätigung, gibt er auf.
 
 **Kein Mac frei?** GitHub hat oft zu wenige Macs und bricht einen Bau ab, der 15 Minuten lang keinen bekommt. `release-rerun.yml` startet ihn dann selbst neu, auch den Vergleichsbau und die Tests auf dem iPhone, bis zu 50-mal innerhalb von drei Tagen. Endet ein Bau aus einem anderen Grund, bleibt er rot und will angesehen werden.
