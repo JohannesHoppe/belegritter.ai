@@ -74,9 +74,10 @@ test('Abschlag zu einem Angebot, und nach der Zahlung die Schlussrechnung', asyn
   const until = Date.now() + 120_000;
   let entry = await listed();
   while (!entry && Date.now() < until) { await new Promise((r) => setTimeout(r, 5000)); entry = await listed(); }
-  assert.equal(entry?.grossCents, 595000, 'die Belegliste nennt die ganze Leistung');
+  assert.ok(entry);
+  assert.equal(entry.grossCents, 595000, 'die Belegliste nennt die ganze Leistung');
   await workbench.freshen();
-  assert.deepEqual((await workbench.sums({ from: '2026-12', to: '2026-12' }, contact.name)).income, { count: 2, cents: 595000 });
+  assert.deepEqual((await workbench.sums({ from: '2026-12', to: entry.date!.slice(0, 7) }, contact.name)).income, { count: 2, cents: 595000 });
 });
 
 test('Abschlag zu einem Angebot mit Bruttopreisen, netto genannt', async () => {
