@@ -11,6 +11,8 @@ export type UiPageWidth = 'narrow' | 'default';
   selector: 'ui-page',
   templateUrl: './ui-page.html',
   styleUrl: './ui-page.scss',
+  // Ohne diese Zeile zeigt der Browser den Titel zusätzlich als Hinweis unter der Maus.
+  host: { '[attr.title]': 'null' },
 })
 export class UiPage {
   readonly title = input.required<string>();

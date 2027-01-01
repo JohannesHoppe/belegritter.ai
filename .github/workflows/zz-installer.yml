@@ -45,3 +45,16 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: { name: bilder-windows, path: bilder, retention-days: 7 }
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc }
+      - run: npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts && npm run app:bauen && npm run installer
+      - run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true; ldconfig -p | grep fuse || true
+          chmod +x dist/Belegritter.AppImage
+          timeout 40 xvfb-run -a ./dist/Belegritter.AppImage; echo "Ende: $?"

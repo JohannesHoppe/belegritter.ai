@@ -7,6 +7,8 @@ import { MatIconModule } from '@angular/material/icon';
   imports: [MatIconModule],
   templateUrl: './ui-empty-state.html',
   styleUrl: './ui-empty-state.scss',
+  // Ohne diese Zeile zeigt der Browser den Titel zusätzlich als Hinweis unter der Maus.
+  host: { '[attr.title]': 'null' },
 })
 export class UiEmptyState {
   readonly icon = input<string>('list');

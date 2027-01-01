@@ -54,7 +54,8 @@ dmg:
   background: dmg.png
   iconSize: 128
   iconTextSize: 13
-  window: { width: 640, height: 420 }
+  # 28 Punkte mehr als das Bild: So hoch ist die Titelleiste.
+  window: { width: 640, height: 448 }
   contents:
     - { x: 160, y: 215, type: file }
     - { x: 480, y: 215, type: link, path: /Applications, name: Programme }
@@ -62,7 +63,7 @@ dmg:
   writeUpdateInfo: false
 win:
   target: nsis
-  icon: icon.png
+  icon: icon.ico
 nsis:
   # Ein Assistent mit Willkommen und Abschluss, nur für den angemeldeten Nutzer, ohne Administratorrechte.
   oneClick: false

@@ -1049,6 +1049,77 @@ button:focus-visible {
   }
 }
 
+/* ---------- Herunterladen ---------- */
+.download {
+  padding-block: clamp(16px, 3vw, 40px) clamp(56px, 8vw, 96px);
+}
+
+.download-kopf {
+  display: grid;
+  gap: 24px clamp(24px, 5vw, 64px);
+  align-items: center;
+}
+
+.download-kopf > img {
+  display: none;
+  width: 100%;
+  height: auto;
+}
+
+@media (min-width: 720px) {
+  .download-kopf {
+    grid-template-columns: 1fr 260px;
+  }
+
+  .download-kopf > img {
+    display: block;
+  }
+}
+
+.systeme {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.systeme[hidden] {
+  display: none;
+}
+
+.systeme [aria-pressed='true'] {
+  background: var(--farbe-tinte);
+  color: var(--farbe-papier);
+}
+
+.system {
+  padding-block: clamp(32px, 5vw, 56px) 0;
+}
+
+.system > .marker-knopf {
+  margin: 32px 0 30px 24px;
+}
+
+.schritte {
+  margin: clamp(36px, 5vw, 56px) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: schritt;
+}
+
+.schritte h3::before {
+  content: counter(schritt) '. ';
+  counter-increment: schritt;
+}
+
+.schritte img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 18px;
+  border: 2px solid var(--farbe-tinte);
+  border-radius: var(--rundung-karte);
+}
+
 /* ---------- Preis ---------- */
 .preise {
   display: grid;
