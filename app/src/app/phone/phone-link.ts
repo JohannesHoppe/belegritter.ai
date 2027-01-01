@@ -237,8 +237,11 @@ export class PhoneLink {
     try {
       if (offer) {
         await this.pair(offer.code);
-        // Die Kopplung steht. Scheitert die Anleitung, fehlt nur sie.
-        if (this.iPhone === 'browser') await this.install().catch(() => undefined);
+        // Die Kopplung steht. Reißt die Leitung gleich danach ab, holt ein zweiter Versuch die Anleitung über eine neue. Scheitert auch er, fehlt nur sie.
+        if (this.iPhone === 'browser')
+          await this.install()
+            .catch(() => this.install())
+            .catch(() => undefined);
       }
     } catch (error) {
       // Der neue Rechner hat nicht bestätigt. Eine frühere Kopplung gilt dann weiter.

@@ -255,6 +255,25 @@ describe('Koppeln am Handy', () => {
     }
   });
 
+  it('zeigt die Anleitung auch, wenn die Leitung gleich nach dem Koppeln abreißt', async () => {
+    iPhone(false);
+    const { link, open, load } = setUp();
+    const torn = { request: vi.fn(() => Promise.reject(new Error('abgerissen'))) };
+    open.mockImplementationOnce((tools) => {
+      torn.request.mockImplementationOnce(() => {
+        tools.ended?.();
+        return Promise.reject(new Error('abgerissen'));
+      });
+      return Promise.resolve(torn as unknown as PhoneLine);
+    });
+    open.mockResolvedValue(line() as unknown as PhoneLine);
+    location.hash = code('B');
+    await link.begin();
+    await link.accept();
+    expect([link.state(), location.hash]).toEqual(['open', `#${moving}`]);
+    expect([open.mock.calls.length, load.mock.calls.length]).toEqual([2, 1]);
+  });
+
   it('bleibt gekoppelt, wenn der Rechner den Startbildschirm noch nicht kennt', async () => {
     iPhone(false);
     const { link, open, kept } = setUp();
