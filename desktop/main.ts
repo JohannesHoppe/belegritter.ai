@@ -1,6 +1,7 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
 import { app, BrowserWindow, dialog, Menu, powerMonitor, powerSaveBlocker, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
+import { windowFlag } from '../src/core/browserFlags.ts';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
 import { clearPhones, noSafeStore, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
 import { linuxAutostart } from './linuxAutostart.ts';
@@ -65,13 +66,13 @@ async function showInterface(child: UtilityProcess, picture: number): Promise<vo
   } catch (error) { console.error(`Kein Bild der Oberfläche: ${(error as Error).message}`); }
 }
 
-/** Wohin sich ein Handy verbindet, steht in der ausgelieferten Fassung fest. Sonst könnte ein anderes Programm den Belegritter so starten, dass Handys über einen fremden Vermittler laufen. */
+/** Wohin sich ein Handy verbindet, steht in der ausgelieferten Fassung fest. Sonst könnte ein anderes Programm den Belegritter so starten, dass Handys über einen fremden Vermittler laufen. Ebenso das Programm für das Lexware-Fenster. */
 function serverEnv(): NodeJS.ProcessEnv {
   // Virenscanner und Firmennetze tragen eigene Zertifikate im System ein. Node sieht dort sonst nicht nach und käme gar nicht ins Netz.
-  const own = { NODE_USE_SYSTEM_CA: '1', BELEGRITTER_PROXY: proxy };
+  const own = { NODE_USE_SYSTEM_CA: '1', BELEGRITTER_PROXY: proxy, BELEGRITTER_FENSTER: JSON.stringify([process.execPath, ...(app.isPackaged ? [] : [app.getAppPath()]), windowFlag]) };
   if (!app.isPackaged) return { ...process.env, ...own };
   // Windows unterscheidet dabei nicht zwischen großen und kleinen Buchstaben.
-  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !['BELEGRITTER_VERMITTLER', 'BELEGRITTER_HANDY'].includes(name.toUpperCase()))), ...own };
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !['BELEGRITTER_VERMITTLER', 'BELEGRITTER_HANDY', 'BELEGRITTER_FENSTER'].includes(name.toUpperCase()))), ...own };
 }
 
 /** Fragt das Betriebssystem nach dem Weg ins Netz und sagt dem Server, wenn er sich geändert hat. Dafür geht nichts an diese Adresse. */

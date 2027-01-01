@@ -1,6 +1,5 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { BrowserContext, CDPSession, Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../browser.ts';
+import { idOf, openBrowser, type OpenBrowser } from '../browser.ts';
 import type { Settings } from '../settings.ts';
 import type { Live } from './live.ts';
 
@@ -88,8 +87,8 @@ export class LexwareWindow {
    * Was er gerade vor sich hat, bleibt in beiden Fällen, wie es ist.
    */
   async aside<T>(work: (page: Page) => Promise<T>): Promise<T> {
-    const beside = async (context: BrowserContext) => {
-      const page = await backgroundTab(context), id = await idOf(page);
+    const beside = async (browser: OpenBrowser) => {
+      const page = await browser.beside(), id = await idOf(page);
       if (id !== undefined) this.#tabs.add(id);
       try { return await work(page); } finally {
         // Hat ein Stopp die Verbindung getrennt, schließt der Tab erst nach dem neuen Verbinden.
@@ -97,13 +96,13 @@ export class LexwareWindow {
       }
     };
     await this.#returning;
-    if (this.#open && !this.#open.page.isClosed()) return beside(this.#open.browser.context);
+    if (this.#open && !this.#open.page.isClosed()) return beside(this.#open.browser);
     const browser = await openBrowser({ ...this.#settings, visible: false });
     this.#beside.add(browser);
     try {
       await this.#prepare(browser.context);
       // Ein Fenster kann auch ohne unsere Seite noch offen sein, etwa nach einem Absturz oder wenn der Nutzer nur diesen Tab geschlossen hat. Es gehört ihm.
-      return await (browser.found ? beside(browser.context) : work(browser.context.pages()[0] ?? await browser.context.newPage()));
+      return await (browser.found ? beside(browser) : work(browser.context.pages()[0] ?? await browser.context.newPage()));
     } finally { this.#beside.delete(browser); await (browser.found ? browser.leave() : browser.close()); }
   }
 
@@ -124,22 +123,4 @@ export class LexwareWindow {
     this.#live.windowClosed();
     await open.browser.close();
   }
-}
-
-/** `newPage` brächte den Tab nach vorn und nähme dem Nutzer die Tastatur weg. */
-async function backgroundTab(context: BrowserContext): Promise<Page> {
-  const session = await context.browser()!.newBrowserCDPSession();
-  try {
-    // Nur der Tab mit dieser Kennung ist unserer. Der Nutzer kann im selben Augenblick selbst einen öffnen.
-    const { targetId } = await session.send('Target.createTarget', { url: 'about:blank', background: true });
-    for (const deadline = Date.now() + 10_000; Date.now() < deadline; await sleep(50)) {
-      for (const page of context.pages()) if (await idOf(page) === targetId) return page;
-    }
-    throw new Error('Im Lexware-Fenster ließ sich kein weiterer Tab öffnen.');
-  } finally { await session.detach().catch(() => {}); }
-}
-
-async function idOf(page: Page): Promise<string | undefined> {
-  const session = await page.context().newCDPSession(page).catch(() => undefined);
-  try { return (await session?.send('Target.getTargetInfo'))?.targetInfo.targetId; } catch { return undefined; } finally { await session?.detach().catch(() => {}); }
 }

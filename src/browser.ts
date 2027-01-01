@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, open, readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright-core';
+import { besideWork, hiddenFlag } from './core/browserFlags.ts';
 import { NeverPressed, neverPress } from './core/neverPress.ts';
 import type { Settings } from './settings.ts';
 
@@ -13,12 +15,20 @@ export interface OpenBrowser {
   /** Das Fenster war schon offen, vielleicht mit Seiten des Nutzers darin. */
   found: boolean;
   context: BrowserContext;
+  /** Eine weitere Seite, ohne dem Nutzer die Tastatur wegzunehmen. */
+  beside(): Promise<Page>;
   /** Trennt nur die Verbindung. Das Fenster bleibt offen. */
   leave(): Promise<void>;
   /** Schließt das Fenster. Die Anmeldung bleibt im Profil. */
   close(): Promise<void>;
   /** Erfüllt, sobald das Fenster zu ist, gleich wer es geschlossen hat. */
   closed: Promise<void>;
+}
+
+/** In der Desktop-Anwendung nennt die Hülle hier ihr eigenes Lexware-Fenster (`desktop/lexwareWindow.ts`). Aus dem Quelltext gestartet, ist es der installierte Browser. */
+function ownWindow(env: NodeJS.ProcessEnv = process.env): string[] | undefined {
+  const given: unknown = JSON.parse(env['BELEGRITTER_FENSTER'] ?? 'null');
+  return Array.isArray(given) && given.length > 0 && given.every((part) => typeof part === 'string') ? given : undefined;
 }
 
 /** Das installierte Chrome, sonst Edge. */
@@ -34,12 +44,12 @@ export function browserPaths(platform: string = process.platform, env: NodeJS.Pr
 }
 
 /**
- * Startet den installierten Browser so, wie der Nutzer es täte, mit dem eigenen Profil des Belegritters, und verbindet sich erst danach.
- * Es ist der Browser des Nutzers: Er meldet sich selbst an, sieht zu und kann jederzeit eingreifen.
+ * Öffnet das Lexware-Fenster mit dem eigenen Profil des Belegritters und verbindet sich erst danach.
+ * Es ist das Fenster des Nutzers: Er meldet sich selbst an, sieht zu und kann jederzeit eingreifen.
  *
  * Der Anschluss ist nur auf diesem Rechner erreichbar, an einem zufälligen Port. Er kennt keine Anmeldung, andere Programme auf diesem Rechner könnten ihn also benutzen, solange das Fenster offen ist.
  */
-export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileDir'>, choosePort = freePort, paths = browserPaths(), again = true): Promise<OpenBrowser> {
+export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileDir'>, choosePort = freePort, paths?: string[], again = true): Promise<OpenBrowser> {
   await mkdir(settings.profileDir, { recursive: true, mode: 0o700 });
   await chmod(settings.profileDir, 0o700);
   const addressFile = join(settings.profileDir, 'belegritter-fenster');
@@ -54,19 +64,20 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
     await shut(browser, pid);
     browser = undefined;
   }
-  const found = browser !== undefined;
+  const found = browser !== undefined, own = paths ? undefined : ownWindow();
   if (!browser) {
-    const path = paths.find((p) => existsSync(p));
+    const path = own?.[0] ?? (paths ?? browserPaths()).find((p) => existsSync(p));
     if (!path) throw new Error('Der Belegritter braucht Google Chrome oder Microsoft Edge.');
     const port = await choosePort(), startFile = join(settings.profileDir, 'belegritter-start.log'), output = await open(startFile, 'w', 0o600);
     const child = spawn(path, [
-      `--user-data-dir=${settings.profileDir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check',
+      // Electron und Chrome legen ihr Profil verschieden an.
+      ...(own?.slice(1) ?? []), `--user-data-dir=${own ? join(settings.profileDir, 'fenster') : settings.profileDir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check',
       // Chrome bringt eigene Erweiterungen mit und hält in einem frischen Profil jede Seite an, bis sie geladen sind. Auf einem langsamen Rechner dauert das länger als 30 Sekunden. Der Belegritter braucht keine davon.
       '--disable-component-extensions-with-background-pages',
       '--accept-lang=de-DE,de,en-US,en', '--disable-backgrounding-occluded-windows',
       // Mit Schlüsselbund ginge die Anmeldung in Hintergrund-Sitzungen ohne Bildschirm verloren. So schützt sie das Verzeichnis, das allein der Nutzer lesen darf.
       ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : process.platform === 'linux' ? ['--password-store=basic'] : []),
-      ...(settings.visible ? [] : ['--headless=new', '--disable-blink-features=AutomationControlled']), 'about:blank',
+      ...(own ? (settings.visible ? [] : [hiddenFlag]) : [...(settings.visible ? [] : ['--headless=new', '--disable-blink-features=AutomationControlled']), 'about:blank']),
     ], { stdio: ['ignore', 'ignore', output.fd], detached: true });
     let failed = '', crashed = false;
     child.on('error', (error) => { failed = error.message; });
@@ -84,7 +95,13 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
       }
       await sleep(100);
       // Nur Chrome selbst weiß, wo es erreichbar ist: Hat ein anderes Programm den Port inzwischen belegt, weicht es ohne Fehler auf eine andere Adresse aus.
-      const started = /DevTools listening on (ws:\S+)/.exec(await readFile(startFile, 'utf8'))?.[1] ?? '';
+      const log = await readFile(startFile, 'utf8'), started = /DevTools listening on (ws:\S+)/.exec(log)?.[1] ?? '';
+      // Das eigene Fenster weicht nicht aus. Ohne Anschluss nützt es nichts, und solange es läuft, ist das Profil belegt.
+      if (again && log.includes('Cannot start http server for devtools')) {
+        const ended = new Promise((resolve) => child.once('exit', resolve));
+        if (child.exitCode === null && child.signalCode === null) { child.kill(); await ended; }
+        return openBrowser(settings, freePort, paths, false);
+      }
       browser = await connect(started);
       pid = child.pid!;
       if (browser) await writeFile(addressFile, `${started}\n${pid}\n${settings.visible ? '' : 'unsichtbar'}`, { mode: 0o600 });
@@ -92,10 +109,47 @@ export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileD
   }
   const opened = browser;
   const context = opened.contexts()[0]!;
+  // Der Anschluss steht schon, bevor das eigene Fenster seine Anmeldung geladen und die erste Seite geöffnet hat.
+  if (own && context.pages().length === 0) await context.waitForEvent('page', { timeout: 30_000 });
+  // Electron öffnet Fenster nur aus einer Seite heraus, nicht über den Anschluss.
+  if (own) context.newPage = () => openFromPage(context, 'belegritter');
   context.pages().forEach(guardClicks);
   context.on('page', guardClicks);
   const closed = new Promise<void>((resolve) => opened.once('disconnected', () => resolve()));
-  return { found, context, closed, leave: () => opened.close(), close: () => shut(opened, pid) };
+  return { found, context, closed, beside: () => (own ? openFromPage(context, besideWork) : backgroundTab(context)), leave: () => opened.close(), close: () => shut(opened, pid) };
+}
+
+async function openFromPage(context: BrowserContext, kind: string): Promise<Page> {
+  const address = `about:blank#${kind}-${randomUUID()}`;
+  const waiting = context.waitForEvent('page', { predicate: (page) => page.url() === address, timeout: 20_000 });
+  waiting.catch(() => {});
+  for (const deadline = Date.now() + 10_000; ;) {
+    const from = context.pages().find((page) => !page.isClosed());
+    if (!from) throw new Error('Das Lexware-Fenster ist zu.');
+    // Lädt die Seite gerade neu, geht es im nächsten Augenblick.
+    const done = await from.evaluate((url) => { window.open(url, '_blank', 'noopener'); }, address).then(() => true, (error: unknown) => { if (Date.now() > deadline) throw error; return false; });
+    if (done) return waiting;
+    await sleep(100);
+  }
+}
+
+/** `newPage` brächte den Tab nach vorn und nähme dem Nutzer die Tastatur weg. */
+async function backgroundTab(context: BrowserContext): Promise<Page> {
+  const session = await context.browser()!.newBrowserCDPSession();
+  try {
+    // Nur der Tab mit dieser Kennung ist unserer. Der Nutzer kann im selben Augenblick selbst einen öffnen.
+    const { targetId } = await session.send('Target.createTarget', { url: 'about:blank', background: true });
+    for (const deadline = Date.now() + 10_000; Date.now() < deadline; await sleep(50)) {
+      for (const page of context.pages()) if (await idOf(page) === targetId) return page;
+    }
+    throw new Error('Im Lexware-Fenster ließ sich kein weiterer Tab öffnen.');
+  } finally { await session.detach().catch(() => {}); }
+}
+
+/** Die Kennung bleibt auch nach einem neuen Verbinden dieselbe. */
+export async function idOf(page: Page): Promise<string | undefined> {
+  const session = await page.context().newCDPSession(page).catch(() => undefined);
+  try { return (await session?.send('Target.getTargetInfo'))?.targetInfo.targetId; } catch { return undefined; } finally { await session?.detach().catch(() => {}); }
 }
 
 async function shut(browser: Browser, pid: number): Promise<void> {

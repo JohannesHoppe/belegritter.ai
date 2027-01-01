@@ -13,8 +13,9 @@ import { Live } from '../src/server/live.ts';
 
 test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async (t) => {
   const server = createServer((req, res) => {
-    const loggedIn = req.headers.cookie?.includes('sitzung=erfunden') ?? false;
-    if (req.url === '/anmelden') res.setHeader('set-cookie', 'sitzung=erfunden; Max-Age=3600; HttpOnly');
+    const loggedIn = /sitzung=erfunden/.test(req.headers.cookie ?? '') && (!process.env['BELEGRITTER_FENSTER'] || /kurz=auch/.test(req.headers.cookie ?? ''));
+    // Im eigenen Fenster muss auch ein Cookie ohne Ablauf bleiben: Damit meldet Lexware an.
+    if (req.url === '/anmelden') res.setHeader('set-cookie', ['sitzung=erfunden; Max-Age=3600; HttpOnly', 'kurz=auch; HttpOnly; SameSite=Lax']);
     res.setHeader('content-type', 'text/html; charset=utf-8');
     res.end(`<h1>${loggedIn ? 'Angemeldet' : 'Abgemeldet'}</h1>`);
   });
@@ -38,7 +39,7 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
   await page.goto(url);
   assert.equal(await page.locator('h1').innerText(), 'Abgemeldet');
   assert.equal(await page.evaluate(() => navigator.webdriver), false, 'verhält sich wie der Browser des Nutzers');
-  assert.equal(await page.evaluate(() => navigator.language), 'de-DE');
+  assert.match(await page.evaluate(() => navigator.language), /^de\b/);
 
   const same = await openBrowser(settings);
   assert.equal(same.context.pages().length, first.context.pages().length, 'ein offenes Fenster wird weiterbenutzt');

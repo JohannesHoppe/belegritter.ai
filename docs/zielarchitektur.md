@@ -87,7 +87,7 @@ Die Hülle lädt nur die eigene Oberfläche. Ihre Einstellungen folgen der [Sich
 
 ### Browser für Lexware
 
-Lexware läuft in einem eigenen Browserfenster mit eigenem Profil, getrennt vom Alltagsbrowser. Genommen wird das installierte Chrome, sonst Edge. Gibt es keines von beiden, etwa auf einem Mac nur mit Safari, muss die Anwendung selbst für einen Browser sorgen; wie, ist offen.
+Lexware läuft in einem eigenen Fenster mit eigenem Profil, getrennt vom Alltagsbrowser. Die Desktop-Anwendung bringt dafür alles mit: Das Fenster ist das Chromium, das in Electron ohnehin steckt, als eigener Prozess (`desktop/lexwareWindow.ts`). Niemand muss dafür einen bestimmten Browser installiert haben, und jeder arbeitet mit genau der Fassung, mit der getestet wurde. Aus dem Quelltext ohne Hülle gestartet, öffnet der Belegritter das installierte Chrome, sonst Edge.
 
 ## Der Weg einer Aktion
 
@@ -210,11 +210,10 @@ Unter Ubuntu 24.04 startet das AppImage nicht ohne Eingriff: Es verlangt `libfus
 
 ## Offene Fragen
 
-1. Browser auf Rechnern ohne Chrome und Edge.
-2. Signaturen: Wer steht als Herausgeber darin? Microsofts Signaturdienst steht in der EU nur Organisationen offen ([Voraussetzungen][ms-sign]).
-3. Funktioniert die Anmeldung mit ChatGPT über das Vercel AI SDK? OpenAI verlangt dort unter anderem `store: false`, Streaming und gruppierte Werkzeuge ([Grenzen][siwc-lim]).
-4. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
-5. Liest die Texterkennung unter Windows und Linux auch in der verpackten Anwendung? Ausprobiert ist das nur auf dem Mac.
+1. Signaturen: Wer steht als Herausgeber darin? Microsofts Signaturdienst steht in der EU nur Organisationen offen ([Voraussetzungen][ms-sign]).
+2. Funktioniert die Anmeldung mit ChatGPT über das Vercel AI SDK? OpenAI verlangt dort unter anderem `store: false`, Streaming und gruppierte Werkzeuge ([Grenzen][siwc-lim]).
+3. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
+4. Liest die Texterkennung unter Windows und Linux auch in der verpackten Anwendung? Ausprobiert ist das nur auf dem Mac.
 
 [lx-trial]: https://developers.lexware.io/docs/
 [siwc]: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt

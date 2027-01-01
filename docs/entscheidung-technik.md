@@ -10,7 +10,7 @@ Stand: 2026-12-23. Dieses Dokument hält fest, womit Belegritter gebaut wird, we
 | Harness | eigener, dünner Harness auf dem **Vercel AI SDK** | schlank, Rückfragen eingebaut, Anbieter frei wählbar |
 | Verbindung zur Oberfläche | **AG-UI** für das Gespräch, eigene HTTP-Schnittstelle für alles andere | Oberfläche und Harness lassen sich unabhängig voneinander austauschen |
 | Oberfläche | **Angular** | eine Web-App für alle Geräte |
-| Lexware-Zugang | **Playwright** mit dem installierten Chrome | bedient die Weboberfläche in der eigenen Sitzung des Nutzers |
+| Lexware-Zugang | **Playwright** mit dem Chromium, das in Electron steckt | bedient die Weboberfläche in der eigenen Sitzung des Nutzers |
 | Desktop-Hülle | **Electron**, gebaut mit `electron-builder` | bringt Node.js mit, der Nutzer installiert nur eine Anwendung ([Einzelheiten](#warum-electron)) |
 | Datenbank | **SQLite** über das in Node.js eingebaute `node:sqlite` | eine Datei auf dem Rechner, kein zusätzliches Paket. Node führt das Modul als [„Release candidate“][node-sqlite] |
 

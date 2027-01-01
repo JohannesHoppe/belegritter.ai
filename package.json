@@ -6,7 +6,7 @@
   "homepage": "https://belegritter.ai",
   "license": "AGPL-3.0-or-later",
   "type": "module",
-  "main": "desktop/main.ts",
+  "main": "desktop/start.ts",
   "engines": {
     "node": ">=24"
   },
@@ -52,7 +52,7 @@
     "test:ansehen": "node --test test/e2e/ansehen.e2e.ts",
     "test:rechnung": "node --test test/e2e/rechnung.e2e.ts",
     "test:app": "node --test test/e2e/app.e2e.ts",
-    "test:start": "node --test test/e2e/start.e2e.ts",
+    "test:start": "node --test --test-concurrency=1 test/e2e/start.e2e.ts test/e2e/fenster.e2e.ts",
     "test:koppeln": "node --test test/e2e/koppeln.e2e.ts",
     "test:desktop": "node --test test/e2e/desktop.e2e.ts",
     "modelle": "node src/documents/ocr/fetchModels.ts",
