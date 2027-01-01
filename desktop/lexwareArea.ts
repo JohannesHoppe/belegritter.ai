@@ -1,9 +1,10 @@
 /** Lexware im Fenster des Belegritters. Die Oberfläche hält rechts einen Platz frei, und die Hülle legt das echte Lexware genau dorthin. Es ist das Chromium, das in Electron ohnehin steckt: Niemand muss dafür einen bestimmten Browser haben. */
 import { app, BrowserWindow, session, WebContentsView, type Session, type WebContents } from 'electron';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { LexwareLine, LexwareNews, LexwareOrder } from '../src/core/lexwareLine.ts';
 import type { LexwareShown, Place } from '../src/server/protocol.ts';
-import { bringBackSignIn, keepSignIn } from './keptSignIn.ts';
+import { bringBackSignIn, keepSignIn, type Lock } from './keptSignIn.ts';
 import { LexwareBridge } from './lexwareBridge.ts';
 
 /** Für schmaler hält sich Lexware nie, in einem engen Bereich erscheint es verkleinert. Darunter blendet es Knöpfe aus, etwa *Export* in der Belegliste (gesehen am 01.01.2027 bei 960). Per Code ließen sie sich noch auslösen, aber der Nutzer sähe sie nicht und käme mit der Maus nicht heran. */
@@ -36,10 +37,14 @@ export class LexwareArea {
   /** Mausereignisse, die Belegritter selbst gerade schickt. */
   #own: { x: number; y: number }[] = [];
 
-  constructor(window: () => BrowserWindow | undefined, tell: (news: LexwareNews) => void, changed: (shown: LexwareShown | null) => void) {
+  readonly #lock: () => Lock | undefined;
+
+  /** `lock`: Damit verschlüsselt er die Anmeldung, die einen Neustart überdauert. */
+  constructor(window: () => BrowserWindow | undefined, tell: (news: LexwareNews) => void, changed: (shown: LexwareShown | null) => void, lock: () => Lock | undefined = () => undefined) {
     this.#window = window;
     this.#tell = tell;
     this.#changed = changed;
+    this.#lock = lock;
   }
 
   /** Beim Beenden ist das Fenster schon weg, wenn die Seiten darin schließen. */
@@ -109,7 +114,8 @@ export class LexwareArea {
     line.bridge.end();
     for (const window of line.hidden) window.destroy();
     if (profile.line === line) delete profile.line;
-    await profile.keep();
+    // Ein Schlüsselbund, der auf sein Kennwort wartet, soll das Schließen nicht aufhalten.
+    await Promise.race([profile.keep(), sleep(2000)]);
   }
 
   /** Der Server ist weg. Die Seiten bleiben, bis er wieder da ist. */
@@ -131,9 +137,14 @@ export class LexwareArea {
     // Das Wörterbuch käme von Google.
     own.setSpellCheckerEnabled(false);
     // Mikrofon, Kamera und Standort braucht Lexware hier nicht.
-    own.setPermissionRequestHandler((_contents, permission, allow) => { allow(permission === 'clipboard-sanitized-write'); });
-    if (!fleeting) await bringBackSignIn(own.cookies, file);
-    const keep = async () => fleeting ? undefined : keepSignIn(own.cookies, file).catch((error: unknown) => { console.error(`Die Anmeldung ließ sich nicht aufheben: ${(error as Error).message}`); });
+    const allowed = (permission: string) => permission === 'clipboard-sanitized-write';
+    own.setPermissionRequestHandler((_contents, permission, allow) => { allow(allowed(permission)); });
+    own.setPermissionCheckHandler((_contents, permission) => allowed(permission));
+    const lock = this.#lock();
+    if (!fleeting) await bringBackSignIn(own.cookies, file, lock);
+    // Nacheinander, sonst könnte ein älterer Stand den neueren überschreiben.
+    let turn = Promise.resolve();
+    const keep = async () => fleeting ? undefined : turn = turn.then(() => keepSignIn(own.cookies, file, lock)).catch((error: unknown) => { console.error(`Die Anmeldung ließ sich nicht aufheben: ${(error as Error).message}`); });
     let soon: NodeJS.Timeout | undefined;
     own.cookies.on('changed', () => { clearTimeout(soon); soon = setTimeout(() => void keep(), 500); });
     const profile: Profile = { session: own, keep: async () => { clearTimeout(soon); await keep(); }, views: [] };

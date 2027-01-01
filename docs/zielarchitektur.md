@@ -148,7 +148,7 @@ Alles liegt im Datenverzeichnis des Betriebssystems für Anwendungen, nie im Pro
 |---|---|
 | Regeln, Rückfragen, Zwischenspeicher, Gespräche, Einstellungen | SQLite-Datenbank |
 | Logbuch | eigene SQLite-Datenbank, nur anhängbar, getrennt gesichert |
-| Browser-Sitzung | eigenes Profil, nur für den Nutzer lesbar |
+| Browser-Sitzung | eigenes Profil, nur für den Nutzer lesbar. Die Anmeldung bei Lexware, die einen Neustart überdauert, liegt darin verschlüsselt über [`safeStorage`][el-safe], wo das Betriebssystem einen Schlüsselspeicher hat |
 | Lexware-Schlüssel, KI-Schlüssel, Handy-Kopplung | verschlüsselt über [`safeStorage`][el-safe], also mit den Mitteln des Betriebssystems. Gibt das Betriebssystem keinen Schlüsselspeicher frei, sagt die Anwendung das und behält den Schlüssel nur bis zum Beenden, statt ihn ungeschützt zu speichern |
 
 **Migrationen** laufen beim Start. Vorher entsteht neben der Datenbank eine Kopie des alten Stands mit der Endung `.stand-` und seiner Nummer. Schlägt eine Migration fehl, bleibt die alte Datenbank unverändert, und die Anwendung nennt den nächsten Schritt.

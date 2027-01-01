@@ -94,6 +94,25 @@ test('beim Beenden geht Lexware mit dem Fenster zu, ohne Fehler, auch mit offene
   assert.equal(await own.quit(), 0);
 });
 
+test('nach einem Neustart ist er bei Lexware noch angemeldet, und die Anmeldung liegt verschlüsselt da', { timeout: 60_000 }, async (t) => {
+  const server = createServer((req, res) => { if (req.url === '/anmelden') res.setHeader('set-cookie', 'kurz=erfunden; HttpOnly; SameSite=Lax'); res.end(req.headers.cookie ?? 'abgemeldet'); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, dir = await mkdtemp(join(tmpdir(), 'belegritter-')), home = await mkdtemp(join(tmpdir(), 'belegritter-huelle-')), profileDir = join(dir, 'profil');
+  t.after(async () => { server.close(); await removeFolder(dir); await removeFolder(home); });
+  const visit = async (path: string) => {
+    const own = await inShell(false, home), browser = await openBrowser({ visible: false, profileDir }), page = await browser.context.newPage();
+    await page.goto(url + path);
+    const shown = await page.locator('body').innerText();
+    await browser.close();
+    assert.equal(await own.quit(), 0);
+    return shown;
+  };
+  assert.equal(await visit('/anmelden'), 'abgemeldet');
+  // Ohne Schlüsselspeicher, wie auf manchen Linux-Rechnern, schützt sie allein das Verzeichnis.
+  if (process.platform !== 'linux') assert.ok(!(await readFile(join(profileDir, 'fenster', 'anmeldung.json'), 'utf8')).includes('erfunden'));
+  assert.equal(await visit('/'), 'kurz=erfunden');
+});
+
 test('einen Anschluss, den andere Programme benutzen könnten, gibt es nicht', async () => {
   const root = join(import.meta.dirname, '..', '..', 'desktop');
   for (const file of await readdir(root)) if (/\.(ts|cjs)$/.test(file)) assert.doesNotMatch(await readFile(join(root, file), 'utf8'), /remote-debugging/, file);

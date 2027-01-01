@@ -13,9 +13,9 @@ import { removeWaiting } from './removeFolder.ts';
 
 let running = 0;
 
-/** Ab hier öffnet `openBrowser` Lexware in der Hülle statt in Chrome. Mit `watched` arbeitet er immer in der Seite, die der Nutzer vor sich hat, auch wo der Test sie nicht braucht. */
-export async function inShell(watched = false): Promise<{ place(place: Place | null): void; click(x: number, y: number): void; closeExtra(): void; lock(locked: boolean): void; shown(): LexwareShown | null; news: LexwareNews[]; end(): void; /** Beendet die Hülle wie ein Nutzer und sagt, ob sie das ohne Fehler schafft. */ quit(): Promise<number | null> }> {
-  const child: ChildProcess = spawn(createRequire(import.meta.url)('electron') as unknown as string, [join(import.meta.dirname, 'lexwareShell.ts'), `--user-data-dir=${mkdtempSync(join(tmpdir(), 'belegritter-huelle-'))}`, '--use-mock-keychain', ...(process.env['CI'] && process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: ['ignore', 'inherit', 'pipe', 'ipc'] });
+/** Ab hier öffnet `openBrowser` Lexware in der Hülle statt in Chrome. Mit `watched` arbeitet er immer in der Seite, die der Nutzer vor sich hat, auch wo der Test sie nicht braucht. Zwei Hüllen nacheinander mit demselben `home` sind ein Neustart. */
+export async function inShell(watched = false, home = mkdtempSync(join(tmpdir(), 'belegritter-huelle-'))): Promise<{ place(place: Place | null): void; click(x: number, y: number): void; closeExtra(): void; lock(locked: boolean): void; shown(): LexwareShown | null; news: LexwareNews[]; end(): void; /** Beendet die Hülle wie ein Nutzer und sagt, ob sie das ohne Fehler schafft. */ quit(): Promise<number | null> }> {
+  const child: ChildProcess = spawn(createRequire(import.meta.url)('electron') as unknown as string, [join(import.meta.dirname, 'lexwareShell.ts'), '--use-mock-keychain', `--user-data-dir=${home}`, '--use-mock-keychain', ...(process.env['CI'] && process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: ['ignore', 'inherit', 'pipe', 'ipc'] });
   const ears = new Map<(event: { data: FromShell }) => void, (message: object) => void>(), news: LexwareNews[] = [];
   let shown: LexwareShown | null = null, said = '';
   child.stderr?.on('data', (text: Buffer) => { said += String(text); });

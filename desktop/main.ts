@@ -1,5 +1,5 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
 import type { Place } from '../src/server/protocol.ts';
@@ -28,7 +28,7 @@ const reachable = new Reachable({
     else linuxAutostart(on, process.env['APPIMAGE'] ?? process.execPath, [quietly]).catch((error: unknown) => { console.error(`Kein Start mit dem Rechner: ${(error as Error).message}`); });
   },
 });
-const lexware = new LexwareArea(() => window, (news) => { server?.postMessage({ lexware: news } satisfies FromShell); }, (shown) => { if (window && !window.isDestroyed()) window.webContents.send('lexware', shown); });
+const lexware = new LexwareArea(() => window, (news) => { server?.postMessage({ lexware: news } satisfies FromShell); }, (shown) => { if (window && !window.isDestroyed()) window.webContents.send('lexware', shown); }, () => (noSafeStore() ? undefined : safeStorage));
 const showWindow = () => { window?.show(); window?.focus(); };
 const startedByComputer = () => process.argv.includes(quietly) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
@@ -138,8 +138,10 @@ async function open(quiet = false): Promise<void> {
         outside(event.url);
       });
       // Nur das Mikrofon, nur für die eigene Oberfläche, und nur nach einem Klick darauf. macOS fragt den Nutzer zusätzlich selbst.
+      const ours = (from: string) => URL.canParse(from) && new URL(from).origin === new URL(webContents.getURL()).origin;
+      webContents.session.setPermissionCheckHandler((_contents, permission, from, details) => permission === 'media' && details.mediaType === 'audio' && ours(from));
       webContents.session.setPermissionRequestHandler((_contents, permission, allow, details) => {
-        const onlySound = permission === 'media' && 'mediaTypes' in details && details.mediaTypes?.join() === 'audio' && new URL(details.requestingUrl).origin === new URL(webContents.getURL()).origin;
+        const onlySound = permission === 'media' && 'mediaTypes' in details && details.mediaTypes?.join() === 'audio' && ours(details.requestingUrl);
         if (!onlySound) return allow(false);
         if (process.platform !== 'darwin') return allow(true);
         void systemPreferences.askForMediaAccess('microphone').then(allow, () => allow(false));
