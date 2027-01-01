@@ -48,16 +48,16 @@ Gilt für alles, was der Nutzer liest, auch für Sätze aus dem Server.
 - **Sagen, was der Belegritter tut,** ohne andere Programme oder die bisherige Arbeit des Nutzers abzuwerten.
 - **Ein Wort je Sache:**
 
-| Sache                                | Wort            | nicht                |
-| ------------------------------------ | --------------- | -------------------- |
-| Rechnung, Quittung, Gutschrift       | Beleg           | Dokument, Voucher    |
-| Zeile auf dem Konto                  | Umsatz          | Transaktion, Buchung |
-| Satz, nach dem gebucht wird          | Regel           | Prompt, Filter       |
-| offene Entscheidung                  | Rückfrage       | Freigabe, Aufgabe    |
-| Umsatz und Beleg zusammenbringen     | verknüpfen      | matchen              |
-| was in Lexware geändert wurde        | Logbuch         | Protokoll, Historie  |
-| Spalte rechts                        | Live            | Monitor, Konsole     |
-| Browser, in dem Belegritter arbeitet | Lexware-Fenster | Browser, Chrome      |
+| Sache                                | Wort       | nicht                   |
+| ------------------------------------ | ---------- | ----------------------- |
+| Rechnung, Quittung, Gutschrift       | Beleg      | Dokument, Voucher       |
+| Zeile auf dem Konto                  | Umsatz     | Transaktion, Buchung    |
+| Satz, nach dem gebucht wird          | Regel      | Prompt, Filter          |
+| offene Entscheidung                  | Rückfrage  | Freigabe, Aufgabe       |
+| Umsatz und Beleg zusammenbringen     | verknüpfen | matchen                 |
+| was in Lexware geändert wurde        | Logbuch    | Protokoll, Historie     |
+| Spalte rechts ohne Lexware           | Live       | Monitor, Konsole        |
+| Browser, in dem Belegritter arbeitet | Lexware    | Lexware-Fenster, Chrome |
 
 ## Tests
 
