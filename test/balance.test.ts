@@ -62,7 +62,7 @@ test('gibt es die Saldenliste im Konto noch nicht, sagt er das', async () => {
   await assert.rejects(readBalances(page, '2026-11', []), /frühere Kontenübersicht/);
 });
 
-test('bricht die Seite einen Aufruf ab, folgt genau ein zweiter, und nur nach dem eigenen Nachzügler ein dritter', async (t) => {
+test('bricht die Seite einen Aufruf ab, folgt genau ein zweiter, und nur nach eigenen Nachzüglern höchstens ein fünfter', async (t) => {
   const own = await browser.context.newPage();
   t.after(() => own.close());
   let calls = 0, aborted = 1;
@@ -74,16 +74,16 @@ test('bricht die Seite einen Aufruf ab, folgt genau ein zweiter, und nur nach de
   own.goto = async (url) => { tried.push(url); if (tried.length === 1) throw new Error(`page.goto: Navigation to "${url}" is interrupted by another navigation to "https://app.lexware.de/permalink/"`); return goto.call(own, url); };
   await openLexware(own, '/dashboard/');
   assert.equal(tried.length, 2);
-  // Der abgebrochene erste Aufruf kommt dem zweiten zuvor: Danach gilt der dritte. Ein vierter folgt nicht.
-  let crossed = 2;
+  // Jeder abgebrochene Aufruf kann dem nächsten zuvorkommen. Ein sechster folgt nicht.
+  let crossed = 4;
   const late = async (url: string) => { tried.push(url); if (tried.length <= crossed) throw new Error(`page.goto: Navigation to "${url}" is interrupted by another navigation to "${url}"`); return goto.call(own, url); };
   tried.length = 0;
   own.goto = late;
   await openLexware(own, '/dashboard/');
-  assert.equal(tried.length, 3);
+  assert.equal(tried.length, 5);
   [tried.length, crossed] = [0, 9];
   await assert.rejects(openLexware(own, '/dashboard/'), /interrupted by another/);
-  assert.equal(tried.length, 3);
+  assert.equal(tried.length, 5);
   own.goto = goto;
   [calls, aborted] = [0, 9];
   await assert.rejects(openLexware(own, '/dashboard/'), /ERR_ABORTED/);
