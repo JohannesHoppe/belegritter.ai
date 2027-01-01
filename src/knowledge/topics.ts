@@ -4,9 +4,6 @@ export interface Reference { label: string; address?: string; read: string; form
 /** `form`: die amtliche Seite, auf der der Nutzer es gleich selbst erledigt. */
 export interface Topic { title: string; text: string; sources: readonly string[]; words?: string; form?: Reference }
 
-const invoicesAbroad = '548215-wie-erfasse-ich-fremdleistungen-13b-in-der-eu-als-ausgabe';
-const payout = '548916-auszahlungen-von-zahlungsdienstleistern-verbuchen-stripe-ebay-etsy-mollie-amazon-etc';
-const ihkFlyer = 'https://www.ihk.de/blueprint/servlet/resource/blob/2640440/819a7c283585352d92a3cc818e2a4fef/flyer-beitrag-im-ueberblick-data.pdf';
 const register = '601480-registrierkasse-kassentagesabschluss-buchen-inklusive-kartenzahlungen-und-trinkgeld';
 
 /** Was für viele Betriebe gilt. Der Assistent schlägt es nach, wenn es darum geht, damit nicht alles mit jeder Nachricht mitgeht. */
@@ -55,7 +52,7 @@ export const topics = {
   auszahlungen: {
     title: 'Auszahlungen von Zahlungsdienstleistern und Plattformen',
     text: 'Eine Auszahlung fasst Verkäufe, einbehaltene Gebühren und Rückerstattungen zusammen. Einnahme ist deshalb der volle Verkaufspreis und nicht der Betrag auf dem Konto. Alle Belege werden zusammen der Auszahlung zugeordnet, der Rest ist Gebühr. Rückerstattungen an Kunden brauchen vorher einen Beleg als Einnahmenminderung. Schuldet der Empfänger die Umsatzsteuer auf die Gebühren selbst (Hinweis „Steuerschuldnerschaft des Leistungsempfängers“), braucht die Gebühr einen eigenen Ausgabenbeleg, etwa mit der Kategorie Fremdleistungen §13b. Vermittelt eine Plattform Unterkünfte und zieht ihre Provision ab, sind es zwei Belege: der volle Betrag der Gastrechnung als Einnahme und die Provision als Ausgabe.',
-    sources: [payout],
+    sources: ['548916-auszahlungen-von-zahlungsdienstleistern-verbuchen-stripe-ebay-etsy-mollie-amazon-etc'],
   },
   bewirtung: {
     title: 'Bewirtung',
@@ -105,7 +102,7 @@ export const topics = {
   ihk_beitrag: {
     title: 'IHK-Beitrag',
     text: 'Der Beitrag zur Industrie- und Handelskammer ist eine Betriebsausgabe. Umsatzsteuer steckt nicht darin, es gibt also keine Vorsteuer. In Lexware Office passt die Kategorie Beiträge, ohne Steuer. Wer nicht im Handelsregister steht, zahlt in der Regel nichts, solange der Gewinn aus dem Gewerbe höchstens 5.200 € im Jahr beträgt. Einzelne Gründer zahlen im Jahr der Eröffnung und im Jahr danach nichts, wenn der Gewinn höchstens 25.000 € beträgt und sie in den fünf Jahren davor nicht selbständig waren. Kam trotzdem ein Bescheid, frag bei der Kammer nach und achte auf die Frist im Bescheid.',
-    sources: [ihkFlyer, 'ihkg/__3'],
+    sources: ['https://www.ihk.de/blueprint/servlet/resource/blob/2640440/819a7c283585352d92a3cc818e2a4fef/flyer-beitrag-im-ueberblick-data.pdf', 'ihkg/__3'],
     words: 'IHK Handelskammer Industrie- und Handelskammer Kammerbeitrag Grundbeitrag Umlage Beitragsbescheid Pflichtmitglied Mitgliedschaft',
   },
   rechnung_vorjahr: {
@@ -190,7 +187,7 @@ export const topics = {
     title: 'Software, Werbung und andere Leistungen aus dem Ausland',
     words: 'Google Meta Facebook Adobe Microsoft Irland Abo Reverse Charge Cloud Hosting',
     text: 'Kommt die Rechnung eines ausländischen Unternehmens ohne Umsatzsteuer, schuldet sie meist der Empfänger in Deutschland. Das gilt nur für Leistungen, die hier steuerpflichtig sind, also nicht für ein Hotel im Ausland. Auch ein Kleinunternehmer schuldet sie dann, meldet sie selbst beim Finanzamt und bekommt sie nicht zurück; die Kategorien mit §13b bietet Lexware ihm nicht an. Für alle anderen gibt es Kategorien mit §13b, etwa Fremdleistungen, Lizenzen und Konzessionen, Werbung, Beratung und Fortbildung. Eingetragen wird der Nettobetrag, die 19 % sind vorbelegt. Steht auf der Rechnung dagegen ausländische Steuer, etwa vom Tanken oder aus dem Hotel, wird der volle Betrag mit Steuer „Keine“ erfasst. Diese Steuer ist keine Vorsteuer.',
-    sources: [invoicesAbroad, '548234-was-sind-fremdleistungen-13b-ausserhalb-der-eu-drittland', '548117-verbuchung-von-lieferantenbelegen-mit-auslandischem-steuersatz', '930554-stripe-verrechnungskonto-online-zahlungen-in-lexware-office-zuordnen', 'ustg_1980/__13b', 'ustg_1980/__3a'],
+    sources: ['548215-wie-erfasse-ich-fremdleistungen-13b-in-der-eu-als-ausgabe', '548234-was-sind-fremdleistungen-13b-ausserhalb-der-eu-drittland', '548117-verbuchung-von-lieferantenbelegen-mit-auslandischem-steuersatz', '930554-stripe-verrechnungskonto-online-zahlungen-in-lexware-office-zuordnen', 'ustg_1980/__13b', 'ustg_1980/__3a'],
   },
   fremdwaehrung: {
     title: 'Belege in Dollar oder einer anderen fremden Währung',

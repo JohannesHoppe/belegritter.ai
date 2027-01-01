@@ -6,12 +6,6 @@
   display: none !important;
 }
 
-body {
-  margin: 0;
-  background: var(--farbe-papier);
-  color: var(--mat-sys-on-surface);
-}
-
 /* Bewegte Teile dürfen die Seite nicht waagerecht scrollen lassen; `clip` statt `hidden`, damit kein
    Scroll-Container entsteht. */
 section {
@@ -105,13 +99,6 @@ p {
 .btn:hover {
   background: var(--farbe-grau);
   color: var(--farbe-papier);
-}
-
-.btn:focus-visible,
-a:focus-visible,
-button:focus-visible {
-  outline: 3px solid var(--farbe-violett);
-  outline-offset: 3px;
 }
 
 /* Der weiße Rand löst den Knopf vom Markerzug, wie die helle Linie um eine Figur. */
@@ -484,8 +471,7 @@ button:focus-visible {
 }
 
 .band .eyebrow,
-.band .text,
-.band a {
+.band .text {
   color: var(--farbe-papier);
 }
 
@@ -572,10 +558,6 @@ button:focus-visible {
   }
 }
 
-.band .more {
-  margin-top: clamp(28px, 4vw, 40px);
-}
-
 /* ---------- Fuß ---------- */
 .site-foot {
   display: flex;
@@ -597,11 +579,6 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.stack > .btn,
-.flow > .btn {
-  align-self: flex-start;
 }
 
 .muted {
@@ -719,10 +696,6 @@ button:focus-visible {
   background: var(--farbe-grau);
 }
 
-.feature > .points {
-  margin-top: 18px;
-}
-
 /* ---------- Karten: Regel und Rückfrage ---------- */
 .karten {
   display: grid;
@@ -764,10 +737,6 @@ button:focus-visible {
   line-height: 1.55;
 }
 
-.karten figcaption {
-  margin: 0;
-}
-
 .rueckfrage-kopf {
   display: flex;
   flex-wrap: wrap;
@@ -776,21 +745,6 @@ button:focus-visible {
   gap: 2px 16px;
   font-size: 1.15rem;
   font-weight: 600;
-}
-
-.angaben {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 20px;
-  margin-bottom: 0;
-}
-
-.angaben dt {
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.angaben dd {
-  margin: 0;
 }
 
 .hinweis {
@@ -926,7 +880,7 @@ button:focus-visible {
 }
 
 .band :focus-visible {
-  outline-color: var(--mat-sys-on-primary);
+  outline-color: var(--farbe-papier);
 }
 
 /* ---------- Bewegung ----------
@@ -1083,10 +1037,6 @@ button:focus-visible {
   line-height: 1.05;
 }
 
-.chat-replay[hidden] {
-  display: none;
-}
-
 /* ---------- Rechtstexte (Impressum, Datenschutz) ---------- */
 /* Die Spalte steht bündig unter dem Logo, die Zeilen bleiben lesbar schmal. */
 .legal {
@@ -1107,11 +1057,6 @@ button:focus-visible {
 .legal h2 {
   margin: 1.5em 0 0.3em;
   font-size: clamp(1.4rem, 2.4vw, 1.75rem);
-}
-
-.legal h3 {
-  margin: 1.4em 0 0.2em;
-  font-size: 1.35rem;
 }
 
 .legal p,

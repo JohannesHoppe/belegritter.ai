@@ -244,7 +244,7 @@ class Unavailable extends Error {
   constructor(response: Response, waitMs?: number) { super(`Antwort ${response.status}`); this.response = response; this.waitMs = waitMs; }
 }
 /** Fragt so lange, bis eine Antwort kommt oder die Geduld endet. */
-export type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf?: (error: unknown) => number | undefined, tries?: number) => Promise<T>;
+type Steadily = <T>(ask: () => Promise<T>, troubleOf: (error: unknown) => Trouble | undefined, waitOf?: (error: unknown) => number | undefined, tries?: number) => Promise<T>;
 const waitOf = (error: unknown) => (error instanceof Unavailable ? error.waitMs : undefined);
 /** „5h18m24s“ oder „19104s“ in Millisekunden. */
 const spanOf = (text: string): number => [...text.matchAll(/(\d+(?:\.\d+)?)([hms])/g)].reduce((sum, [, count, unit]) => sum + Number(count) * (unit === 'h' ? 3_600_000 : unit === 'm' ? 60_000 : 1000), 0);

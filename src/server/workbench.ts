@@ -220,9 +220,9 @@ function readReport(content: Uint8Array): PaypalFile {
 /** Geld ging ab, und nirgends liegt ein Beleg dazu. */
 const isMissing = ({ transaction: { state }, match }: { transaction: Transaction; match: Payment['match'] | undefined }): boolean => ['open', 'partial'].includes(state) && match?.kind === 'none' && match.missing === true;
 
-/** Was der Nutzer hört, wenn er bei „Nur ansehen“ etwas ändern lassen will. */
 /** Das geht auch nach der Testzeit: bezahlen und sich danach wieder einrichten. */
 const withoutSubscription: Job[] = ['checkSubscription', 'signIn', 'loadReading'];
+/** Was der Nutzer hört, wenn er bei „Nur ansehen“ etwas ändern lassen will. */
 export const readOnlyText = 'Ich stehe auf „Nur ansehen“ und ändere nichts in Lexware. Umschalten kannst du oben im Band.';
 
 /** Die Dateien für die Steuerkanzlei liegen neben den Belegmappen. */
@@ -248,7 +248,6 @@ const mailText = (result: MailResult): string => {
   return `${result.did === 'unsure' ? `${where} kommen infrage: ${result.names.join(', ')}. Sicher bin ich mir nicht.` : `${where} habe ich nichts Passendes gefunden.`}${unread}`;
 };
 
-/** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 /** Eine Umbuchung mit einer oder beiden Seiten, die ausgehende zuerst. */
 export interface Transfer { ids: string[]; lines: Transaction[]; /** Warum es so nicht geht. */ no?: string }
 const taken = (match?: Payment['match']) => (match?.kind === 'vouchers' ? { no: `Dazu passt schon ein Beleg: ${match.message}` } : {});
@@ -258,6 +257,7 @@ const inTransit = (entry: { name: string }) => entry.name.startsWith(transitAcco
 /** Was eine Zuordnung am Beleg hinterlässt. `maybeDiscount`: Der Rest ist so klein, dass er Skonto sein kann. */
 export interface LinkPlan { leftCents: number; discountCents: number; /** So viel mehr wurde gezahlt, das bleibt am Umsatz offen. */ overCents?: number; maybeDiscount?: true }
 
+/** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
   readonly #tools: Tools;
   #company = '';
@@ -281,9 +281,9 @@ export class Workbench {
   /** An diesem Tag ließ sich der Kontostand nicht lesen. Die Runde versucht es dann erst am nächsten wieder. */
   #noMoney: string | undefined;
   #nextSuggestion = catalog.length + 1;
-  /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
   /** Was eine mögliche Schlussrechnung selbst über Steuer und Abschläge sagt. Eine fertige Rechnung ändert sich nicht mehr, deshalb reicht einmal lesen. */
   #closings = new Map<string, Taxed>();
+  /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
   #month: { month: string; entries: Entry[]; taxes: Map<string, Taxed>; cash?: CashLine[] } | undefined;
   #taxShare: number | undefined;
   #findings: Finding[] | undefined;
@@ -1209,8 +1209,7 @@ export class Workbench {
     return this.#entries.filter((e) => isExpense(e.type) && (settledStates.includes(e.status) || called.has(e.id)) && fits(e, [...bothWays(e.name).slice(1), called.get(e.id) ?? ''].join(' ').trim()));
   }
 
-  /** Alles aus der Belegliste, was der Nutzer meinen kann, das Neueste zuerst. */
-  /** Der neueste Beleg zuerst. Lexware liefert in der Reihenfolge des Anlegens, das entscheidet bei gleichem Tag. */
+  /** Alles aus der Belegliste, was der Nutzer meinen kann, der neueste Beleg zuerst. Lexware liefert in der Reihenfolge des Anlegens, das entscheidet bei gleichem Tag. */
   documentsLike(fits: (entry: Entry, alsoCalled: string) => boolean): Entry[] {
     const called = this.#called();
     return this.#entries.filter((e) => e.status !== 'blank' && fits(e, [...bothWays(e.name).slice(1), called.get(e.id) ?? ''].join(' ').trim())).toReversed().sort((a, b) => (b.date ?? b.created).localeCompare(a.date ?? a.created));
@@ -1675,10 +1674,10 @@ export class Workbench {
     }
   }
 
-  /** Vor jeder Änderung an Umsätzen: das richtige Konto, und nichts Unklares aus früheren Läufen. */
   /** Lexware zeigt eine Änderung manchmal erst nach Minuten. Der Übungsbetrieb zeigt sie sofort, dort gilt das erste Nachsehen. */
   #lookingAt(): number { return Date.now() + (this.#tools.practice ? failedAfterMs : 0); }
 
+  /** Vor jeder Änderung an Umsätzen: das richtige Konto, und nichts Unklares aus früheren Läufen. */
   async #openToWrite(given?: Page): Promise<Page> {
     const { api, logbook } = this.#tools;
     const page = given ?? await this.#tools.page();
@@ -2076,8 +2075,6 @@ export class Workbench {
   }
 
   get companyName(): string { return this.#company; }
-  /** Was in den Einstellungen von Lexware über den Betrieb steht, sobald es gelesen ist. */
-  /** Ein Satz, solange die gebuchte Version von Lexware Office nicht reicht. */
   /** Der Satz dazu, wenn er ohne Abo nicht mehr arbeitet. */
   get over(): string | undefined { return this.#tools.subscription?.over; }
   get subscriptionFacts(): string | undefined { return this.#tools.subscription?.facts; }
@@ -2085,7 +2082,9 @@ export class Workbench {
     this.#tools.subscription?.ordered();
     this.#tools.live.send({ type: 'changed', what: ['overview'] });
   }
+  /** Ein Satz, solange die gebuchte Version von Lexware Office nicht reicht. */
   get tariffWarning(): string | undefined { return this.#tariff && !this.#tariff.tariff.enough ? tariffWarning(this.#tariff.tariff) : undefined; }
+  /** Was in den Einstellungen von Lexware über den Betrieb steht, sobald es gelesen ist. */
   get companyFacts(): CompanyFacts | undefined { return this.#facts?.facts; }
   get #form(): string { return this.#facts?.facts.legalForm ?? this.#company; }
   /** Ob in Lexware eingestellt ist, dass der Betrieb keine Umsatzsteuer ausweist. */
@@ -3107,13 +3106,13 @@ export class Workbench {
   }
 }
 
-/** Eine unklare Kategorie am Beleg klärt sich beim nächsten Nachsehen von selbst. Wo eine Wiederholung etwas Zweites anlegte, muss der Nutzer nachsehen. */
 /** Was dem Nutzer nach einem Halt zu sagen ist. Steht noch nichts in Lexware, gibt es nichts zu berichten. */
 function halted(entries: AnyEntry[]): Error {
   const names = (outcome: string) => entries.filter((e) => (e.outcome ?? 'unclear') === outcome).map((e) => e.subject).join('; '), there = names('done'), unsure = names('unclear');
   if (!there && !unsure) return new Stopped();
   return new Refused('halted', ['Angehalten.', there && `In Lexware steht schon: ${there}.`, unsure && `Unklar ist, ob das noch ankam: ${unsure}. Ich sehe später von selbst nach.`].filter(Boolean).join(' '));
 }
+/** Eine unklare Kategorie am Beleg klärt sich beim nächsten Nachsehen von selbst. Wo eine Wiederholung etwas Zweites anlegte, muss der Nutzer nachsehen. */
 const asksUser = (e: AnyEntry) => (e.outcome ?? 'unclear') === 'unclear' && !('voucherId' in e && !isPayment(e));
 
 const broughtText = (b: Brought) => 'why' in b ? b.why : b.did === 'uploaded' ? 'ist in Lexware angekommen.' : `habe ich schon am ${german(b.since)} hochgeladen und deshalb nur einsortiert. Fehlt er in Lexware, lade ihn dort bitte selbst hoch.`;

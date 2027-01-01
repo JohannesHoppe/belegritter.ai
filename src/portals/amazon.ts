@@ -95,7 +95,7 @@ export class Amazon implements Mailbox {
     const addresses = [...new Set(await links.evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href)))];
     if (addresses.some((a) => !sameSite(a))) throw changed('Adresse einer Rechnung');
     // Die Händler von Amazon stellen manche Rechnung erst auf Anfrage aus. Dann steht hier keine.
-    return { id, attachments: addresses.map((address, i) => ({ mailId: id, name: `Amazon ${id}${i > 0 ? ` (${i + 1})` : ''}.pdf`, bytes: 0, read: () => this.#load(address) })) };
+    return { id, attachments: addresses.map((address, i) => ({ name: `Amazon ${id}${i > 0 ? ` (${i + 1})` : ''}.pdf`, bytes: 0, read: () => this.#load(address) })) };
   }
 
   #filter = (): Locator => this.#page.locator('select[name="timeFilter"], select#time-filter, select#orderFilter').locator('visible=true').or(this.#cards()).first();

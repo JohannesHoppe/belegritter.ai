@@ -25,7 +25,7 @@ export type PayoutFound<T extends Line> =
 
 const providers = ['Stripe', 'eBay', 'Etsy', 'Mollie', 'Amazon', 'PayPal', 'Klarna', 'SumUp', 'Zettle', 'Shopify', 'Adyen', 'Kaufland', 'Otto', 'Digistore24', 'CopeCart', 'Elopage'];
 /** Der Anbieter in einem Text. */
-export const providerIn = (text: string): string | undefined => providers.find((p) => containsName(text.replaceAll('-', ' '), p));
+const providerIn = (text: string): string | undefined => providers.find((p) => containsName(text.replaceAll('-', ' '), p));
 
 /** Steht der Beleg im Text? Eine Nummer nur aus Ziffern darf kein Teil eines Betrags oder einer längeren Nummer sein. */
 function names(text: string, folded: string, { number = '', name, openCents }: Entry): 'number' | 'amount' | undefined {

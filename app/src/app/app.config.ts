@@ -4,7 +4,6 @@ import {
   Injectable,
   inject,
   provideBrowserGlobalErrorListeners,
-  provideZonelessChangeDetection,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import {
@@ -35,7 +34,6 @@ class PageTitle extends TitleStrategy {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideZonelessChangeDetection(),
     provideRouter(
       routes,
       withViewTransitions({ skipInitialTransition: true }),

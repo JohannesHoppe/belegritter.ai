@@ -5,7 +5,7 @@ import type { Step } from '@protocol';
 import { Live, workTitle } from '../data/live';
 import { clock } from '../shared/format';
 
-export const CHANNELS: Record<Step['channel'], { name: string; icon: string }> = {
+const CHANNELS: Record<Step['channel'], { name: string; icon: string }> = {
   browser: { name: 'In Lexware', icon: 'browser' },
   api: { name: 'Lexware-Schnittstelle', icon: 'swap' },
   local: { name: 'Dieser Rechner', icon: 'computer' },

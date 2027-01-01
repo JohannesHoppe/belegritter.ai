@@ -21,8 +21,6 @@ export interface UiConfirmOptions {
   confirmText?: string;
   cancelText?: string;
   type?: UiConfirmType;
-  /** Kurzform für `type: 'danger'`; `type` hat Vorrang. */
-  danger?: boolean;
 }
 
 interface UiConfirmData {
@@ -38,7 +36,7 @@ interface PendingConfirm {
   readonly ref: MatDialogRef<UiConfirmDialog, boolean>;
   /** Element, von dem aus die Frage ausgelöst wurde; bekommt den Fokus zurück. */
   readonly focusOrigin: HTMLElement | null;
-  /** Löst die Zusage auf, und zwar genau einmal, egal wie der Dialog schließt. */
+  /** Löst die Zusage auf. Es gilt die erste Antwort, egal wie der Dialog danach schließt. */
   settle(answer: boolean): void;
 }
 
@@ -80,7 +78,7 @@ export class UiConfirm {
     // Das Fokus-Ziel der Vorgängerin wandert mit, sonst gäbe die neue den Fokus an den
     // bereits entfernten Dialog zurück statt an die auslösende Stelle.
     const superseded = this.pending;
-    const focusOrigin = superseded ? superseded.focusOrigin : this.focusedElement();
+    const focusOrigin = superseded ? superseded.focusOrigin : focusReturnTarget(this.doc);
     this.dismissPending();
 
     const data: UiConfirmData = {
@@ -88,7 +86,7 @@ export class UiConfirm {
       message: options.message,
       confirmText: options.confirmText ?? 'Bestätigen',
       cancelText: options.cancelText ?? 'Abbrechen',
-      type: options.type ?? (options.danger ? 'danger' : 'primary'),
+      type: options.type ?? 'primary',
     };
     const ref = this.dialog.open<UiConfirmDialog, UiConfirmData, boolean>(UiConfirmDialog, {
       data,
@@ -100,15 +98,10 @@ export class UiConfirm {
     });
 
     return new Promise<boolean>((resolve) => {
-      let settled = false;
       const pending: PendingConfirm = {
         ref,
         focusOrigin,
         settle: (answer) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
           if (this.pending === pending) {
             this.pending = null;
           }
@@ -140,10 +133,6 @@ export class UiConfirm {
     }
     pending.settle(false);
     pending.ref.close(false);
-  }
-
-  private focusedElement(): HTMLElement | null {
-    return focusReturnTarget(this.doc);
   }
 }
 

@@ -20,7 +20,6 @@ export class UiSheetFrame {
   private readonly ref = inject(MatDialogRef, { optional: true });
 
   readonly title = input.required<string>();
-  readonly hint = input<string>('');
 
   close(): void {
     this.ref?.close();

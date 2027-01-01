@@ -274,7 +274,6 @@ code {
 .hb-marker,
 .hb-zwei {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   align-items: start;
   gap: 48px;
 }

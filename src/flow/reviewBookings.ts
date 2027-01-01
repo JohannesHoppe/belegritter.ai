@@ -10,7 +10,7 @@ import { readEntries } from '../lexware/readBooks.ts';
 import type { LogEntry } from '../storage/logbook.ts';
 import { receiptFrom, withReading, type Flow } from './processReceipts.ts';
 
-export interface Review {
+interface Review {
   /** So viele Rückfragen zu früheren Buchungen sind jetzt offen. */
   asked: number;
   /** Anders gebucht als nach den heutigen Regeln, aber in Lexware gesperrt, weil schon bezahlt. */

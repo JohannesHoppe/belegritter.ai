@@ -155,7 +155,7 @@ async function shut(browser: Browser, pid: number): Promise<void> {
 const guarded = Symbol('Klicksperre');
 
 /** Sieht vor jedem Klick in Lexware nach, was auf dem Knopf steht. Betrifft nur Belegritter: Was der Nutzer selbst im Fenster drückt, geht nicht hier entlang. */
-export function guardClicks(page: Page): void {
+function guardClicks(page: Page): void {
   // Alle Seiten teilen sich diese Klasse, die Playwright selbst nicht herausgibt.
   const locators = Object.getPrototypeOf(page.locator('html')) as Pick<Locator, 'click' | 'dblclick' | 'check' | 'uncheck' | 'setChecked' | 'tap'> & { [guarded]?: true };
   if (locators[guarded]) return;

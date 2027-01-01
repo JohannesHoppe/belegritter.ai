@@ -13,9 +13,6 @@
     </button>
   </header>
   <mat-dialog-content class="frame-body">
-    @if (hint()) {
-      <p class="intro">{{ hint() }}</p>
-    }
     <ng-content />
   </mat-dialog-content>
   <mat-dialog-actions class="frame-actions" align="end">

@@ -20,7 +20,7 @@ import { ON_PHONE } from '../phone/on-phone';
 import { Books } from './books';
 import { JOBS } from './jobs';
 
-export interface Frame {
+interface Frame {
   src: string;
   width: number;
   height: number;

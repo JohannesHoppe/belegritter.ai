@@ -31,5 +31,3 @@ export function planArchive(group: ContactCard[], documents: Map<string, number>
   const covered = (c: ContactCard) => c.roles.every((r) => keep!.roles.includes(r));
   return { keep: keep!, archive: rest.filter(covered), apart: rest.filter((c) => !covered(c)) };
 }
-
-const contact = /(?<!\p{L})(?:kontakt|kunde|lieferant)/iu, archive = /archiv/iu;

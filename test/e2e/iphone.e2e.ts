@@ -88,7 +88,7 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   const picture = async (name: string) => {
     if (!pictures) return;
     const file = join(pictures, `${name.replace(/[^\w-]/g, '')}.png`);
-    // Ein Bild ist nur für uns zum Ansehen. Auf einem überlasteten Rechner geht es ohne weiter, und das Programm dahinter kann seine eigene Frist überleben.
+    // Das Programm dahinter kann seine eigene Frist überleben.
     const shot = run('xcrun', ['simctl', 'io', iPhone, 'screenshot', file], { timeout: 30_000, killSignal: 'SIGKILL' }).then(() => true, () => false);
     if (!await Promise.race([shot, sleep(30_000, false, { ref: false })])) console.log(`SCHRITT Bild „${name}“ fehlt`);
   };

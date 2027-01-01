@@ -7,7 +7,7 @@ export interface Trip { /** Alle gefahrenen Kilometer, hin und zurück. */ km: n
 export type TripFacts = Omit<Trip, 'deposit'> & { deposit?: boolean };
 
 /** So viel darf je gefahrenem Kilometer angesetzt werden. */
-export const centsPerKm = 30;
+const centsPerKm = 30;
 export const tripCents = ({ km }: Pick<Trip, 'km'>) => Math.round(km * centsPerKm);
 export const tripCategory = 'Kosten betriebl. Nutzung Fahrzeuge im Privatvermögen';
 export const depositCategory = 'Privateinlagen';

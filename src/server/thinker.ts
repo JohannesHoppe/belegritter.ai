@@ -37,11 +37,11 @@ export interface ThinkerTools {
 /** So viel kostet an einem Tag nur ein sehr großer Rückstand. Sonst läuft etwas im Kreis, deshalb hält der Assistent an und macht erst nach einem Ja weiter. Kein Limit zum Einstellen: Wie viel er ausgeben will, bestimmt der Nutzer mit dem Guthaben beim Anbieter. */
 const runawayMicros = 100_000_000;
 
-/** Verbindet Belegritter mit dem Modell, das der Nutzer gewählt hat. Ohne seine Zustimmung geht nichts hinaus. */
 const off = 'Der Assistent ist ausgeschaltet.';
 const gone = 'Diese Anmeldung gilt nicht mehr, du hast inzwischen etwas anderes gewählt.';
 const sensitiveAdvice = 'Du arbeitest mit besonders sensiblen Daten. Wir empfehlen dringend eine KI auf deinem Rechner oder einen Anbieter aus Europa.';
 
+/** Verbindet Belegritter mit dem Modell, das der Nutzer gewählt hat. Ohne seine Zustimmung geht nichts hinaus. */
 export class Thinker {
   readonly #tools: ThinkerTools;
   #using: { ai: AiAccess } & Minds | undefined;
@@ -52,9 +52,9 @@ export class Thinker {
   /** Zählt jedes Einrichten und Trennen. Antwortet der Anbieter erst danach, gilt die ältere Wahl nicht mehr. */
   #asked = 0;
   #message: string | undefined;
-  /** Die Anmeldung beim Anbieter, die gerade im Browser läuft oder zuletzt lief. */
   /** Die letzte Anmeldung kam nicht zurück oder ist gescheitert. */
   #stuck = false;
+  /** Die Anmeldung beim Anbieter, die gerade im Browser läuft oder zuletzt lief. */
   #signingIn: { stop: AbortController; done: Promise<AssistantSetup> } | undefined;
   /** Holt gerade einen neuen Zugang. Zwei gleichzeitig würden einander ungültig machen. */
   #renewing: Promise<string> | undefined;

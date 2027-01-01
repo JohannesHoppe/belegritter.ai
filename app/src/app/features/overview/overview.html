@@ -126,7 +126,7 @@
     @if (books.followUps.value()?.length) {
       <section class="group" data-testid="follow-ups">
         <h2 class="group-title">Daran denke ich für dich</h2>
-        <ul class="plain-list jobs">
+        <ul class="plain-list">
           @for (f of books.followUps.value(); track f.id) {
             <li class="follow-up">
               <strong>{{ day(f.day) }}</strong>
@@ -157,7 +157,7 @@
           Unter „Live“ siehst du jeden Schritt und kannst jederzeit anhalten.
         }
       </p>
-      <ul class="plain-list jobs">
+      <ul class="plain-list">
         @for (job of startable(); track job; let first = $first) {
           <li class="job">
             <app-job-button [job]="job" [primary]="first" />

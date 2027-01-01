@@ -13,7 +13,7 @@ const MAX_HEIGHT = 480;
 const KEPT = 400;
 
 /** `none`: Es gibt kein Blatt, oder es lässt sich nicht zeigen. */
-export type Thumb = { state: 'waiting' | 'none' } | { state: 'ready'; url: string };
+type Thumb = { state: 'waiting' | 'none' } | { state: 'ready'; url: string };
 type Draw = (file: Blob) => Promise<string>;
 
 function canvasFor(width: number, height: number): [HTMLCanvasElement, number] {

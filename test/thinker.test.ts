@@ -18,11 +18,11 @@ import { RequestStore } from '../src/storage/requestStore.ts';
 const claude = { provider: 'anthropic', model: 'claude-sonnet-5-6', key: 'sk-1' } as const;
 const { price } = providers.anthropic.models.find((m) => m.id === claude.model)!, used = (output: number) => ({ inputTokens: { total: 13_000, noCache: 1000, cacheRead: 10_000, cacheWrite: 2000 }, outputTokens: { total: output, text: output, reasoning: 0 } });
 
-function setUp(t: TestContext, stored: Access | undefined = { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } }, fixed?: Mind, more: Partial<ConstructorParameters<typeof Thinker>[0]> = {}) {
-  const state = { stored, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt');
+function setUp(t: TestContext, more: Partial<ConstructorParameters<typeof Thinker>[0]> = {}) {
+  const state = { stored: { key: 'lexware', organizationId: 'o', mail: { refresh: 'm' } } as Access | undefined, today: '2026-12-26', locked: false }, ledgers: Ledger[] = [], requests = new RequestStore(':memory:'), prompts = new OwnStore(':memory:', 'prompt');
   t.after(() => { requests.close(); prompts.close(); });
   const make = () => new Thinker({
-    requests, prompts, today: () => state.today, changed: () => {}, check: async () => {}, fixed,
+    requests, prompts, today: () => state.today, changed: () => {}, check: async () => {},
     local: { choices: async () => [{ id: 'qwen3:8b', name: 'qwen3:8b', at: 'http://127.0.0.1:11434/v1' }], withRoom: async (m) => `belegritter-${m.id}` },
     access: { read: async () => state.stored, write: async (value) => { if (state.locked) throw new Error('kein sicherer Speicher'); state.stored = value; } },
     build: (_mind, ledger) => { ledgers.push(ledger('Gespräch')); return { helper: new MockLanguageModelV4(), assistant: async () => '', reader: async () => ({ kind: 'invoice', ibans: [], positions: [] }) }; },
@@ -73,7 +73,7 @@ test('Assistent: ohne sicheren Speicher gilt der Schlüssel bis zum Beenden, und
 });
 
 test('Assistent: ein Schlüssel aus der Umgebung wird weder gespeichert noch geändert', async (t) => {
-  const { state, thinker } = setUp(t, undefined, { ...claude, key: 'sk-umgebung' });
+  const { state, thinker } = setUp(t, { fixed: { ...claude, key: 'sk-umgebung' } });
   assert.equal(thinker.setup.state === 'on' && thinker.setup.fixed, true);
   await assert.rejects(thinker.connect(claude), /Umgebung/);
   await assert.rejects(thinker.disconnect(), /Umgebung/);
@@ -190,7 +190,7 @@ test('bei besonders heiklen Daten rät er zu Europa oder zum eigenen Rechner, so
 
 test('Anmelden statt Schlüssel: Der Zugang gilt nach der Zustimmung, und wer dort den Schlüssel löscht, meldet sich neu an', async (t) => {
   const answers: { yes: (key: string) => void; no: (error: Error) => void; signal: AbortSignal }[] = [], gone = new Set<string>();
-  const { state, thinker } = setUp(t, undefined, undefined, {
+  const { state, thinker } = setUp(t, {
     check: async (mind) => { if ('key' in mind && gone.has(mind.key)) throw new KeyRefused('unbekannt'); },
     signIns: { openrouter: { enter: (open, { signal }) => new Promise((yes, no) => { answers.push({ yes, no, signal: signal! }); void open(`https://openrouter.ai/auth?${answers.length}`); }) } },
   });
@@ -217,7 +217,7 @@ test('Anmelden statt Schlüssel: Der Zugang gilt nach der Zustimmung, und wer do
 test('ein Zugang, der abläuft, wird vor der Anfrage einmal erneuert und gespeichert, und beim Trennen abgemeldet', async (t) => {
   const left: string[] = [], renewed: string[] = [], known = { host: 'urn:uuid:1', client: 'c', subject: 's' }, asked: unknown[] = [];
   let next = async (key: string) => `${key}+`;
-  const { state, thinker, ledgers } = setUp(t, undefined, undefined, {
+  const { state, thinker, ledgers } = setUp(t, {
     check: async () => 'gpt-6-luna',
     signIns: { chatgpt: { enter: async (open, { known: before }) => { asked.push(before); void open('https://auth.openai.com/'); return 'alt'; }, lasting: { isStale: (key) => key.endsWith('alt'), renew: (key) => { renewed.push(key); return next(key); }, leave: async (key) => { left.push(key); if (left.length > 1) throw new Error('offline'); }, known: () => known } } },
   });
@@ -247,7 +247,7 @@ test('ein Zugang, der abläuft, wird vor der Anfrage einmal erneuert und gespeic
 test('scheitert die Anmeldung bei ChatGPT, trägt er sich beim nächsten Mal neu ein, damit auch ein anderes Konto geht', async (t) => {
   const asked: unknown[] = [], known = { host: 'urn:uuid:1', client: 'c', subject: 's' };
   let enter = async () => 'alt';
-  const { thinker } = setUp(t, undefined, undefined, {
+  const { thinker } = setUp(t, {
     check: async () => 'gpt-6-luna',
     signIns: { chatgpt: { enter: async (open, { known: before }) => { asked.push(before); void open('https://auth.openai.com/'); return enter(); }, lasting: { isStale: () => false, renew: async (key) => key, leave: async () => {}, known: () => known } } },
   });
@@ -263,7 +263,7 @@ test('scheitert die Anmeldung bei ChatGPT, trägt er sich beim nächsten Mal neu
 
 test('wer trennt, während die Anmeldung bei ChatGPT noch vorbereitet wird, wird dort nicht mehr angemeldet', async (t) => {
   let entered = 0, ready = () => {};
-  const { thinker } = setUp(t, undefined, undefined, {
+  const { thinker } = setUp(t, {
     access: { read: () => new Promise((yes) => { ready = () => yes({ key: 'lexware', organizationId: 'o' }); }), write: async () => {} },
     signIns: { chatgpt: { enter: async (open) => { entered++; void open('https://auth.openai.com/'); return 'alt'; } } },
   });
@@ -278,7 +278,7 @@ test('wer trennt, während die Anmeldung bei ChatGPT noch vorbereitet wird, wird
 
 test('antwortet der Anbieter erst, nachdem der Nutzer anders gewählt oder getrennt hat, gilt die ältere Wahl nicht mehr', async (t) => {
   let answer = () => {};
-  const { state, thinker, ledgers } = setUp(t, undefined, undefined, { check: (mind) => (mind.provider === 'mistral' ? new Promise((yes) => { answer = yes; }) : Promise.resolve()) });
+  const { state, thinker, ledgers } = setUp(t, { check: (mind) => (mind.provider === 'mistral' ? new Promise((yes) => { answer = yes; }) : Promise.resolve()) });
   const slow = () => thinker.connect({ provider: 'mistral', model: 'm', key: 'sk-m' });
   const first = slow();
   await thinker.connect({ provider: 'local', model: 'qwen3:8b' });

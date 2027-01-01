@@ -13,11 +13,11 @@ export async function serveLocally(t: TestContext, listener: RequestListener): P
 }
 
 /** Alles, was eine Anfrage an das Modell enthält. Kommt eine Angabe oder Nachricht dazu, scheitert der Test. */
-export function sentTo(request: string): { instructions: string; prompt: string } {
+export function sentTo(request: string): { prompt: string } {
   const body = JSON.parse(request) as { messages: { role: string; content: string }[] };
   assert.deepEqual(Object.keys(body).sort(), ['messages', 'model', 'response_format', 'temperature']);
   assert.deepEqual(body.messages.map((m) => [Object.keys(m).sort().join(), m.role]), [['content,role', 'system'], ['content,role', 'user']]);
-  return { instructions: body.messages[0]!.content, prompt: body.messages[1]!.content };
+  return { prompt: body.messages[1]!.content };
 }
 
 /** Ein gespieltes Modell auf diesem Rechner: antwortet, was der Test vorgibt, und merkt sich jede Anfrage. */

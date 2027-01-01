@@ -27,7 +27,6 @@ const nochmal = document.getElementById('chat-replay');
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 // Zeit, um eine Nachricht in Ruhe zu lesen, bevor es weitergeht: je länger der Text, desto länger.
 const lesezeit = (text) => 1800 + text.length * 45;
-let lauf = 0;
 
 function blase(text, vonDir) {
   const div = document.createElement('div');
@@ -36,7 +35,6 @@ function blase(text, vonDir) {
   verlauf.append(div);
   // Die neueste Nachricht bleibt unten im Blick.
   verlauf.scrollTop = verlauf.scrollHeight;
-  return div;
 }
 
 // Der erste Vorschlag ist der gefüllte Knopf.
@@ -77,8 +75,6 @@ function zeigeAlles() {
 }
 
 async function spiele() {
-  const nr = ++lauf;
-  const aktiv = () => nr === lauf;
   nochmal.hidden = true;
   leeren();
   zeigeVorschlaege(START_VORSCHLAEGE);
@@ -86,28 +82,23 @@ async function spiele() {
   let pause = 3500;
   for (const runde of GESPRAECH) {
     await warte(pause);
-    if (!aktiv()) return;
     // Zeichen für Zeichen, unregelmäßig wie echte Daumen.
     let getippt = '';
     for (const zeichen of runde.du) {
       getippt += zeichen;
       eingabe(getippt, true);
       await warte(50 + Math.random() * 60 + (zeichen === ' ' ? 50 : 0));
-      if (!aktiv()) return;
     }
     await warte(600);
     senden.classList.add('gedrueckt');
     await warte(140);
-    if (!aktiv()) return;
     senden.classList.remove('gedrueckt');
     eingabe('', false);
     blase(runde.du, true);
     vorschlaege.replaceChildren();
     await warte(1600);
-    if (!aktiv()) return;
     blase(runde.ritter, false);
     await warte(600);
-    if (!aktiv()) return;
     zeigeVorschlaege(runde.vorschlaege);
     verlauf.scrollTop = verlauf.scrollHeight;
     pause = lesezeit(runde.ritter);

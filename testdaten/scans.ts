@@ -1,6 +1,6 @@
 /** Macht aus den erfundenen Belegen Bilder, wie sie eine Scan-App liefert: ohne Textebene, schief, unscharf, verrauscht. */
 import { chromium, type Page } from 'playwright-core';
-import { receipts, type Receipt } from './belege.ts';
+import type { Receipt } from './belege.ts';
 import { html } from './erzeugen.ts';
 
 const levels = {
@@ -9,7 +9,7 @@ const levels = {
   schlecht: { degrees: 4, noise: 55, blur: 1.4, contrast: 0.6 },
 };
 export type Level = keyof typeof levels;
-export interface Scan { receipt: Receipt; level: Level; jpeg: Uint8Array<ArrayBuffer> }
+export interface Scan { receipt: Receipt; jpeg: Uint8Array<ArrayBuffer> }
 
 /** Selten nimmt Chrome eine frisch gefüllte Seite falsch auf, etwa viermal nebeneinander. Deshalb zählt ein Bild erst, wenn das nächste genauso aussieht. */
 export async function photograph(page: Pick<Page, 'screenshot'>, type: 'png' | 'jpeg'): Promise<Buffer> {
@@ -23,7 +23,7 @@ export async function photograph(page: Pick<Page, 'screenshot'>, type: 'png' | '
 }
 
 /** Derselbe `seed` ergibt dasselbe Rauschen. Lexware erkennt gleiche Dateien wieder, ein neuer `seed` macht daraus neue Belege. */
-export async function createScans(wanted: { receipt: Receipt; level: Level }[] = receipts.flatMap((receipt) => (Object.keys(levels) as Level[]).map((level) => ({ receipt, level }))), seed = 1): Promise<Scan[]> {
+export async function createScans(wanted: { receipt: Receipt; level: Level }[], seed = 1): Promise<Scan[]> {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
     // A4 bei 96 dpi, verdoppelt: rund 200 dpi wie ein gewöhnlicher Scan.
@@ -57,7 +57,7 @@ export async function createScans(wanted: { receipt: Receipt; level: Level }[] =
         context.putImageData(pixels, 0, 0);
         return canvas.toDataURL('image/jpeg', 0.6).split(',')[1]!;
       }, { source, ...levels[level], seed: seed + i });
-      scans.push({ receipt, level, jpeg: new Uint8Array(Buffer.from(jpeg, 'base64')) });
+      scans.push({ receipt, jpeg: new Uint8Array(Buffer.from(jpeg, 'base64')) });
     }
     return scans;
   } finally {

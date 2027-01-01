@@ -9,7 +9,7 @@ import { of, startWith, switchMap } from 'rxjs';
 
 /**
  * Die eine Filterzeile über einer Liste: Suchfeld, daneben die Auswahlfelder der Fläche
- * (Standard-Slot, jedes mit der Kit-Klasse `.filter-field`), darunter die Anzahl der Treffer.
+ * (Standard-Slot), darunter die Anzahl der Treffer.
  *
  * Das Suchfeld gehört der Fläche, nicht der Zeile: sie übergibt ihr `FormControl` und behält damit
  * Entprellung, Zurücksetzen und die Frage, was gefiltert wird. `ui-data-list` benutzt denselben
@@ -32,12 +32,8 @@ export class UiFilterBar {
   /** Ohne Control gibt es kein Suchfeld: die Zeile trägt dann nur Auswahlfelder und Anzahl. */
   readonly control = input<FormControl<string> | null>(null);
   readonly label = input<string>('Suchen');
-  /** Beispiel-Eingabe, wo die Beschriftung allein nicht verrät, wonach sich suchen lässt. */
-  readonly placeholder = input<string>('');
-  readonly searchTestid = input<string>('list-search');
   /** Leer heißt: keine Zählzeile. */
   readonly countText = input<string>('');
-  readonly countTestid = input<string>('list-count');
 
   private readonly value = toSignal(
     toObservable(this.control).pipe(

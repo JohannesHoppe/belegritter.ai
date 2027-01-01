@@ -43,8 +43,11 @@ export function cut(image: Image, [a, b, , d]: Quad, width: number, height: numb
 
 export const wholeImage = ({ width, height }: Image): Quad => [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
 
+/** Ab wann ein Punkt zu einem Flecken gehört, und wie sicher der ganze Flecken Text sein muss. */
+const threshold = 0.2, minScore = 0.45;
+
 /** Sucht in der Karte „hier steht Text“ zusammenhängende Flecken und legt um jeden ein passendes, etwas vergrößertes Rechteck. */
-export function findBoxes(map: Float32Array, width: number, height: number, { threshold = 0.2, minScore = 0.45, grow = 1.4 } = {}): Quad[] {
+export function findBoxes(map: Float32Array, width: number, height: number, { grow = 1.4 } = {}): Quad[] {
   const seen = new Uint8Array(width * height);
   const boxes: Quad[] = [];
   for (let start = 0; start < map.length; start++) {

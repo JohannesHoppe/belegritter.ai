@@ -161,10 +161,10 @@ export interface ChatTools {
   patienceMs?: number;
 }
 
-/** Danach ist etwas beim Kunden, festgeschrieben oder endgültig weg. */
 /** Der Tag stand schon anders in Lexware. */
 const isCorrected = (plan: TakingsPlan) => plan.vouchers.some((v) => v.was || v.correction);
 const goOnText = 'Weiterarbeiten';
+/** Danach ist etwas beim Kunden, festgeschrieben oder endgültig weg. */
 const needsButton = (task: ChatTask): boolean => ['mail', 'cancel', 'writeOff', 'finish', 'deleteDraft', 'deleteReceipt', 'followUp', 'complaint'].includes(task.kind) || (task.kind === 'carryForward' && task.target !== 'invoice') || (task.kind === 'job' && task.order.job === 'exportMonth');
 
 const maybePaidText = 'Achtung: Die Umsätze konnte ich gerade nicht lesen. Vielleicht hat der Kunde schon bezahlt.';
@@ -205,8 +205,7 @@ const lackWords: Record<Lack, string> = {
   details: 'Ich habe angehalten: Lexware meldet, dass für ein ordnungsgemäßes Geschäftsdokument noch Angaben zu deinem Betrieb fehlen, zum Beispiel deine Firmenanschrift. Du trägst sie in Lexware ein: Entwurf bearbeiten, Weiter zur Vorschau, Angaben ergänzen.',
   eInvoice: 'Ich habe angehalten: Der Kunde ist eine Firma, und für eine E-Rechnung fehlen noch Angaben. Lexware zeigt sie dir, wenn du den Entwurf bearbeitest und auf Weiter zur Vorschau gehst. Ohne sie entsteht eine gewöhnliche Rechnung als PDF.',
 };
-/** Eine Nachricht samt dem, was nur der Assistent dazu erfährt. */
-/** `own`: Das hat das Modell geschrieben, nicht der Code. */
+/** Eine Nachricht samt dem, was nur der Assistent dazu erfährt. `own`: Das hat das Modell geschrieben, nicht der Code. */
 type Heard = Message & { known?: string[]; own?: true };
 /** So viele Treffer einer Suche bekommt der Assistent zu lesen. */
 const shownToAssistant = 15;
@@ -1381,7 +1380,6 @@ export class Chat {
     this.#ask({ text: `Soll ich diesen Kontakt anlegen?${plan.changes.some((c) => c.startsWith('Rechnungsadresse')) ? '' : ' Die Anschrift fehlt noch, ohne sie geht keine Rechnung. Du kannst sie mir auch später sagen.'}`, items: [...plan.changes, ...hints], yes: 'Kontakt anlegen' }, { kind: 'contact', edit: plan });
   }
 
-  /** Was über einen Kontakt bekannt ist. Fehlt die Anschrift und ist eine Webseite genannt, kommt sie aus deren Impressum. */
   /** Aufgerufen wird nur eine Seite, die der Nutzer selbst genannt hat, und genau so, wie er sie genannt hat. Sonst könnte ein Text aus einem Beleg den Assistenten dazu bringen, mit der Adresse Daten hinauszuschicken. */
   #ownSite(site: string): string {
     const hostOf = (s: string) => s.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[/?#:].*$/, '').toLowerCase();
@@ -1390,6 +1388,7 @@ export class Chat {
     return own;
   }
 
+  /** Was über einen Kontakt bekannt ist. Fehlt die Anschrift und ist eine Webseite genannt, kommt sie aus deren Impressum. */
   async #factsOf({ facts, site }: { facts: ContactFacts; site?: string }, name: string): Promise<{ facts: ContactFacts; name: string; hints: string[] }> {
     if (facts.address || !site) return { facts, name, hints: [] };
     const { address, owner, above, others, host } = await this.#tools.workbench.imprint(site, name);
@@ -1984,7 +1983,6 @@ export class Chat {
     }, { kind: 'paidPrivately', vouchers });
   }
 
-  /** Fragt nach, bis der Eigenbeleg vollständig ist. */
   async #takings({ takings }: OrderOf<'bookTakings'>): Promise<void> {
     const { workbench } = this.#tools, plan = await workbench.planTakings(takings), { date } = takings, fixes = plan.vouchers.filter((v) => v.correction);
     const cash = plan.vouchers.find((v) => v.side === 'cash' && !v.paid && !v.correction), card = plan.vouchers.find((v) => v.side === 'card');
@@ -2011,6 +2009,7 @@ export class Chat {
     }, { kind: 'takings', plan });
   }
 
+  /** Fragt nach, bis der Eigenbeleg vollständig ist. */
   async #own({ own, category }: OrderOf<'ownReceipt'>): Promise<void> {
     const { workbench } = this.#tools, plan = await workbench.planOwn(own, category);
     await workbench.freshen();
@@ -2756,11 +2755,10 @@ export class Chat {
     }
   }
 
-  /** Kündigt an, was jetzt läuft, und ersetzt das am Ende durch das Ergebnis. */
   /** Beginnt einen Auftrag, ohne auf ihn zu warten. */
   #begin(order: NewJob, text: string): void { void this.#start(order, text); }
 
-  /** Beginnt einen Auftrag. Das Ergebnis sagt, ob er bis zum Ende kam. */
+  /** Kündigt an, was jetzt läuft, und ersetzt das am Ende durch das Ergebnis. Die Antwort sagt, ob der Auftrag bis zum Ende kam. */
   #start(order: NewJob, text: string): Promise<boolean> {
     const { store, workbench } = this.#tools;
     const done = workbench.begin(order);

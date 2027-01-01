@@ -128,7 +128,7 @@ function chain(t: TestContext) {
     },
   } as unknown as PublicApi;
   const go = (id: string, type: Origin, target: Target) => carryForward(api, logbook, { source: { id, type }, target, grossCents: 16958, today: '2026-12-24', trigger: { kind: 'user', device: 'desktop' } });
-  return { api, go, sent, logbook, docs };
+  return { api, go, sent, logbook };
 }
 
 test('kommt das Ja einen Tag später, steht im Lieferschein trotzdem der Tag aus der Frage', async (t) => {

@@ -13,7 +13,7 @@ export function monsterScale(count: number): number {
 }
 
 /** Jeder Kopf steht für offene Sachen. Ist alles erledigt, ist es weg, und es liegen nur noch ein paar Akten da. */
-export function monsterHeads(count: number): number {
+function monsterHeads(count: number): number {
   return NEXT_HEAD.filter((from) => count >= from).length;
 }
 

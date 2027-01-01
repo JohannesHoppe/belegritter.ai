@@ -194,7 +194,7 @@ Vor jeder eigenen CSS-Zeile in dieser Reihenfolge nachsehen: Variable des Themes
 | `.chip`, dazu `-done`, `-accent`, `-agent`, `-warn`, `-error`, `-muted` | Zustand in einem Wort: erledigt, läuft oder Hinweis, KI, bitte ansehen, Fehler, nebensächlich |
 | `.banner-warn`, `.banner-error`                                         | Band über dem Inhalt                                                                          |
 | `.ui-seg`, `.ui-seg-btn`                                                | Umschalter der Ansicht, mit `aria-pressed`                                                    |
-| `.sheet-field`, `.sheet-actions`                                        | Feld und Knopfzeile im Sheet                                                                  |
+| `.sheet-field`                                                          | Feld im Sheet                                                                                 |
 | `.icon-16`, `.icon-18`, `.icon-text`                                    | Icon neben Text                                                                               |
 | `.ui-sr-only`                                                           | nur für Vorleseprogramme                                                                      |
 

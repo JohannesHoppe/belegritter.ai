@@ -1,4 +1,4 @@
-import { Injectable, Injector, inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { ComponentType } from '@angular/cdk/portal';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { UiBreakpoints } from '../breakpoints';
@@ -28,19 +28,14 @@ export class UiSheet {
   private readonly dialog = inject(MatDialog);
   private readonly bp = inject(UiBreakpoints);
 
-  /**
-   * `injector`: der Injector der aufrufenden Komponente, damit das Sheet routen-lokale Services
-   * erreicht. Ohne Angabe gilt der Root-Injector.
-   */
   open<C, D, R = unknown>(
     component: ComponentType<C>,
     data: D,
-    opts: { width?: string; injector?: Injector } = {},
+    opts: { width?: string } = {},
   ): MatDialogRef<C, R> {
     const ref = this.bp.phone()
       ? this.dialog.open<C, D, R>(component, {
           data,
-          injector: opts.injector,
           width: '100vw',
           maxWidth: '100vw',
           height: '100dvh',
@@ -50,7 +45,6 @@ export class UiSheet {
         })
       : this.dialog.open<C, D, R>(component, {
           data,
-          injector: opts.injector,
           width: opts.width ?? '460px',
           maxWidth: '100vw',
           height: '100dvh',

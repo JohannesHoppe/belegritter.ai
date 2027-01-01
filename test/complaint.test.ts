@@ -1,16 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { meansComplaint } from '../src/core/complaint.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { previewComplaint, sendComplaint, type Complaint } from '../src/lexware/complaint.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
-
-test('eine Reklamation beim Lieferanten erkennt der Code, andere Sätze nicht', () => {
-  for (const text of ['Reklamiere die E-Rechnung von Turmfunk', 'Die E-Rechnung ist falsch, fordere eine neue an', 'Lass die Rechnung von Turmfunk korrigieren, sie ist fehlerhaft', 'Fordere für den Beleg TF-20 eine Korrektur an']) assert.ok(meansComplaint(text), text);
-  for (const text of ['Die Rechnung an Burg Zinne ist falsch, storniere sie', 'Die Regel für Turmfunk ist falsch', 'Fordere die fehlende Rechnung an', 'Schreib eine neue Rechnung an die Burg', 'Ist die E-Rechnung von Turmfunk fehlerhaft?', 'Turmfunk ist falsch gebucht, richtig ist Internet']) assert.ok(!meansComplaint(text), text);
-});
 
 let browser: TestBrowser, page: Page, sent = 0, version = 1, fake: { fine?: boolean; subject?: string; to?: string; asked?: string; silent?: boolean; /** So lange braucht Lexware für die Prüfung. */ checkMs?: number; checkFails?: boolean } = {};
 const editor = () => {

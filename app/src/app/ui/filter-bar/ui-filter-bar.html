@@ -7,8 +7,7 @@
         matInput
         type="search"
         autocomplete="off"
-        [placeholder]="placeholder()"
-        [attr.data-testid]="searchTestid()"
+        data-testid="list-search"
         [formControl]="c"
       />
       @if (hasText()) {
@@ -18,7 +17,7 @@
           type="button"
           aria-label="Suche zurücksetzen"
           title="Suche zurücksetzen"
-          [attr.data-testid]="searchTestid() + '-clear'"
+          data-testid="list-search-clear"
           (click)="resetSearch()"
         >
           <mat-icon svgIcon="close" aria-hidden="true" />
@@ -30,7 +29,7 @@
 </div>
 
 @if (countText()) {
-  <p class="muted small fb-count" aria-live="polite" [attr.data-testid]="countTestid()">
+  <p class="muted small fb-count" aria-live="polite" data-testid="list-count">
     {{ countText() }}
   </p>
 }

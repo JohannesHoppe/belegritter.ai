@@ -97,7 +97,7 @@ export const trades = {
   },
 } as const satisfies Record<string, Trade>;
 
-export type TradeName = keyof typeof trades;
+type TradeName = keyof typeof trades;
 export const tradeNames = Object.keys(trades) as [TradeName, ...TradeName[]];
 
 /** Was der Nutzer über seinen Betrieb gesagt hat. */

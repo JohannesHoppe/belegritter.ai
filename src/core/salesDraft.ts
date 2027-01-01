@@ -1,6 +1,5 @@
 import { isTaxFree, type TaxSettings } from './taxFree.ts';
 
-/** Eine Rechnung oder ein Angebot, so wie der Satz des Nutzers es nennt. */
 /** Bezeichnung und Beschreibung einer Position oder eines Hinweises. */
 export interface ItemText { name: string; description?: string }
 /** Die Texte eines Belegs. `items` ist so lang wie die Liste der Positionen samt Hinweisen. */
@@ -30,6 +29,7 @@ export function paymentTerms(days: number | undefined, discount?: { percent: num
   return { terms: { days, ...(discount ? { discount } : {}) } };
 }
 
+/** Eine Rechnung oder ein Angebot, so wie der Satz des Nutzers es nennt. */
 export interface SalesWish extends Performed {
   /** Fehlt es, gilt, was in Lexware für den Betrieb oder den Kunden eingestellt ist. */
   terms?: PaymentTerms;

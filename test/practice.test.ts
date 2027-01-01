@@ -275,7 +275,7 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
   let gone = false, ended = '';
   const mailbox: Mailbox = {
     find: async (query) => { asked.push(query); if (gone) throw new MailSignedOut('Melde dich bitte neu an.'); return /kistenwerk/i.test(query) ? ['m1'] : []; },
-    open: async () => ({ id: 'm1', attachments: [{ mailId: 'm1', name: 'Rechnung KE-1.pdf', bytes: 900, read: async () => textPdf(lines(paper, electrician)) }] }),
+    open: async () => ({ id: 'm1', attachments: [{ name: 'Rechnung KE-1.pdf', bytes: 900, read: async () => textPdf(lines(paper, electrician)) }] }),
   };
   const workbench = new Workbench({
     ...stores, live, inbox: folder, readFile, today: () => today, api: lexware, page: () => window.page(), checkReading: () => {}, loadReading: async () => {},

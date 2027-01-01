@@ -8,7 +8,7 @@ import { bakery } from '../testdaten/betriebe/baeckerei.ts';
 import { bill, type Business } from '../src/practice/business.ts';
 import { Live } from '../src/server/live.ts';
 import { practise } from './fixtures/practise.ts';
-import type { Job, LiveEvent } from '../src/server/protocol.ts';
+import type { LiveEvent } from '../src/server/protocol.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 
@@ -78,7 +78,7 @@ function bare(t: TestContext, work: (tools: { live: Live; logbook: Logbook }) =>
   const live = new Live(), logbook = new Logbook(':memory:');
   t.after(() => logbook.close());
   const workbench = new Workbench({ live, logbook, loadReading: () => work({ live, logbook }), checkReading: () => {} } as unknown as ConstructorParameters<typeof Workbench>[0]);
-  return { live, logbook, workbench, run: (job: Job = 'loadReading') => workbench.begin({ job }) };
+  return { live, logbook, workbench, run: () => workbench.begin({ job: 'loadReading' }) };
 }
 
 test('auch nach sehr vielen Schritten fehlt im Ergebnis keiner, der nicht ging', async (t) => {

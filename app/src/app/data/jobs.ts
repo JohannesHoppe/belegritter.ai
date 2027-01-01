@@ -1,6 +1,6 @@
 import type { Job } from '@protocol';
 
-export interface JobInfo {
+interface JobInfo {
   /** Beschriftung des Startknopfs. */
   name: string;
   /** Steht in der Live-Spalte, solange die Aufgabe läuft. */

@@ -2,7 +2,7 @@
  * Mit einem gekoppelten Handy gilt: Ist der Rechner an, antwortet der Belegritter. Darum läuft er auch ohne Fenster weiter, startet mit dem Rechner und lässt ihn am Strom nicht einschlafen.
  * Eine Einstellung dafür gibt es nicht. Ohne Handy endet alles davon.
  */
-export interface Machine {
+interface Machine {
   /** Hält den Rechner wach, der Bildschirm darf ausgehen. Liefert, womit es wieder aufhört. */
   stayAwake(): () => void;
   onBattery(): boolean;

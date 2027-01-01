@@ -42,7 +42,7 @@ function played(mails: Record<string, Record<string, string>>, by: (query: strin
   const reads: string[] = [];
   const mailbox: Mailbox = {
     find: async (query) => by(query),
-    open: async (id) => ({ id, attachments: Object.entries(mails[id]!).map(([name, text]) => ({ mailId: id, name, bytes: text.length, read: async () => { reads.push(name); return new TextEncoder().encode(`%PDF${text}`); } })) }),
+    open: async (id) => ({ id, attachments: Object.entries(mails[id]!).map(([name, text]) => ({ name, bytes: text.length, read: async () => { reads.push(name); return new TextEncoder().encode(`%PDF${text}`); } })) }),
   };
   return { mailbox, reads };
 }

@@ -1,5 +1,3 @@
-import { provideZonelessChangeDetection } from '@angular/core';
-
 /** Die Testumgebung zeichnet nichts, also kommt auch nichts ins Bild. */
 globalThis.IntersectionObserver ??= class {
   readonly root = null;
@@ -14,5 +12,4 @@ globalThis.IntersectionObserver ??= class {
   }
 };
 
-/** Die App läuft ohne Zone; Tests nutzen dieselbe Änderungserkennung. */
-export default [provideZonelessChangeDetection()];
+export default [];

@@ -9,7 +9,6 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
 import { firstValueFrom } from 'rxjs';
 import type { PhoneRow, PhoneSetup } from '@protocol';
 import { Api, errorMessage } from '../../data/api';
@@ -22,7 +21,7 @@ import { UiToast } from '../../ui/toast/ui-toast';
 /** Der Zugang vom Handy: koppeln, sehen, wer dabei ist, und wieder entfernen. Nur am Rechner. */
 @Component({
   selector: 'app-phone-card',
-  imports: [MatButtonModule, MatIconModule],
+  imports: [MatButtonModule],
   templateUrl: './phone-card.html',
   styleUrl: './phone-card.scss',
 })

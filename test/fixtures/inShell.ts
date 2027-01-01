@@ -14,7 +14,7 @@ import { removeWaiting } from './removeFolder.ts';
 let running = 0;
 
 /** Ab hier öffnet `openBrowser` Lexware in der Hülle statt in Chrome. Mit `watched` arbeitet er immer in der Seite, die der Nutzer vor sich hat, auch wo der Test sie nicht braucht. Zwei Hüllen nacheinander mit demselben `home` sind ein Neustart. */
-export async function inShell(watched = false, home = mkdtempSync(join(tmpdir(), 'belegritter-huelle-'))): Promise<{ place(place: Place | null): void; click(x: number, y: number): void; closeExtra(): void; lock(locked: boolean): void; shown(): LexwareShown | null; news: LexwareNews[]; end(): void; /** Beendet die Hülle wie ein Nutzer und sagt, ob sie das ohne Fehler schafft. */ quit(): Promise<number | null> }> {
+export async function inShell(watched = false, home = mkdtempSync(join(tmpdir(), 'belegritter-huelle-'))): Promise<{ place(place: Place | null): void; click(x: number, y: number): void; closeExtra(): void; lock(locked: boolean): void; shown(): LexwareShown | null; news: LexwareNews[]; /** Beendet die Hülle wie ein Nutzer und sagt, ob sie das ohne Fehler schafft. */ quit(): Promise<number | null> }> {
   const child: ChildProcess = spawn(createRequire(import.meta.url)('electron') as unknown as string, [join(import.meta.dirname, 'lexwareShell.ts'), '--use-mock-keychain', `--user-data-dir=${home}`, '--use-mock-keychain', ...(process.env['CI'] && process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: ['ignore', 'inherit', 'pipe', 'ipc'] });
   const ears = new Map<(event: { data: FromShell }) => void, (message: object) => void>(), news: LexwareNews[] = [];
   let shown: LexwareShown | null = null, said = '';
@@ -44,6 +44,6 @@ export async function inShell(watched = false, home = mkdtempSync(join(tmpdir(),
   showLexwareIn(async (profile, visible, fleeting) => { const line = await open(profile, watched || visible, fleeting); return { ...line, end: (how) => Promise.race([line.end(how), over.then(() => {})]) }; });
   return {
     place: (place) => { child.send({ place }); }, click: (x, y) => { child.send({ click: { x, y } }); }, closeExtra: () => { child.send({ closeExtra: true }); },
-    lock: (locked) => { shell.postMessage({ lexware: { locked } }); }, shown: () => shown, news, end: () => { child.kill(); }, quit: () => { child.send({ quit: true }); return over; },
+    lock: (locked) => { shell.postMessage({ lexware: { locked } }); }, shown: () => shown, news, quit: () => { child.send({ quit: true }); return over; },
   };
 }

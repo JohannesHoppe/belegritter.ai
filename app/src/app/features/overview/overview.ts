@@ -7,7 +7,6 @@ import { firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { JOBS } from '../../data/jobs';
-import { Live } from '../../data/live';
 import { ON_PHONE } from '../../phone/on-phone';
 import { Push } from '../../phone/push';
 import { day, euro } from '../../shared/format';
@@ -43,7 +42,6 @@ import { Monster, monsterMood } from './monster';
 })
 export class OverviewPage {
   readonly books = inject(Books);
-  readonly live = inject(Live);
   readonly jobs = JOBS;
   readonly onPhone = inject(ON_PHONE);
   readonly push = inject(Push);

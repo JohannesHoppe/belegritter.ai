@@ -83,7 +83,7 @@ const placeholders: Record<string, { missing: string; value: (f: Facts) => strin
   Lieferant: { missing: 'der Name des Lieferanten', value: ({ supplier }) => supplier },
   Steuernummer: { missing: 'deine Steuernummer', value: ({ taxNumber }) => taxNumber },
 };
-export const maxPurpose = 140, maxRecipient = 70;
+const maxPurpose = 140, maxRecipient = 70;
 
 function purposeOf(template: string, facts: Facts): { purpose: string; missing: string[] } {
   const missing: string[] = [];

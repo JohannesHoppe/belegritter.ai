@@ -25,12 +25,10 @@ function setUp(permission: 'default' | 'denied') {
       { provide: PhoneLink, useValue: { iPhone: 'app' } },
     ],
   });
-  const push = TestBed.runInInjectionContext(() => {
-    vi.spyOn(TestBed.inject(DOCUMENT), 'defaultView', 'get').mockReturnValue(
-      view as unknown as Window & typeof globalThis,
-    );
-    return TestBed.inject(Push);
-  });
+  vi.spyOn(TestBed.inject(DOCUMENT), 'defaultView', 'get').mockReturnValue(
+    view as unknown as Window & typeof globalThis,
+  );
+  const push = TestBed.inject(Push);
   const load = async () => {
     const loaded = push.load();
     TestBed.inject(HttpTestingController).expectOne('/api/push').flush({ key: 'QUJD' });

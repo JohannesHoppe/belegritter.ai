@@ -98,7 +98,6 @@ test('geht das Lexware-Fenster zu, während er auf eine Antwort wartet, endet da
   const live = new Live();
   const job = live.exclusive('bookReceipts', () => live.steadily(async () => { throw new Error('weg'); }, () => 'offline'));
   await tick();
-  assert.equal(live.awaiting, true);
   live.stopRunning();
   await assert.rejects(job, Stopped);
 });

@@ -37,7 +37,7 @@ beforeEach(() => { signedOut = false; viaPort = false; asked = []; });
 
 const amazon = () => new Amazon(page, { pause: async () => {} });
 const line = (more: Partial<Wanted> = {}): Wanted => ({ id: 'u1', name: 'AMAZON PAYMENTS EUROPE S.C.A.', purpose: '302-1111111-2222222 AMZN Mktp DE', date: '2026-11-10', cents: -3990, ...more });
-/** Zwölf Bestellungen, jeden Monat eine, dazu die gesuchte. */
+/** Elf Bestellungen. Mit der gesuchten steht eine mehr da, als auf die erste Seite passt. */
 const year = () => Array.from({ length: 11 }, (_, i): Card => ({ number: `302-0000000-00000${String(i).padStart(2, '0')}`, date: `${28 - i}. November 2026`, total: '5,00' }));
 
 test('Amazon: welche Abbuchungen es betrifft und was auf einer Karte steht', () => {

@@ -43,7 +43,7 @@ const boxes = findBoxes(map.data as Float32Array, w, h);
 await detection.release();
 
 const recognition = await ort.InferenceSession.create(await load(models.recognition), { executionProviders: ['wasm'] });
-const lines: (Recognized & { confidence: number })[] = [];
+const lines: Recognized[] = [];
 for (const box of boxes) {
   const quad = box.map((p) => ({ x: (p.x * image.width) / w, y: (p.y * image.height) / h })) as typeof box;
   const [a, b, , d] = quad;
@@ -53,8 +53,8 @@ for (const box of boxes) {
   const scores = result[recognition.outputNames[0]!]!;
   const [, steps, classes] = scores.dims as [number, number, number];
   if (classes !== characters.length + 2) throw new Error('Zeichenliste und Modell passen nicht zusammen.');
-  const { text, confidence } = decodeLine(scores.data as Float32Array, steps, classes, characters);
+  const text = decodeLine(scores.data as Float32Array, steps, classes, characters).trim();
   // Der Ursprung wandert nach unten links, wie in PDFs. Der Rand um die Zeile zählt nicht zur Schrifthöhe.
-  if (text.trim() !== '') lines.push({ text: text.trim(), confidence, x: a.x, y: image.height - a.y, x2: b.x, y2: image.height - b.y, height: high * 0.6 });
+  if (text !== '') lines.push({ text, x: a.x, y: image.height - a.y, x2: b.x, y2: image.height - b.y, height: high * 0.6 });
 }
 process.stdout.write(JSON.stringify(lines), () => process.exit(0));

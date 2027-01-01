@@ -4,7 +4,7 @@ import { companyKey, fold } from './rules.ts';
 import { monthsLater } from './taxNotices.ts';
 
 /** Eine Abbuchung, die immer wiederkommt: Miete, Versicherung, Telefon. */
-export interface RegularCost { name: string; /** Positiv. Schwankt der Betrag, der höchste der letzten drei. */ cents: number; varies?: true; /** Abstand in Monaten. */ every: 1 | 3 | 6 | 12; last: string; next: string; /** Kennungen der Umsätze, aus denen er es schließt. */ ids: string[] }
+export interface RegularCost { name: string; /** Positiv. Schwankt der Betrag, der höchste der letzten drei. */ cents: number; varies?: true; /** Abstand in Monaten. */ every: 1 | 3 | 6 | 12; next: string; /** Kennungen der Umsätze, aus denen er es schließt. */ ids: string[] }
 
 type Line = BankLine & { id: string };
 
@@ -58,7 +58,7 @@ export function findRegular(all: readonly Line[], until: string, skip: (line: Li
       for (const l of group) used.add(l.id);
       if (shiftDay(next, graceDays) < until) return true;
       const recent = run.lines.slice(-3).map((l) => -l.cents), cents = Math.max(...recent);
-      found.push({ name: last.name, cents, ...(Math.min(...recent) < cents ? { varies: true as const } : {}), every: run.every, last: last.date, next, ids: run.lines.map((l) => l.id) });
+      found.push({ name: last.name, cents, ...(Math.min(...recent) < cents ? { varies: true as const } : {}), every: run.every, next, ids: run.lines.map((l) => l.id) });
       return true;
     };
     for (const group of byAmount(lines)) take(group);

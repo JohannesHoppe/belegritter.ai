@@ -63,8 +63,7 @@ export async function planEdit(api: Pick<PublicApi, 'get'>, id: string, facts: C
   return { id, name: contactName(contact), changes, hints, body };
 }
 
-/** Gibt es den Namen schon, auch im Archiv, entstünde eine Dublette. */
-/** Der Kontakt mit diesem Namen, falls es ihn schon gibt. */
+/** Der Kontakt mit diesem Namen, falls es ihn schon gibt. Auch einer im Archiv zählt, sonst entstünde eine Dublette. */
 export const sameName = async (api: Pick<PublicApi, 'get'>, name: string): Promise<ContactCard | undefined> => (await readContactCards(api)).find((c) => companyKey(c.name) === companyKey(name));
 
 export async function planNew(api: Pick<PublicApi, 'get'>, { name, role, person }: NewContact, facts: ContactFacts): Promise<ContactEdit | { exists: ContactCard }> {

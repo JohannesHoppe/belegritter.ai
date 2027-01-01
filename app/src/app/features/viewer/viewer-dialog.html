@@ -1,6 +1,6 @@
 <header class="head">
   <h2 mat-dialog-title class="title" data-testid="viewer-title">{{ title() }}</h2>
-  @if (file()) {
+  @if (file(); as f) {
     <button
       type="button"
       matIconButton
@@ -23,8 +23,6 @@
     >
       <mat-icon svgIcon="add" aria-hidden="true" />
     </button>
-  }
-  @if (file(); as f) {
     <a
       matIconButton
       aria-label="Herunterladen"

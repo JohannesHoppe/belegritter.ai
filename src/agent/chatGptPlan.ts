@@ -17,7 +17,7 @@ const refused = ['background', 'conversation', 'max_output_tokens', 'max_tool_ca
 /** Einzelne Werkzeuge nimmt OpenAI hier nur in einer Gruppe an. */
 const group = 'belegritter';
 
-export function asPlanTakes(body: Fields): Fields {
+function asPlanTakes(body: Fields): Fields {
   const { tools, input, ...rest } = Object.fromEntries(Object.entries(body).filter(([name]) => !refused.includes(name)));
   const own = Array.isArray(tools) ? tools.filter((t) => isFields(t) && t.type === 'function') : [], others = Array.isArray(tools) ? tools.filter((t) => !own.includes(t)) : [];
   return {
@@ -31,7 +31,7 @@ export function asPlanTakes(body: Fields): Fields {
 const statusOf = (code: string): number => (/usage_limit_exceeded|rate_limit/.test(code) ? 429 : /unavailable/.test(code) ? 503 : /not_eligible|not_authorized|invalid_authorization/.test(code) ? 403 : /invalid_user/.test(code) ? 401 : /unsupported|context_length|invalid/.test(code) ? 400 : 502);
 
 /** Die Antwort kommt in kleinen Stücken. Fertig ist sie erst mit dem Ereignis, das sie abschließt. */
-export function wholeAnswer(stream: string): Response {
+function wholeAnswer(stream: string): Response {
   const items = new Map<number, unknown>();
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   for (const block of stream.split(/\r?\n\r?\n/)) {

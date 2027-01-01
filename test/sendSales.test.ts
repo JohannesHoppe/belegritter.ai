@@ -7,13 +7,13 @@ import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
 import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
-interface Fake { /** Eine Mahnung ist immer ein Entwurf, aber Lexware fragt vor dem Fenster nicht nach. */ dunning?: boolean; draft?: boolean; subject?: string; to?: string[]; version?: number; status?: string; /** So oft ging der Beleg schon hinaus. */ earlier?: number; /** Das Fenster schließt, am Beleg erscheint aber nichts. */ silent?: boolean; /** Das Fenster bleibt offen. */ stuck?: boolean; /** Hat jemand „Als Entwurf senden“ angehakt? */ asDraft?: boolean; noFrame?: boolean }
+interface Fake { /** Eine Mahnung ist immer ein Entwurf, aber Lexware fragt vor dem Fenster nicht nach. */ dunning?: boolean; draft?: boolean; subject?: string; to?: string[]; version?: number; status?: string; /** So oft ging der Beleg schon hinaus. */ earlier?: number; /** Das Fenster schließt, am Beleg erscheint aber nichts. */ silent?: boolean; /** Das Fenster bleibt offen. */ stuck?: boolean; /** Hat jemand „Als Entwurf senden“ angehakt? */ asDraft?: boolean; }
 let browser: TestBrowser, page: Page, fake: Fake = {}, sent = 0, watched: Logbook, pendingAtSend: number[] = [];
 
 /** Belegansicht mit Briefsymbol. Bei einem Entwurf fragt Lexware erst nach. Die E-Mail liegt in einem eigenen Rahmen und füllt sich nach und nach. */
 const view = () => `<!doctype html><meta charset="utf-8"><h1>Schmiede Amboss | RE-7</h1><a class="btn" onclick="open_()"><i class="grld-icon grld-icon-email" style="display:block;width:20px;height:20px"></i></a><p>erstellt am 24.12.2026</p>${Array.from({ length: (fake.earlier ?? 0) + (fake.silent ? 0 : sent) }, (_, i) => `<p><a>${i ? 'erneut ' : ''}versendet am 2${i}.12.2026</a></p>`).join('')}<div id="box"></div><script>
 const fake = ${JSON.stringify(fake)};
-const mail = () => { box.innerHTML = fake.noFrame ? '' : '<iframe style="width:900px;height:700px" src="/mail/send/voucherEmail/r-7?v=1&draft=false"></iframe>'; };
+const mail = () => { box.innerHTML = '<iframe style="width:900px;height:700px" src="/mail/send/voucherEmail/r-7?v=1&draft=false"></iframe>'; };
 const open_ = () => { fake.draft ? box.innerHTML = '<div role="dialog"><label><input type="checkbox"' + (fake.asDraft ? ' checked' : '') + '>Als Entwurf senden</label><button>Abbrechen</button><button onclick="mail()">Abschließen &amp; senden</button></div>' : mail(); };
 addEventListener('message', (e) => { box.innerHTML = ''; });
 </script>`;

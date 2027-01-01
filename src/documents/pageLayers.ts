@@ -7,7 +7,7 @@ export interface Layer { source: unknown; mask: boolean; width: number; height: 
 /** `glyphs`: Bildpunkte kleiner Bilder, die ein Programm zu vielen aneinandergereiht hat. */
 export interface PageLayers { layers: Layer[]; glyphs: number }
 
-export const multiply = ([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix => [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
+const multiply = ([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix => [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
 const start: Matrix = [1, 0, 0, 1, 0, 0];
 const isMatrix = (value: unknown): value is Matrix => (Array.isArray(value) || ArrayBuffer.isView(value)) && (value as unknown as number[]).length === 6;
 const black: [number, number, number] = [0, 0, 0];

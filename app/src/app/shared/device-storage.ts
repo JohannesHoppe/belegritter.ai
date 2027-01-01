@@ -1,5 +1,5 @@
 /** Der Gerätespeicher (`localStorage`) oder null, wenn der Browser ihn sperrt: Bei blockierten Websitedaten (Safari „Alle Cookies blockieren“) wirft schon der Zugriff auf `localStorage` einen SecurityError. Die App läuft dann ohne Gerätespeicher weiter. */
-export function deviceStorage(): Storage | null {
+function deviceStorage(): Storage | null {
   try {
     return localStorage;
   } catch {
@@ -20,15 +20,14 @@ export function readStored(key: string): string | null {
   }
 }
 
-/** Schreibt einen Wert in den Gerätespeicher, `null` entfernt ihn. Ein gesperrter oder voller Speicher lässt den Wert nur für diese Sitzung gelten; ein älterer Wert dort wird entfernt, damit er nach dem Neuladen nicht wieder auftaucht. Liefert, ob der Wert im Gerätespeicher steht und so das Neuladen übersteht. */
-export function writeStored(key: string, value: string | null): boolean {
+/** Schreibt einen Wert in den Gerätespeicher, `null` entfernt ihn. Ein gesperrter oder voller Speicher lässt den Wert nur für diese Sitzung gelten; ein älterer Wert dort wird entfernt, damit er nach dem Neuladen nicht wieder auftaucht. */
+export function writeStored(key: string, value: string | null): void {
   const storage = deviceStorage();
   try {
     if (!storage) throw new Error('Gerätespeicher gesperrt');
     if (value === null) storage.removeItem(key);
     else storage.setItem(key, value);
     memory.delete(key);
-    return true;
   } catch {
     memory.set(key, value);
     try {
@@ -36,6 +35,5 @@ export function writeStored(key: string, value: string | null): boolean {
     } catch {
       // Auch Entfernen gesperrt: es bleibt beim Wert im Arbeitsspeicher.
     }
-    return false;
   }
 }

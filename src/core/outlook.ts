@@ -3,7 +3,7 @@ import type { RegularCost } from './regular.ts';
 import { monthsLater } from './taxNotices.ts';
 
 /** Weiter sieht er nicht voraus. */
-export const outlookDays = 365;
+const outlookDays = 365;
 
 export interface Payment { day: string; cents: number; what: string }
 export interface OutlookGiven {
@@ -59,9 +59,12 @@ function days({ next, every }: RegularCost, today: string, end: string): string[
   }
 }
 
+/** So viele Monate zählen für den Schnitt. */
+const usualMonths = 6;
+
 /** Der Schnitt der letzten ganzen Monate. Ein einzelner großer Kauf soll ihn nicht verzerren, deshalb zählt der mittlere Monat. `from` ist der erste bekannte Tag. Liegt dazwischen kein ganzer Monat, weiß er es nicht. */
-export function usualMonth(lines: { date: string; cents: number }[], today: string, from: string, months = 6): number | undefined {
-  const all = Array.from({ length: months }, (_, i) => monthsLater(`${today.slice(0, 7)}-01`, -1 - i).slice(0, 7)).filter((m) => `${m}-01` >= from);
+export function usualMonth(lines: { date: string; cents: number }[], today: string, from: string): number | undefined {
+  const all = Array.from({ length: usualMonths }, (_, i) => monthsLater(`${today.slice(0, 7)}-01`, -1 - i).slice(0, 7)).filter((m) => `${m}-01` >= from);
   const sums = all.map((m) => lines.filter((l) => l.date.startsWith(m)).reduce((sum, l) => sum - l.cents, 0)).sort((a, b) => a - b);
   if (sums.length === 0) return undefined;
   const half = sums.length / 2;

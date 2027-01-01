@@ -321,9 +321,9 @@ function mostSpecific(rules: BookRule[]): BookRule[] {
 
 /** Ohne eigene Umsatzsteuer auf dem Beleg: Der Empfänger führt sie ab. */
 const taxOnRecipient = /§\s?13b|innergemeinschaftlich/i;
-/** Kategorien für Rechnungen ohne Umsatzsteuer, bei denen der Empfänger sie selbst ans Finanzamt meldet. Lexware rechnet sie aus dem Satz und will am Beleg den Steuerbetrag 0. */
 /** Die Steuer auf einen Beleg ohne Umsatzsteuer, die der Empfänger selbst schuldet. */
 export const owedCents = (netCents: number, taxPercent: number): number => Math.round(netCents * taxPercent / 100);
+/** Kategorien für Rechnungen ohne Umsatzsteuer, bei denen der Empfänger sie selbst ans Finanzamt meldet. Lexware rechnet sie aus dem Satz und will am Beleg den Steuerbetrag 0. */
 export const owesTax = (category: string): boolean => /§\s?13b/i.test(category);
 /** § 15 Abs. 1 Nr. 4 UStG. Dass es meist nichts kostet, steht vorn: Sonst liest sich der Betrag wie eine Nachzahlung. */
 const owedByMost = (netCents?: number): string => `Meist kostet dich das nichts: In der Voranmeldung gibst du ${netCents === undefined ? 'sie' : `${euro(owedCents(netCents, owedPercent))} (${owedPercent} %)`} an und ziehst denselben Betrag gleich wieder ab. Das rechnet Lexware für dich, sobald der Beleg in einer Kategorie mit „§ 13b“ im Namen steht.`;

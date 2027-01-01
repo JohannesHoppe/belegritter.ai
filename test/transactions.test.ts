@@ -128,7 +128,6 @@ const line = (id: string, amount: string, more: Partial<Line> = {}): Line => ({ 
 let chosenReason: string | null = null;
 const set = (f: Fake) => { fake = f; clicks = automated = 0; };
 const user = { kind: 'user', device: 'desktop' } as const;
-/** So zeigt Lexware einen Umsatz, von dem noch etwas offen ist. */
 /** Ein ganz zugeordneter Umsatz: Unter der Maus führt er zu den Details. Das Fenster lädt die Zuordnungen nach. */
 const linked = (id: string, parts: string[][], { locked = false, final = false, date = '12.10.2026', amount = '-79,80\u00a0€' } = {}) => {
   const list = parts.map((p) => p.map((t) => `<p>${t}</p>`).join('')).join('');
@@ -144,6 +143,7 @@ const suggested = (id: string, amount: string, inside: string, accept: string) =
 const suggestedVoucher = (number: string, amount = '39,90', note = '') => suggested('a', '-39,90', `<h4>${amount} €</h4><p>${note}</p><p>BELEGNUMMER</p><p>${number}</p>`, `fetch('/zuordnen?nr=${number}')`);
 const suggestedCategory = (category: string, tax: string, accept = "fetch('/neu?zeile='+encodeURIComponent(JSON.stringify({privat:'e'}))).then(() => { d.innerHTML=''; })") => suggested('e', '-18,50', `<p>KATEGORIE</p><p>${category}</p><p>STEUER</p><p>${tax}</p>`, accept);
 const count = (n: number) => `${n} Zuordnung${n === 1 ? '' : 'en'}`;
+/** So zeigt Lexware einen Umsatz, von dem noch etwas offen ist. */
 const partly = (id: string, open: number) => `<div><p onclick="again('${id}',${open})">1 Zuordnung</p><p>noch offen -${(open / 100).toFixed(2).replace('.', ',')}\u00a0€</p></div>`;
 
 test('ein Teil ist privat: erst den Teil buchen, dann den Rest mit seinem Beleg verknüpfen', async () => {

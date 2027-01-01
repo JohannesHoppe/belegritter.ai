@@ -35,13 +35,13 @@ export interface Movements { place: 'bank' | 'cash'; subject: string; lines: (Ba
 export interface Upload { file: string; sha256: string; subject: string; trigger: Trigger; reason: string }
 /** Ein Umsatz, der ohne Beleg eine Kategorie bekommt, ganz oder zum Teil. Dann bleibt `leftCents` offen. */
 export interface Categorized { transaction: BankLine & { id: string }; category: string; partCents?: number; leftCents?: number; subject: string; trigger: Trigger; reason: string }
-/** Ein Umsatz, dessen Zuordnungen gelöst werden. `was` nennt sie so, wie Lexware sie zeigte. */
 /** Ein Kontakt entstand oder bekam neue Angaben. Ohne `id` ist er neu. */
 export interface ContactEdited { contactEdit: { id?: string; name: string; changes: string[]; /** Der Stand davor. Lexware zählt ihn bei jeder Änderung hoch. */ version?: number }; subject: string; trigger: Trigger; reason: string }
 /** Ein Kontakt kam ins Archiv, mit `back` wieder heraus. */
 export interface Archiving { archiving: { id: string; name: string; number: string }; back?: true; subject: string; trigger: Trigger; reason: string }
 /** Ein ausgeblendeter Umsatz zählt in Lexware nicht mehr mit. `back` heißt, er wurde wieder eingeblendet. */
 export interface Hiding { hidden: BankLine & { id: string }; back?: true; subject: string; trigger: Trigger; reason: string }
+/** Ein Umsatz, dessen Zuordnungen gelöst werden. `was` nennt sie so, wie Lexware sie zeigte. */
 export interface Released { released: BankLine & { id: string }; was: string[]; subject: string; trigger: Trigger; reason: string }
 /** Eine Zahlungserinnerung oder Mahnung, die als Entwurf in Lexware liegt. */
 export interface Reminder { invoiceId: string; openCents: number; title?: string; /** Was vorher schon an der Rechnung lag. Nur etwas Neues beweist, dass dieses Schreiben ankam. */ known?: string[]; feeCents?: number; subject: string; trigger: Trigger; reason: string }
@@ -57,7 +57,6 @@ export interface BankFetch { bankAccounts: string[]; subject: string; trigger: T
 export interface Prepared { preparedFor: string; transfer: Transfer; subject: string; trigger: Trigger; reason: string }
 /** Ein Beleg, per E-Mail an den Kunden verschickt, oder die Reklamation einer E-Rechnung beim Lieferanten. */
 export interface Mailed { mail: { id: string; kind: 'invoice' | 'quotation' | 'orderConfirmation' | 'deliveryNote' | 'creditNote' | 'dunning' | 'downPayment' | 'complaint'; to: string[]; subject: string; text: string; /** So oft führte Lexware den Beleg davor schon als verschickt. */ before?: number }; subject: string; trigger: Trigger; reason: string }
-/** Ein Entwurf, abgeschlossen und nicht verschickt. */
 /** `lines`: die Positionen eines Entwurfs, bei einem doppelten Eingangsbeleg (`receipt`) der, der blieb. Lexware kennt ihn danach nicht mehr, hier lässt es sich noch nachlesen. */
 export interface DeletedDocument { deleted: { id: string; kind: string; number: string; lines: string[] }; subject: string; trigger: Trigger; reason: string }
 /** Ein Eintrag, der im Kassenbuch storniert wurde. `why` steht als Grund in Lexware. */
@@ -66,6 +65,7 @@ export interface CashCancelled { cashCancelled: BankLine & { id: string; why: st
 export interface SeriesChanged { seriesChange: { id: string; next?: string }; subject: string; trigger: Trigger; reason: string }
 /** Was der Kunde zu einem Angebot gesagt hat, in Lexware am Angebot eingetragen. */
 export interface QuoteMarked { marked: { id: string; number: string; as: 'accepted' | 'rejected' }; subject: string; trigger: Trigger; reason: string }
+/** Ein Entwurf, abgeschlossen und nicht verschickt. */
 export interface FinishedDraft { finished: { id: string; kind: string }; subject: string; trigger: Trigger; reason: string }
 /** Positionen, Preise oder Rabatt eines Entwurfs, geändert über das Formular. */
 export interface DraftChanged { draftChange: { id: string; kind: 'invoice' | 'quotation'; /** Der Stand davor. Lexware zählt ihn bei jedem Speichern hoch. */ version: number; grossCents: number; beforeCents: number; changes: string[] }; subject: string; trigger: Trigger; reason: string }

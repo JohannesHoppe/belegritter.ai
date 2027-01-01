@@ -17,10 +17,8 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { MatTableModule } from '@angular/material/table';
 import { MatListModule } from '@angular/material/list';
 import { MatIconModule } from '@angular/material/icon';
@@ -87,10 +85,7 @@ const OWN_ARROWS =
   selector: 'ui-data-list',
   imports: [
     NgTemplateOutlet,
-    ReactiveFormsModule,
     MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
     MatTableModule,
     MatListModule,
     MatIconModule,
@@ -280,19 +275,14 @@ export class UiDataList<T> {
   readonly secondaryCols = computed(() => this.cols().filter((c) => c.role() === 'secondary'));
   readonly metaCols = computed(() => this.cols().filter((c) => c.role() === 'meta'));
 
-  /** Zeilen-Aktionen, soweit sie am Telefon sichtbar sind. */
-  readonly phoneActions = computed(() => {
-    const ra = this.rowActions();
-    return ra && ra.phone() ? ra : null;
-  });
-  /** Der Weiter-Pfeil steht nur an bedienbaren Zeilen ohne sichtbare Zeilen-Aktion. */
-  readonly showChevron = computed(() => this.rowClickable() && !this.phoneActions());
+  /** Der Weiter-Pfeil steht nur an bedienbaren Zeilen ohne Zeilen-Aktion. */
+  readonly showChevron = computed(() => this.rowClickable() && !this.rowActions());
   /**
    * Hat die Telefon-Zeile überhaupt eine rechte Seite? Ein leerer Meta-Slot kostet Material sonst
    * Platz, und der Name der Zeile wird gekürzt, obwohl rechts nichts steht.
    */
   readonly hasMeta = computed(
-    () => this.metaCols().length > 0 || this.showChevron() || !!this.phoneActions(),
+    () => this.metaCols().length > 0 || this.showChevron() || !!this.rowActions(),
   );
 
   readonly trackFn: TrackByFunction<T> = (_index, item) => this.track()(item);

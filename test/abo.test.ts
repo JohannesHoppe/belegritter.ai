@@ -6,7 +6,7 @@ import { Subscription } from '../src/server/subscription.ts';
 const env: Env = { STRIPE_KEY: 'geheim-fuer-den-test', PRICE_MONTH: 'monatspreis', PRICE_YEAR: 'jahrespreis', TAX_RATE: 'neunzehn', PORTAL: 'https://portal.example.com/' };
 const at = (date: string) => Date.parse(date) / 1000;
 type Status = 'active' | 'past_due' | 'canceled' | 'incomplete';
-interface Sold { installation: string; price: string; status: Status; from: string; to: string }
+interface Sold { installation: string; status: Status; from: string; to: string }
 
 /** Ein nachgestelltes Stripe: Wer bezahlt, hat danach ein Abo mit der Nummer seiner Installation. */
 function fakeStripe() {
@@ -42,7 +42,7 @@ test('vom Testende bis zur Verlängerung: bestellen, bezahlen, weiterarbeiten, k
   subscription.ordered();
   await subscription.refresh();
   assert.ok(subscription.over, 'die Bezahlseite nur zu öffnen, reicht nicht');
-  sold.push({ installation, price: 'monatspreis', status: 'active', from: '2027-02-01T10:00:00Z', to: '2027-03-01T10:00:00Z' });
+  sold.push({ installation, status: 'active', from: '2027-02-01T10:00:00Z', to: '2027-03-01T10:00:00Z' });
   await subscription.refresh();
   assert.equal(subscription.state?.kind, 'paid');
 
@@ -86,7 +86,7 @@ test('nimmt nur echte Nummern an und verrät bei einer Störung nichts', async (
 
 test('wartet schon ein Abo auf seine Zahlung, kommt kein zweites dazu', async () => {
   const { get, sold, asked } = fakeStripe();
-  sold.push({ installation: id, price: 'monatspreis', status: 'past_due', from: '2027-03-01T10:00:00Z', to: '2027-04-01T10:00:00Z' });
+  sold.push({ installation: id, status: 'past_due', from: '2027-03-01T10:00:00Z', to: '2027-04-01T10:00:00Z' });
   assert.equal((await visit(`/monat?id=${id}`, get)).headers.get('location'), env.PORTAL);
   assert.ok(!asked.some((a) => a.path.includes('checkout')));
   sold[0]!.status = 'canceled';

@@ -1,7 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { MailSignedOut, requestTokens, unreachable, type GoogleApp, type Tokens } from './googleSignIn.ts';
 
-export interface Attachment { mailId: string; name: string; bytes: number; read(): Promise<Uint8Array> }
+export interface Attachment { name: string; bytes: number; read(): Promise<Uint8Array> }
 export interface Mail { id: string; attachments: Attachment[] }
 /** So viel braucht die Suche von einem Postfach. Ein anderes als Gmail kann dasselbe anbieten. */
 export interface Mailbox { find(query: string, most: number): Promise<string[]>; open(id: string): Promise<Mail> }
@@ -39,7 +39,7 @@ export class Gmail implements Mailbox {
     const parts = (part: Part): Part[] => [part, ...(part.parts ?? []).flatMap(parts)];
     return {
       id, attachments: (payload ? parts(payload) : []).flatMap(({ filename, body }) => (filename && body ? [{
-        mailId: id, name: filename, bytes: body.size ?? 0,
+        name: filename, bytes: body.size ?? 0,
         read: async () => decode(body.data ?? (body.attachmentId ? (await this.#get<{ data?: string }>(`/${encodeURIComponent(id)}/attachments/${encodeURIComponent(body.attachmentId)}`)).data ?? '' : '')),
       }] : [])),
     };

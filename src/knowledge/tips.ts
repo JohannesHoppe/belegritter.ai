@@ -1,7 +1,7 @@
 import type { TopicName } from './topics.ts';
 
 /** Ein Hinweis, wenn etwas zum ersten Mal gebucht wird. Er kommt genau einmal, mehr dazu steht im Thema. */
-export interface Tip { topic: TopicName; when: RegExp; text: string }
+interface Tip { topic: TopicName; when: RegExp; text: string }
 
 export const tips: readonly Tip[] = [
   { topic: 'firmenwagen', when: /Pkw|Fahrzeug|Kfz/i, text: 'Das war unser erster Beleg zu einem Fahrzeug. Fährst du mit einem Firmenwagen auch privat, wird ein Teil versteuert: im Monat 1 % des Neupreises oder genau nach Fahrtenbuch. Bei einem günstigen Gebrauchten ist oft das Fahrtenbuch besser, bei reinen Elektroautos zählt nur ein Teil des Preises. Besprich das bitte mit deinem Steuerberater.' },

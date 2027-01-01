@@ -231,12 +231,11 @@ test('private Abbuchung: nur ohne Beleg, nur nach einer Regel, die Privates mein
 
 test('Die Zahlung zu einem Dollar-Beleg wartet, bis er gebucht ist, und ein fehlender Kurs verdeckt nichts', async () => {
   const unchecked: Entry = { id: 'd', type: 'purchaseinvoice', status: 'unchecked', name: 'Dragonsoft', created: '2026-10-06', grossCents: 2000 };
-  const pay = (text: string) => line(text);
   const entries = await payables([unchecked], inTexts(() => dollarInvoice), 'Elektro Ritterberg', async () => 1869);
-  const [manual] = markManual(assignPayments([pay(paypal('06.10.2026', -1900, 'Dragonsoft'))], entries), entries);
+  const [manual] = markManual(assignPayments([line(paypal('06.10.2026', -1900, 'Dragonsoft'))], entries), entries);
   assert.ok(manual?.kind === 'vouchers' && !manual.sure && manual.manual && /sobald der Beleg gebucht ist/.test(manual.message));
   const withoutRate = await payables([unchecked], inTexts(() => dollarInvoice), 'Elektro Ritterberg', async () => undefined);
-  const later = assignPayments([{ ...pay(paypal('06.10.2026', -1900, 'Dragonsoft')), date: '2027-03-20' }], withoutRate)[0]!;
+  const later = assignPayments([{ ...line(paypal('06.10.2026', -1900, 'Dragonsoft')), date: '2027-03-20' }], withoutRate)[0]!;
   assert.ok(later.kind === 'none' && later.missing, later.message);
 });
 

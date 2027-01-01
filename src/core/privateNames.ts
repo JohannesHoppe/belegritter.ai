@@ -10,7 +10,7 @@ const alone = /^(?:hof|holz|bau|lager|stadt|shop|store|kita|dienst)$/iu;
 const titles = /(?<!\p{L})(?:Dr|Prof|Dipl|Ing|Mag|med|dent|vet|jur|rer|nat|phil|habil|Herrn?|Frau|geb)(?!\p{L})\.?(?:-\p{L}+\.?)?/gu;
 
 const words = (name: string) => name.replace(/,/g, ' ').split(/\s+/).filter(Boolean);
-export const looksLikeCompany = (name: string): boolean => form.test(name) || words(name).some((w) => kind.test(w) || alone.test(w));
+const looksLikeCompany = (name: string): boolean => form.test(name) || words(name).some((w) => kind.test(w) || alone.test(w));
 
 /** Ob ein Name von einem Beleg oder vom Konto nach einem Menschen aussieht: zwei bis vier großgeschriebene Wörter und nichts, was auf einen Betrieb deutet. Bei einem Paar steht hinter dem „und“ noch der gemeinsame Nachname. */
 export const looksLikePerson = (name: string): boolean => {

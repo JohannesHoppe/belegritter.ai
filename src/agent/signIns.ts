@@ -3,7 +3,7 @@ import { isStale, knownIn, leaveChatGpt, renewChatGpt, signInToChatGpt, type Kno
 import { signInToOpenRouter } from './openRouterSignIn.ts';
 import type { CloudId } from './providers.ts';
 
-export interface SignIn {
+interface SignIn {
   /** Zurück kommt der Zugang, der wie ein Schlüssel gespeichert wird. */
   enter: (open: OpenPage, options: SignInOptions & { known?: KnownToOpenAi | undefined }) => Promise<string>;
   /** Fehlt, wenn der Zugang nicht abläuft. */

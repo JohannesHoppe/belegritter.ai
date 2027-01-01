@@ -12,7 +12,7 @@ test('Zeichenliste und Entschlüsselung einer Zeile', () => {
   const steps = [3, 3, 0, 3, 4, 1];
   const scores = new Float32Array(steps.length * 5);
   steps.forEach((c, i) => { scores[i * 5 + c] = 1; });
-  assert.deepEqual(decodeLine(scores, steps.length, 5, characters), { text: 'ää !', confidence: 1 });
+  assert.equal(decodeLine(scores, steps.length, 5, characters), 'ää !');
 });
 
 test('Zeilen werden gefunden, auch schiefe, und Flecken ignoriert', () => {

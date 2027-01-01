@@ -343,8 +343,6 @@ export class Live {
   /** Ob gerade nichts Neues beginnen darf. */
   get busy(): boolean { return this.#busy || this.#paused; }
   get paused(): boolean { return this.#paused; }
-  /** Ob gerade eine Antwort aus dem Netz ausbleibt. */
-  get awaiting(): boolean { return this.#awaited.size > 0; }
   get stopping(): boolean { return this.#stopping; }
   /** Vor jedem Schritt, der etwas Neues anfängt. */
   mayContinue(): void { if (this.#stopping) throw new Stopped(); }
@@ -406,7 +404,6 @@ const readings: [RegExp, string][] = [
   [/^\/contacts/, 'Ich sehe in den Kontakten nach.'],
 ];
 
-/** Dieselbe Schnittstelle, aber jeder Aufruf erscheint als Schritt. */
 /** Zeigt jede Anfrage und hält Aussetzer aus. Lesen lässt sich immer wiederholen, Schreibendes nur, wenn es diesen Rechner nie verlassen hat. */
 export function watchedApi(api: Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'>, live: Live): Pick<PublicApi, 'get' | 'put' | 'post' | 'download' | 'upload' | 'attach'> {
   const read = <T>(ask: () => Promise<T>) => live.steadily(ask, troubleIn);

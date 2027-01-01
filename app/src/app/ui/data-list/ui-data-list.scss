@@ -42,7 +42,7 @@
 // ganzen Überschuss auf; die übrigen bleiben einzeilig so breit wie ihr Inhalt und rücken als Gruppe
 // an die Zeilen-Aktion heran. Das `nowrap` gehört dazu: ohne es schrumpfen sie auf ihr längstes Wort
 // und brechen mehrzeilig um. Darunter verteilt die Tabelle wie gewohnt und darf umbrechen: dort ist
-// die Zeile knapp, nicht zu weit. Eine Spalte mit eigener `width` behält sie (Inline-Angabe am `th`).
+// die Zeile knapp, nicht zu weit.
 @media (min-width: 1440px) {
   .dl-table th.dl-primary-col,
   .dl-table td.dl-primary {

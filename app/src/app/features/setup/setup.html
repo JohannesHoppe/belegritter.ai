@@ -352,29 +352,25 @@
             </form>
           }
           @if (!connection.setup()?.waiting) {
-            <ng-container [ngTemplateOutlet]="practice" />
+            <section class="setup-practice" aria-labelledby="practice-title">
+              <h2 id="practice-title">Erst einmal ausprobieren?</h2>
+              <p>
+                Im Übungsbetrieb ist alles erfunden. Du redest mit dem Belegritter wie später auch,
+                brauchst kein Lexware-Konto und kannst nichts falsch machen.
+              </p>
+              <button
+                type="button"
+                matButton="outlined"
+                [disabled]="connection.pending()"
+                data-testid="setup-practice"
+                (click)="connection.practise()"
+              >
+                Übungsbetrieb öffnen
+              </button>
+            </section>
           }
         </ui-page>
       }
     }
   }
 }
-
-<ng-template #practice>
-  <section class="setup-practice" aria-labelledby="practice-title">
-    <h2 id="practice-title">Erst einmal ausprobieren?</h2>
-    <p>
-      Im Übungsbetrieb ist alles erfunden. Du redest mit dem Belegritter wie später auch, brauchst
-      kein Lexware-Konto und kannst nichts falsch machen.
-    </p>
-    <button
-      type="button"
-      matButton="outlined"
-      [disabled]="connection.pending()"
-      data-testid="setup-practice"
-      (click)="connection.practise()"
-    >
-      Übungsbetrieb öffnen
-    </button>
-  </section>
-</ng-template>

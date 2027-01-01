@@ -4,7 +4,7 @@ import { outlook, usualMonth, type OutlookGiven } from '../src/core/outlook.ts';
 
 const today = '2026-10-15';
 const given = (more: Partial<OutlookGiven> = {}): OutlookGiven => ({ today, cents: 100_000, due: [], regular: [], otherMonthly: 0, income: [], ...more });
-const rent = { name: 'Miete', cents: 40_000, every: 1 as const, last: '2026-10-01', next: '2026-11-01', ids: [] };
+const rent = { name: 'Miete', cents: 40_000, every: 1 as const, next: '2026-11-01', ids: [] };
 
 test('das Geld reicht bis zum Tag vor der Abbuchung, die nicht mehr geht', () => {
   assert.deepEqual(outlook(given({ regular: [rent] })), { until: '2026-12-31', next: 'Miete' });

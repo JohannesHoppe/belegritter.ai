@@ -19,8 +19,6 @@ export class UiCol {
   readonly label = input<string>('');
   readonly role = input<UiColRole>('default');
   readonly align = input<'start' | 'end'>('start');
-  /** CSS-Breite der Desktop-Spalte, z. B. '8rem'; leer = automatisch. */
-  readonly width = input<string>('');
   readonly template = inject<TemplateRef<unknown>>(TemplateRef);
 }
 
@@ -36,12 +34,9 @@ export class UiRowLead {
 /**
  * Zeilen-Aktionen einer `ui-data-list`: `<ng-template uiRowActions let-item>`.
  * Am Telefon stehen sie neben einer bedienbaren Zeile und in einer Anzeige-Zeile, am Desktop in der
- * letzten Spalte. `phone` = false blendet
- * sie am Telefon aus; eine bedienbare Zeile zeigt dort dann den Weiter-Pfeil, und die Aktionen
- * liegen in der Unterseite oder im Sheet, das der Zeilen-Tipp öffnet.
+ * letzten Spalte.
  */
 @Directive({ selector: 'ng-template[uiRowActions]' })
 export class UiRowActions {
   readonly template = inject<TemplateRef<unknown>>(TemplateRef);
-  readonly phone = input<boolean>(true);
 }

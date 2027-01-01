@@ -31,7 +31,7 @@ export interface TransferRule extends Base { type: 'transfer'; when: Condition; 
 export type Rule = BookRule | AskRule | ExpectRule | TransferRule;
 
 /** Was im Verwendungszweck einer Regel in geschweiften Klammern stehen darf. */
-export const placeholderNames = ['Monat', 'Jahr', 'Vormonat', 'Jahr des Vormonats', 'Belegnummer', 'Belegdatum', 'Lieferant', 'Steuernummer'] as const as readonly string[];
+const placeholderNames = ['Monat', 'Jahr', 'Vormonat', 'Jahr des Vormonats', 'Belegnummer', 'Belegdatum', 'Lieferant', 'Steuernummer'] as const as readonly string[];
 
 export const plain = (text: string) => text.normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
 

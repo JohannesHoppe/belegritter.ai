@@ -12,7 +12,7 @@ export async function newPhoneAccess(): Promise<PhoneAccess> {
   const pair = await newPair(true);
   return { token: randomText(), secret: toText(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))), shared: pair.shared, phones: [] };
 }
-export const roomOf = (token: string): string => createHash('sha256').update(token).digest('base64url');
+const roomOf = (token: string): string => createHash('sha256').update(token).digest('base64url');
 
 /** Der QR-Code gilt für ein Handy und nur kurz. */
 const pairingMs = 5 * 60_000, maxTries = 5;

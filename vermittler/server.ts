@@ -98,7 +98,7 @@ export function lineOf(address: string): string {
 interface Line { rooms: number; streams: number; held: number }
 interface Room { computer: Stream; phones: Map<string, Stream> }
 /** Ein Ereignis für den Rechner: Welches Handy meldet sich, und was schickt es. */
-export interface FromPhone { session: string; packet?: string; gone?: true }
+interface FromPhone { session: string; packet?: string; gone?: true }
 
 export function relay({ origin, beat = beatMs, addressHeader, limits }: { /** Die Adresse der Handy-Oberfläche. Nur ihr erlaubt der Browser, die Antworten zu lesen. */ origin?: string; beat?: number; /** In dieser Kopfzeile nennt ein vorgeschalteter Dienst die echte Adresse. Nur setzen, wenn allein er den Vermittler erreicht, denn sonst kann sie jeder fälschen. */ addressHeader?: string; limits?: Partial<Limits> } = {}): Server {
   const max = { ...usual, ...limits }, rooms = new Map<string, Room>(), lines = new Map<string, Line>();

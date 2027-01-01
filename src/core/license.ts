@@ -15,7 +15,7 @@ export interface License {
 export type Telling = 'week' | 'day' | 'over';
 export type LicenseState = { kind: 'trial'; daysLeft: number; /** Erst kurz vor dem Ende spricht der Belegritter davon. */ remind: boolean } | { kind: 'paid' } | { kind: 'over'; paidBefore: boolean };
 
-export const trialDays = 30;
+const trialDays = 30;
 const remindDays = 7;
 /** So lange geht es nach dem letzten bezahlten Tag weiter. Ohne Internet oder bei einer verspäteten Abbuchung soll niemand mitten in der Arbeit stehen. */
 const graceDays = 7;

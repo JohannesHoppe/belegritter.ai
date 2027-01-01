@@ -1,5 +1,5 @@
 /** Eine Anleitung: in welcher Lage der Assistent welche Werkzeuge in welcher Reihenfolge nimmt. Werkzeuge stehen in „…“ und müssen im Katalog vorkommen. */
-export interface Guide { when: string; then: string }
+interface Guide { when: string; then: string }
 
 /**
  * Hilfen für den Assistenten, keine Sperren: Was Pflicht ist, erzwingt der Code.
