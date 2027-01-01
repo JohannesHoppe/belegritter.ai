@@ -24,7 +24,8 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | Befehl | Was läuft |
 |---|---|
 | `npm run typecheck` | strenge Typprüfung |
-| `npm test` | alles ohne Lexware: Einheiten, SQLite, HTTP, PDF und Scans |
+| `npm test` | alles ohne Lexware: Einheiten, SQLite, HTTP, PDF und Scans. Höchstens zwei Browser laufen zugleich, daneben alles, was keinen braucht (`scripts/tests.ts`). Einzelne Dateien: `npm test -- test/abo.test.ts` |
+| `npm run test:betroffen` | beim Arbeiten: nur die Testdateien, die von den Änderungen seit dem letzten Commit abhängen, mit `-- main` seit einem anderen Stand. Ersetzt `npm test` vor dem Commit nicht |
 | `npm run pruefen` | Trennzeichen, unsichtbare Zeichen, umschriebene Umlaute und feste Zeilenumbrüche in Texten; dazu offensichtliche Geheimnisse und private Daten in allen Dateien, die ins Repo gehören; dazu die eigene Sperrliste `private/sperrliste.txt` |
 | `npm run test:assistent` | Wählt ein echtes Modell zu Sätzen aus dem Alltag das richtige Werkzeug mit den richtigen Feldern, und lässt es sich von Anweisungen in fremdem Text nicht beeinflussen? Vor jeder Änderung an Werkzeugen oder Anleitungen laufen lassen. Braucht `BELEGRITTER_KI`, `BELEGRITTER_KI_SCHLUESSEL` und kostet einige Cent. |
 | `npm run test:desktop` | Liest die Desktop-Anwendung einen Kassenbon, und hält die Abschottung auch unter Electron? Braucht Electron und die Modelle |
@@ -118,6 +119,7 @@ Für fremde Rechner:
 - **Erfundene Daten.** Keine echten Belege, Namen, Beträge oder Kennungen, auch nicht gekürzt oder verfremdet.
 - **Gespielte Modelle antworten nur, was der Test vorgibt.** Ein Aufruf ohne vorgegebene Antwort lässt den Test scheitern.
 - **`npm test` spricht nicht mit dem Internet.** Jeder Versuch scheitert (`test/noInternet.ts`). Nur die Tests mit eigenem Befehl erreichen das Testkonto.
+- **Kurze Fristen in `npm test`.** Viele Tests prüfen, was geschieht, wenn in Lexware etwas ausbleibt. Auf die nachgebauten Seiten wartet der Browser dabei kürzer als in der Anwendung (`test/shortWaits.ts`), sonst bestünde der Lauf vor allem aus Warten. Am Testkonto gelten die vollen Fristen.
 - **Feste Uhrzeit, fester Zufall.** Kein Warten auf Verdacht, sondern auf ein Ereignis. Dieselbe Regel gilt für die Automation der Lexware-Oberfläche ([`CLAUDE.md`](../CLAUDE.md#code-und-doku)).
 - **Jeder behobene Fehler bekommt einen Test,** der ohne die Behebung scheitert.
 - **Abdeckung:** `npm test` durchläuft 88 % der Zweige (`node --test --experimental-test-coverage`, 25.12.2026). Sie sinkt nicht. Die Zahl sagt nur, was gelaufen ist, nicht, was geprüft ist.
