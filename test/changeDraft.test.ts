@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import type { ItemsWish } from '../src/core/applyItems.ts';
 import { positionsTotal } from '../src/core/changeItems.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { changeDraft, planDraftChange, type DraftChange } from '../src/lexware/changeDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 interface Row { name: string; quantity: number; unit: string; price: number; percent: number; tax: number }
 interface Reduction { kind: 'Prozent' | 'Betrag'; value: number }
 interface State { rows: Row[]; reduction: Reduction | null }
 /** `limps`: Das Formular nimmt Mengen nicht an. `other`: Es zeigt etwas anderes als die Public API. `mute`: Speichern bewirkt nichts. `more`: Beim Speichern ändert sich auch der Schlusstext. */
 interface Fake { limps?: boolean; /** Um so viele Cent verrechnet es sich. */ sum?: number; other?: boolean; mute?: boolean; more?: boolean }
-let browser: OpenBrowser, dir: string, page: Page, state: State, fake: Fake = {}, version = 1, remark = 'Danke!', status = 'draft';
+let browser: TestBrowser, page: Page, state: State, fake: Fake = {}, version = 1, remark = 'Danke!', status = 'draft';
 
 /** Das Formular, soweit Belegritter es anfasst. Wie in Lexware nimmt es die Art des Rabatts erst an, wenn ein Wert dasteht. */
 const form = () => `<!doctype html><meta charset="utf-8"><body><h1>Angebot bearbeiten</h1><div id="rows"></div><div id="reduction"></div><div><p>Gesamtbetrag</p><p data-testid="formated-amount" id="total"></p></div><button data-testid="add-article-button">Position</button><button data-testid="total_discount-button">Gesamtrabatt</button><button data-testid="update-voucher-button">Zwischenspeichern</button><script>
@@ -59,8 +56,7 @@ by('update-voucher-button').onclick = () => fetch('/gespeichert', { method: 'POS
 </script>`;
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     // Nur das Speichern zählt. Der Browser schickt unter Last gelegentlich selbst etwas ohne Inhalt.
@@ -71,7 +67,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: form() });
   });
 });
-after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+after(() => browser?.close());
 
 const api = { get: async () => {
   const { rows, reduction } = state, discount = reduction ? (reduction.kind === 'Prozent' ? { percent: reduction.value } : { cents: reduction.value * 100 }) : {};

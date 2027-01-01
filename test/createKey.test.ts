@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { openBrowser } from '../src/browser.ts';
 import { createKey, type KeyStep, type Terms } from '../src/lexware/createKey.ts';
+import { openTestBrowser } from './fixtures/testBrowser.ts';
 
 const secret = 'erfunden.Abc123_def456.ghi789-erfunden0123456789'; // prüfung-ausnahme: erfundener Schlüssel
 /** Die Seite wie im Testkonto gesehen am 26.12.2026. */
@@ -16,9 +13,8 @@ const keyPage = `<!doctype html><meta charset="utf-8"><button onclick="d.hidden 
 <input name="connectionName"><label><input type="checkbox" name="confirmTermsAndConditions">Hiermit stimme ich den <a href="https://agb.lexware.de/erfunden" target="_blank">Nutzungsbedingungen zur Verwendung von API-Schlüsseln</a> zu.</label><button type="submit">API-Schlüssel erstellen</button></form></template>`;
 
 test('Schlüssel holen: anmelden, vorbereiten, zustimmen lassen und ablesen', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const browser = await openTestBrowser();
+  t.after(() => browser.close());
   let signedIn = false, version = keyPage, broken = false;
   await browser.context.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url()), html = (body: string) => route.fulfill({ contentType: 'text/html', body });

@@ -1,8 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import type { Reports } from '@protocol';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { connect, find, get, mount, settle, type } from '../../testing';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { Binder } from './binder';
 import { ReportsPage } from './reports';
@@ -17,19 +16,15 @@ const base: Reports = {
 };
 
 describe('Berichte', () => {
-  beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
   afterEach(() => document.body.replaceChildren());
 
   it('zeigt offene Rechnungen sofort, den Monat auf Wunsch und die Rücklage nach Eingabe', async () => {
-    const { http, events } = connect('read');
+    const { http, serve } = connect('read');
     const answer = (reports: Reports) => {
-      events.send({ type: 'changed', what: ['reports'] });
-      http.expectOne({ method: 'GET', url: '/api/reports' }).flush(reports);
+      serve('reports', reports);
     };
     answer(base);
-    const fixture = TestBed.createComponent(ReportsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(ReportsPage);
     expect(get('invoices-total').textContent).toMatch(/150,00.€ aus 2 Rechnungen/);
     expect(get('invoices').textContent).toContain('10 Tage überfällig');
 
@@ -79,15 +74,12 @@ describe('Berichte', () => {
     // Ändern darf Belegritter hier nichts, also startet auch der Export nicht.
     expect(get<HTMLButtonElement>('month-export').disabled).toBe(true);
 
-    const percent = get<HTMLInputElement>('percent');
-    percent.value = '150';
-    percent.dispatchEvent(new Event('input'));
+    type('percent', '150');
     get('percent-save').click();
     await settle(fixture);
     http.expectNone({ method: 'POST', url: '/api/reports' });
     expect(document.body.textContent).toContain('Bitte eine ganze Zahl von 0 bis 99.');
-    percent.value = '30';
-    percent.dispatchEvent(new Event('input'));
+    type('percent', '30');
     get('percent-save').click();
     const saved = await vi.waitFor(() => http.expectOne({ method: 'POST', url: '/api/reports' }));
     expect(saved.request.body).toEqual({ incomeTaxPercent: 30 });
@@ -110,16 +102,13 @@ describe('Berichte', () => {
   });
 
   it('ein schon hinterlegter Steuersatz steht im Feld, auch wenn der Bericht später kommt', async () => {
-    const { http, events } = connect('read');
+    const { http, serve } = connect('read');
     const toast = vi.spyOn(TestBed.inject(UiToast), 'error');
-    const fixture = TestBed.createComponent(ReportsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(ReportsPage);
     get('view-month').click();
     await settle(fixture);
     const none = { count: 0, grossCents: 0, taxCents: 0 };
-    events.send({ type: 'changed', what: ['reports'] });
-    http.expectOne({ method: 'GET', url: '/api/reports' }).flush({
+    serve('reports', {
       ...base,
       month: {
         month: '2026-11',
@@ -144,21 +133,16 @@ describe('Berichte', () => {
   });
 
   it('nur ansehen: Entwerfen und Erinnern sind gesperrt', async () => {
-    const { http, events } = connect('read');
+    const { serve } = connect('read');
     const [late] = base.invoices;
-    events.send({ type: 'changed', what: ['reports'] });
-    http
-      .expectOne({ method: 'GET', url: '/api/reports' })
-      .flush({ ...base, invoices: [{ ...late, reminder: 'possible' }] });
-    const fixture = TestBed.createComponent(ReportsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    serve('reports', { ...base, invoices: [{ ...late, reminder: 'possible' }] });
+    await mount(ReportsPage);
     expect(get<HTMLButtonElement>('sales-new').disabled).toBe(true);
     expect(get<HTMLButtonElement>('invoice-remind').disabled).toBe(true);
   });
 
   it('der Export für den Steuerberater beginnt im Gespräch', async () => {
-    const { http, events } = connect('work');
+    const { http, serve } = connect('work');
     const none = { count: 0, grossCents: 0, taxCents: 0 };
     const month = {
       month: '2026-11',
@@ -169,11 +153,8 @@ describe('Berichte', () => {
       ignored: { unchecked: 0, draft: 0, voided: 0 },
       todos: [],
     };
-    events.send({ type: 'changed', what: ['reports'] });
-    http.expectOne({ method: 'GET', url: '/api/reports' }).flush({ ...base, month });
-    const fixture = TestBed.createComponent(ReportsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    serve('reports', { ...base, month });
+    const fixture = await mount(ReportsPage);
     get('view-month').click();
     await settle(fixture);
     get('month-export').click();
@@ -183,24 +164,18 @@ describe('Berichte', () => {
   });
 
   it('legt eine Belegmappe an und nennt, was darin fehlt', async () => {
-    const { http, events } = connect('read');
+    const { http, serve } = connect('read');
     const answer = (reports: Reports) => {
-      events.send({ type: 'changed', what: ['reports'] });
-      http.expectOne({ method: 'GET', url: '/api/reports' }).flush(reports);
+      serve('reports', reports);
     };
     answer({ ...base, months: ['2026-11', '2026-02', '2025-12'] });
-    const fixture = TestBed.createComponent(ReportsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(ReportsPage);
     get('view-binder').click();
     await settle(fixture);
-    const category = get<HTMLInputElement>('binder-category');
-    category.value = 'a ';
-    category.dispatchEvent(new Event('input'));
+    type('binder-category', 'a ');
     get('job-collectBinder').click();
     http.expectNone('/api/jobs');
-    category.value = ' Bewirtung ';
-    category.dispatchEvent(new Event('input'));
+    type('binder-category', ' Bewirtung ');
     get('job-collectBinder').click();
     const job = http.expectOne('/api/jobs');
     expect(job.request.body).toEqual({
@@ -232,9 +207,7 @@ describe('Berichte', () => {
     };
     events.send({ type: 'changed', what: ['reports'] });
     answer('possible');
-    const fixture = TestBed.createComponent(ReportsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(ReportsPage);
     get('invoice-remind').click();
     http.expectOne({ method: 'POST', url: '/api/reminders/r1' }).flush(null);
     await settle(fixture);
@@ -245,12 +218,9 @@ describe('Berichte', () => {
   });
 
   it('eine halbe Kategorie hält die Mappe mit Einnahmen nicht auf, denn dort gibt es keine', async () => {
-    const { http, events } = connect('read');
-    events.send({ type: 'changed', what: ['reports'] });
-    http.expectOne({ method: 'GET', url: '/api/reports' }).flush(base);
-    const fixture = TestBed.createComponent(Binder);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const { http, serve } = connect('read');
+    serve('reports', base);
+    const fixture = await mount(Binder);
     const { form, kind } = fixture.componentInstance;
     form.controls.category.setValue('a');
     get('job-collectBinder').click();

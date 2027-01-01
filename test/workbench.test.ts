@@ -7,24 +7,14 @@ import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
 import { bakery } from '../testdaten/betriebe/baeckerei.ts';
 import { bill, type Business } from '../src/practice/business.ts';
 import { Live } from '../src/server/live.ts';
-import { openPractice } from '../src/server/practice.ts';
+import { practise } from './fixtures/practise.ts';
 import type { Job, LiveEvent } from '../src/server/protocol.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 
 const user = { kind: 'user', device: 'desktop' } as const;
 
-async function open(t: TestContext, business?: Business) {
-  const live = new Live();
-  const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0, ...(business ? { business } : {}),
-  });
-  let closed = false;
-  const close = async () => { if (!closed) { closed = true; await practice.close(); } };
-  t.after(close);
-  await practice.workbench.start();
-  return { live, workbench: practice.workbench, close };
-}
+const open = (t: TestContext, business?: Business) => practise(t, business ? { business } : {});
 
 /** Hält an, sobald der genannte Schritt beginnt, also nach dem Ja und vor dem Schreiben. */
 function stopAt(live: Live, text: RegExp): () => void {

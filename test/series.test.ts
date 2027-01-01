@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { createSeries, planSeries } from '../src/lexware/series.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
-let browser: OpenBrowser, dir: string, page: Page, made: object[] = [], asks = false, status = 'open', keepsAuto = false;
+let browser: TestBrowser, page: Page, made: object[] = [], asks = false, status = 'open', keepsAuto = false;
 const invoice = () => ({ voucherStatus: status, voucherNumber: 'RE-7', address: { contactId: 'k1', name: 'Burg Zinne' }, shippingConditions: { shippingType: 'serviceperiod' }, lineItems: [{ type: 'custom', name: 'Wartung', quantity: 1, lineItemAmount: 90 }], totalPrice: { currency: 'EUR', totalGrossAmount: 107.1 } });
 const api = { get: async <T>(path: string): Promise<T> => {
   if (path === '/invoices/r1') return invoice() as T;
@@ -28,8 +25,7 @@ el('#save').onclick = () => { if (${asks}) el('#drawer').hidden = false; else se
 el('#without').onclick = send;
 </script>`;
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     // Auch der Browser selbst kann etwas schicken. Gespeichert wird nur, was die Seite absendet.
@@ -39,10 +35,7 @@ before(async () => {
     return route.fulfill({ body: '' });
   });
 });
-after(async () => {
-  await browser?.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+after(() => browser?.close());
 const order = { today: '2026-12-26', trigger: { kind: 'user', device: 'desktop' }, waitMs: 2000 } as const;
 
 test('legt die Vorlage an, die nur Entwürfe erzeugt, und dieselbe kein zweites Mal', async () => {

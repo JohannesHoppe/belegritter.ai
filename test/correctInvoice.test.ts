@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { cancelInvoice, draftFollowUp, viewInvoice, whyNotCancel, whyNotCredit, type Follow } from '../src/lexware/correctInvoice.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 interface Fake { status?: string; introduction?: string; openAmount?: number; version?: number; related?: object[]; items?: { paymentItemType: string; amount: number }[]; rates?: number[]; taxType?: string; /** Lexware nennt im Fenster einen Grund und storniert nicht. */ refuses?: boolean; /** Das Fenster schließt, storniert ist aber nichts. */ silent?: boolean; /** Auf der Seite ist eine andere Rechnung zu sehen. */ other?: boolean; /** So antwortet die API auf einen neuen Entwurf. */ post?: () => { id: string }; draftTotal?: number }
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, cancelled: string[] = [], posted: { path: string; body: Record<string, unknown> }[] = [], watched: Logbook, pendingThen: number[] = [];
+let browser: TestBrowser, page: Page, fake: Fake = {}, cancelled: string[] = [], posted: { path: string; body: Record<string, unknown> }[] = [], watched: Logbook, pendingThen: number[] = [];
 
 /** Belegansicht mit dem Menü „Weitere Aktionen“. Das Storno liegt in einem eigenen Rahmen, wie in Lexware. */
 const view = () => `<!doctype html><meta charset="utf-8"><h1>Schmiede Amboss | ${fake.other ? 'RE-8' : 'RE-7'}</h1><a class="btn" onclick="menu.hidden = false"><i tooltip="Weitere Aktionen" class="grld-icon" style="display:block;width:20px;height:20px"></i></a>
@@ -23,8 +20,7 @@ const reversal = () => `<!doctype html><meta charset="utf-8"><div role="dialog">
 const go = async () => { await fetch('/storno?' + encodeURIComponent(document.querySelector('input').value)); ${fake.refuses ? "no.textContent = 'Der weitergeführte Beleg GS-1 muss zuerst gelöscht oder storniert werden.'" : "parent.postMessage('zu', '*')"}; };</script>`;
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     const { pathname, search } = new URL(route.request().url());
@@ -32,10 +28,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.includes('/reversal/') ? reversal() : view() });
   });
 });
-after(async () => {
-  await browser?.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+after(() => browser?.close());
 
 const user = { kind: 'user', device: 'desktop' } as const;
 function setUp(next: Fake = {}, logbook = new Logbook(':memory:')) {

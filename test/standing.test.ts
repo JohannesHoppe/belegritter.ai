@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { openBrowser } from '../src/browser.ts';
 import { firstAfter, type StandingWish } from '../src/core/standing.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { draftStanding, planStanding } from '../src/lexware/standingDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser } from './fixtures/testBrowser.ts';
 
 const today = '2026-12-25';
 
@@ -47,9 +44,8 @@ save.onclick = () => parent.postMessage([s.value, b.value, i.innerText, d.value,
 </script>`;
 
 test('Dauerbeleg: Maske ausfüllen, zeigen, nach dem Ja als Entwurf speichern und nachsehen', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const browser = await openTestBrowser();
+  t.after(() => browser.close());
   const rows: string[][] = [], saved: string[][] = [];
   const pendingAtSave: number[] = [];
   let lost = false, editor = editorPage(), change = (row: string[]) => row;

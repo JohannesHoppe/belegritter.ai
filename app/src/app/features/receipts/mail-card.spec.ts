@@ -1,16 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import type { MailSetup } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, mount, settle } from '../../testing';
 import { MailCard } from './mail-card';
 
 async function render(mail: MailSetup, stage: 'work' | 'practice' = 'work') {
-  const { http, events } = connect(stage);
-  events.send({ type: 'changed', what: ['mail'] });
-  http.expectOne('/api/mail').flush(mail);
-  const fixture = TestBed.createComponent(MailCard);
-  document.body.append(fixture.nativeElement);
-  await settle(fixture);
+  const { http, serve } = connect(stage);
+  serve('mail', mail);
+  const fixture = await mount(MailCard);
   return { http, fixture, settle: () => settle(fixture) };
 }
 describe('Dein Postfach', () => {

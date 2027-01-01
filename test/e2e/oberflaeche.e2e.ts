@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import { exportForAdvisor } from '../../src/lexware/advisorExport.ts';
 import { fetchFromBank } from '../../src/lexware/bankSync.ts';
 import { bwaPeriod, downloadBwa } from '../../src/lexware/bwa.ts';
@@ -14,12 +13,12 @@ import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { previewMail, sendMail } from '../../src/lexware/sendSales.ts';
 import { prepareTransfer } from '../../src/lexware/prepareTransfer.ts';
 import { draftStanding, type StandingPlan } from '../../src/lexware/standingDraft.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
 import { readPdfText } from '../../src/documents/pdfText.ts';
-import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { inventedIban } from '../../testdaten/belege.ts';
-import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestWindow } from '../fixtures/realWorkbench.ts';
 
 /** Vor jedem ändernden Klick steht ein Eintrag im Logbuch. Dieses hier nimmt keinen an, also kommt es nie zum Klick. Nur fehlende Übungsdaten legt ein eigenes, echtes an. */
 class LastClick extends Error {}
@@ -54,11 +53,7 @@ async function voucherOver(gross: number, number: string): Promise<string> {
 
 before(async () => {
   api = await openTestAccount();
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  page.on('response', (response) => { if (/\.js(\?|$)/.test(response.url())) scripts.push(response.text().catch(() => '')); });
-  await checkAccount(page, await testAccount(api));
+  ({ page, close } = await openTestWindow(api, (page) => page.on('response', (response) => { if (/\.js(\?|$)/.test(response.url())) scripts.push(response.text().catch(() => '')); })));
 });
 after(async () => {
   await close();

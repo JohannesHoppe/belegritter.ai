@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { TaxInfo } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, settle, type } from '../../testing';
 import { TaxPlan } from './tax-plan';
 
 const info: TaxInfo = {
@@ -33,11 +33,6 @@ async function open(answer = info) {
   document.body.append(fixture.nativeElement);
   http.expectOne({ method: 'GET', url: '/api/taxes' }).flush(answer);
   await settle(fixture);
-  const type = (id: string, value: string) => {
-    const field = get<HTMLInputElement>(id);
-    field.value = value;
-    field.dispatchEvent(new Event('input'));
-  };
   const value = (id: string) => get<HTMLInputElement>(id).value;
   return { http, fixture, type, value };
 }

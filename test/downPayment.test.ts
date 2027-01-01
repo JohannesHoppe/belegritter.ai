@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { createClosing, createDownPayment, openProjects, planClosing, planDownPayment, projectsWithDownPayments, type Project } from '../src/lexware/downPayment.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 /** Ein kleines Lexware: ein Angebot, seine Abschläge und das Formular dazu. */
 interface Down { id: string; voucherStatus: string; gross: number }
@@ -54,7 +51,7 @@ test('lehnt ab, was Lexware nicht kann oder was nicht passt', async () => {
   invoice = undefined; downs = [];
 });
 
-let browser: OpenBrowser, dir: string, page: Page;
+let browser: TestBrowser, page: Page;
 /** Wie das Formular in Lexware: Beträge rechnet es erst nach dem Verlassen des Feldes aus. */
 const form = (type: string, free: boolean) => `<!doctype html><meta charset="utf-8"><h1>Rechnung erstellen</h1><input name="address.name"><div role="listbox"></div><input name="customerNo" value="${free ? '' : '10009'}">
 ${type === 'Invoice' ? `<p>Gesamtbetrag</p><p>5.950,00 €</p><p>Forderungsbetrag</p><p>${((595000 - downs.reduce((s, d) => s + d.gross, 0) + off) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €</p>` : '<input name="netPrice"><p>Gesamtbetrag</p><p id="sum">0,00 €</p>'}<button id="save">Zwischenspeichern</button><script>
@@ -64,8 +61,7 @@ if (el('[name=netPrice]')) el('[name=netPrice]').onchange = (e) => { gross = Mat
 el('#save').onclick = () => fetch('/save', { method: 'POST', body: String(gross) });
 </script>`;
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', async (route) => {
     const request = route.request();
@@ -77,10 +73,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: form(closing ? 'Invoice' : 'DownPaymentInvoice', free) });
   });
 });
-after(async () => {
-  await browser?.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+after(() => browser?.close());
 // Was hinter dem „#“ steht, kommt beim Server nicht an. Deshalb sagt der Test, welches Formular er meint.
 let closing = false, free = false;
 const order = { trigger: { kind: 'user', device: 'desktop' }, today: '2026-12-25', waitMs: 1500 } as const;

@@ -1,7 +1,6 @@
-import { TestBed } from '@angular/core/testing';
 import type { AiChoices, AssistantSetup } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, mount, settle, type } from '../../testing';
 import { AssistantCard } from './assistant-card';
 
 const ON: AssistantSetup = {
@@ -65,19 +64,10 @@ const CHOICES: AiChoices = {
   ],
   local: [],
 };
-const type = (id: string, text: string) => {
-  const field = get<HTMLInputElement>(id);
-  field.value = text;
-  field.dispatchEvent(new Event('input'));
-};
-
 async function render(setup: AssistantSetup) {
-  const { http, events } = connect('work');
-  events.send({ type: 'changed', what: ['assistant'] });
-  http.expectOne('/api/assistant').flush(setup);
-  const fixture = TestBed.createComponent(AssistantCard);
-  document.body.append(fixture.nativeElement);
-  await settle(fixture);
+  const { http, serve } = connect('work');
+  serve('assistant', setup);
+  const fixture = await mount(AssistantCard);
   return { http, settle: () => settle(fixture) };
 }
 

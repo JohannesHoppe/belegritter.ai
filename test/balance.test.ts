@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { compareBalance, type Balance, type Moved } from '../src/core/balance.ts';
 import { readBalances } from '../src/lexware/balances.ts';
 import { openLexware } from '../src/lexware/transactions.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 const flat = (texts: string[]) => texts.join(' ').replace(/\s+/g, ' ');
 
@@ -30,7 +27,7 @@ test('bei einer Abweichung nennt er den wahrscheinlichsten Grund', () => {
   assert.match(why([], -77, { ...bank, account: 'Kasse', cash: true }), /fehlt ein Eintrag über -0,77 €/);
 });
 
-let browser: OpenBrowser, dir: string, page: Page, old = false;
+let browser: TestBrowser, page: Page, old = false;
 const accounts: [string, string, string, string, string][] = [['1200', 'Forderungen', '0,00 €S', '1,00 €', ''], ...Array.from({ length: 40 }, (_, i): [string, string, string, string, string] => [String(3000 + i), `Konto ${i}`, '0,00 €S', '0,00 €', '']), ['1600', 'Kasse', '500,00 €S', '460,10 €', ''], ['1801', 'Burgbank', '20,00 €H', '', '1.218,00 €']];
 /** Wie Lexware zeichnet die Liste nur die Zeilen, die man gerade sieht. */
 const list = () => `<!doctype html><meta charset="utf-8"><h1>Summen- und Saldenliste</h1><div class="MuiDataGrid-virtualScroller" style="height:200px;overflow:auto"><div id="all" style="position:relative;height:${accounts.length * 50}px"></div></div><script>
@@ -43,8 +40,7 @@ const sheet = (number: string) => {
 };
 const asked: string[] = [];
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     const { pathname, searchParams } = new URL(route.request().url()), number = /item\/(\d+)$/.exec(pathname)?.[1];
@@ -52,10 +48,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: old ? '<h1>Dashboard</h1>' : number ? sheet(number) : list() });
   });
 });
-after(async () => {
-  await browser?.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+after(() => browser?.close());
 
 test('liest Bank und Kasse aus der langen Saldenliste, Schulden im Minus', async () => {
   assert.deepEqual(await readBalances(page, '2026-11', ['Burgbank', 'Neues Konto']), [

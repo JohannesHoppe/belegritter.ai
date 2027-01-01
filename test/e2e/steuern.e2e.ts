@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import type { BankLine } from '../../src/core/bankFile.ts';
 import { privateCash } from '../../src/core/cash.ts';
 import { taxes, taxOf, type Tax } from '../../src/core/withoutReceipt.ts';
-import { assignCategory, checkAccount, importTransactions, readAssignments, readTransactions } from '../../src/lexware/transactions.ts';
-import { parseSettings } from '../../src/settings.ts';
+import { assignCategory, importTransactions, readAssignments, readTransactions } from '../../src/lexware/transactions.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestWindow } from '../fixtures/realWorkbench.ts';
 
 /** Eingelesene Umsätze im Testkonto. Ans Finanzamt geht dabei nichts, gebucht wird nur die erfundene Abbuchung. */
 const run = String(Date.now()).slice(-7), trigger = { kind: 'user', device: 'desktop' } as const, kinds = Object.keys(taxes) as Tax[];
@@ -16,10 +15,7 @@ const logbook = new Logbook(':memory:');
 let page: Page, close = async () => {};
 
 before(async () => {
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, await testAccount(await openTestAccount()));
+  ({ page, close } = await openTestWindow(await openTestAccount()));
   const lines: BankLine[] = kinds.map((kind, i) => ({ date: '2026-12-10', name: `Finanzamt Musterstadt ${run}`, purpose: `${taxes[kind].name} ${kind}${run}`, cents: -(1000 + i) }));
   const imported = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', lines, trigger });
   assert.equal(imported.outcome, 'done', imported.detail);

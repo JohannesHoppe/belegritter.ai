@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { finishDraft, viewDraft, type Lack } from '../src/lexware/finishDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 /** `main`: was auf dem großen Knopf steht. `box`, `later` und `checklist` sind die Einwände, die Lexware vorher zeigt. */
 interface Fake { main?: 'Abschließen + speichern' | 'Per E-Mail senden'; box?: boolean; later?: boolean; checklist?: boolean; gross?: number; stuck?: boolean; /** Lexware weiß erst später, ob Angaben fehlen, oder sagt es gar nicht. */ answer?: 'late' | 'failed' }
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, pressed: string[] = [];
+let browser: TestBrowser, page: Page, fake: Fake = {}, pressed: string[] = [];
 
 const form = () => `<!doctype html><meta charset="utf-8"><style>button { text-transform: uppercase }</style><h1>Rechnung bearbeiten</h1><button onclick="tell('Vorschau'); setTimeout(${fake.checklist ? 'list' : 'preview'}, 300)">Weiter zur Vorschau</button><div id="box"></div><script>
 const tell = (what) => fetch('/gedrueckt?' + encodeURIComponent(what)), words = ['Abschließen + speichern', 'Per E-Mail senden', 'Abschließen + drucken'], main = ${JSON.stringify(fake.main ?? 'Abschließen + speichern')};
@@ -22,8 +19,7 @@ const preview = () => { box.innerHTML = '<button>Entwurf speichern</button>' + e
 </script>`;
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     const { pathname, search } = new URL(route.request().url());
@@ -32,7 +28,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: form() });
   });
 });
-after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+after(() => browser?.close());
 
 const save = 'Abschließen + speichern';
 function setUp(next: Fake = {}) {

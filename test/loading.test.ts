@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openBrowser } from '../src/browser.ts';
 import { answered, hasRows } from '../src/lexware/loading.ts';
+import { openTestBrowser } from './fixtures/testBrowser.ts';
 
 /** Eine Liste wie in Lexware: erst graue Flächen, nach `ms` die Zeilen oder nichts. Nebenbei fragt die Seite ohne Ende etwas ab. */
 const list = (ms: number, rows: string) => `<h1>Liste</h1><div id="l"><span class="MuiSkeleton-root" style="display:block;width:50px;height:9px"></span></div><button><span role="progressbar" style="display:block;width:9px;height:9px"></span></button>
 <script>setInterval(() => fetch('/immer'), 50); setTimeout(() => { l.innerHTML = '${rows}'; }, ${ms}); setTimeout(() => fetch('/gesucht'), 300);</script>`;
 
 test('wartet auf Zeilen und auf eine bestimmte Auskunft, auch wenn die Seite ständig etwas abfragt', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: false, profileDir: dir });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const browser = await openTestBrowser();
+  t.after(() => browser.close());
   const page = browser.context.pages()[0]!;
   let html = '', status = 200;
   await page.route('**/*', (r) => (new URL(r.request().url()).pathname === '/' ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }) : r.fulfill({ status, body: '' })));

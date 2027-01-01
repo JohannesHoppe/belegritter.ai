@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { importTransactions } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
@@ -25,14 +24,10 @@ before(async () => {
     type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: `KZ${i + 1}-${run}`, voucherDate: at, dueDate: at, totalGrossAmount: amount, totalTaxAmount: 0, taxType: 'gross', useCollectiveContact: true, contactName: `Schreibstube ${run}`,
     voucherItems: [{ amount, taxAmount: 0, taxRatePercent: 0, categoryId }],
   })).id);
-  ({ workbench, close } = await openRealWorkbench(api, logbook, async (page) => {
-    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger: { kind: 'user', device: 'desktop' }, lines: [
-      { date: '2026-12-15', name, purpose: `Anzahlung ${number}`, cents: firstCents }, { date: '2026-12-22', name, purpose: 'Rest', cents: grossCents - firstCents },
-      { date: '2026-12-16', name: card, purpose: 'Abrechnung', cents: -7500 },
-    ] });
-    assert.equal(outcome, 'done', detail);
-  }));
-  await workbench.begin({ job: 'readTransactions' });
+  ({ workbench, close } = await openRealWorkbench(api, logbook, [
+    { date: '2026-12-15', name, purpose: `Anzahlung ${number}`, cents: firstCents }, { date: '2026-12-22', name, purpose: 'Rest', cents: grossCents - firstCents },
+    { date: '2026-12-16', name: card, purpose: 'Abrechnung', cents: -7500 },
+  ]));
 });
 after(async () => { await close(); logbook.close(); });
 

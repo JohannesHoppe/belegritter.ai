@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { doubledContacts, planArchive, type ContactCard } from '../src/core/doubledContacts.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { archiveContact, countDocuments, readContactCards } from '../src/lexware/contacts.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 const card = (number: string, name: string, more: Partial<ContactCard> = {}): ContactCard => ({ id: `c${number}`, number, name, listed: name, roles: ['vendor'], person: false, archived: false, ...more });
 const groups = (...cards: ContactCard[]) => doubledContacts(cards).map((g) => g.map((c) => c.number));
@@ -31,14 +28,13 @@ test('es bleibt der mit den meisten Belegen, sonst der ältere, und keine Rolle 
 });
 
 interface Row { id: string; name: string; number: number; archived: boolean }
-let browser: OpenBrowser, dir: string, page: Page, rows: Row[] = [], watched: Logbook, clicks: string[] = [], ignore = false;
+let browser: TestBrowser, page: Page, rows: Row[] = [], watched: Logbook, clicks: string[] = [], ignore = false;
 const html = (archived: boolean) => `<!doctype html><meta charset="utf-8"><h1>Kontakte</h1><button onclick="location.reload()">Filter</button><div id="bar"></div><table><thead><tr><td><input type="checkbox"></td></tr></thead><tbody id="list"></tbody></table>
 <script>const rows = ${JSON.stringify(rows.filter((r) => r.archived === archived))};
 const act = () => fetch('/tun?nr=' + [...document.querySelectorAll('tbody tr')].filter((r) => r.querySelector('input').checked).map((r) => r.dataset.nr).join());
 setTimeout(() => { list.innerHTML = rows.map((r) => '<tr data-nr="' + r.number + '"><td><input type="checkbox" onchange="bar.hidden = false; bar.innerHTML = \\'<button aria-label=${archived ? 'Wiederherstellen' : 'Archivieren'} onclick=act()></button><button aria-label=Löschen></button>\\'"></td><td>' + r.number + '</td><td>' + r.name + '</td></tr>').join(''); }, 300);</script>`;
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
@@ -50,7 +46,7 @@ before(async () => {
     return route.fulfill({ body: '' });
   });
 });
-after(async () => { await browser?.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+after(() => browser?.close());
 
 const listed = (r: Row) => ({ id: r.id, archived: r.archived, company: { name: r.name }, roles: { vendor: { number: r.number } } });
 const api = { get: async <T>(path: string): Promise<T> => (path.startsWith('/voucherlist') ? { totalElements: path.includes('contactId=a&') ? 2 : 0 } : path.startsWith('/contacts?') ? { content: rows.map(listed), last: true } : listed(rows.find((r) => path === `/contacts/${r.id}`)!)) as T };

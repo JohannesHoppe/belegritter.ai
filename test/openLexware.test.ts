@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { openBrowser } from '../src/browser.ts';
 import { NotSignedIn, openLexware, readCash } from '../src/lexware/transactions.ts';
+import { openTestBrowser } from './fixtures/testBrowser.ts';
 
 /** Wie ein Captcha bei Lexware aussieht, hat noch niemand gesehen. Nachgestellt ist nur, dass die Seite außer dem Rahmen eines bekannten Anbieters nichts zeigt. */
 const frame = (style = '') => `<iframe src="https://captcha.beispiel.invalid/frage" style="width:300px;height:80px;${style}"></iframe>`;
 
 test('ohne eröffnetes Kassenbuch sagt er das und drückt den Knopf zum Eröffnen nicht', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: false, profileDir: dir });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const browser = await openTestBrowser();
+  t.after(() => browser.close());
   let pressed = false;
   await browser.context.route('**/*', (route) => {
     pressed ||= route.request().url().endsWith('/eroeffnen');
@@ -22,8 +19,8 @@ test('ohne eröffnetes Kassenbuch sagt er das und drückt den Knopf zum Eröffne
 });
 
 test('Captcha: Er hält an und bittet den Nutzer, statt etwas zu drücken; unsichtbar auf einer gewöhnlichen Seite stört es nicht', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: false, profileDir: dir });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const browser = await openTestBrowser();
+  t.after(() => browser.close());
   const pages: Record<string, string> = { '/captcha': frame(), '/gewoehnlich': `<h1>Umsätze</h1>${frame('display:none')}`, '/fremd': `<p>Wartung</p>${frame('display:none')}` };
   const asked: string[] = [];
   await browser.context.route('**/*', (route) => {

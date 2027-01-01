@@ -12,12 +12,11 @@ const ON: PhoneSetup = {
 };
 
 async function show(setup: PhoneSetup) {
-  const { http, events } = connect('work');
+  const { http, serve } = connect('work');
   const fixture = TestBed.createComponent(PhoneCard);
   document.body.append(fixture.nativeElement as HTMLElement);
   const now = async (next: PhoneSetup) => {
-    events.send({ type: 'changed', what: ['phones'] });
-    http.expectOne('/api/phones').flush(next);
+    serve('phones', next);
     await settle(fixture);
   };
   await now(setup);

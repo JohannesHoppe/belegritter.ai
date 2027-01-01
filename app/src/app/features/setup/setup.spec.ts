@@ -7,7 +7,7 @@ import type { AiChoices, AssistantSetup, BusinessInfo, Setup } from '@protocol';
 import { App } from '../../app';
 import { EVENT_SOURCE } from '../../data/api';
 import { LOOK_AGAIN_MS, RESTART } from '../../data/connection';
-import { FakeEvents, find, get, settle } from '../../testing';
+import { FakeEvents, find, get, settle, type } from '../../testing';
 import { provideUiIcons } from '../../ui/icons';
 
 const ON: AssistantSetup = {
@@ -83,9 +83,7 @@ async function start(setup: Setup, assistant: AssistantSetup = ON, business: Bus
   const enter = async (key: string) => {
     find('setup-by-hand')?.click();
     await fixture.whenStable();
-    const field = get<HTMLInputElement>('setup-key');
-    field.value = key;
-    field.dispatchEvent(new Event('input'));
+    type('setup-key', key);
     get('setup-connect').click();
     await fixture.whenStable();
   };
@@ -182,9 +180,7 @@ describe('Einrichtung', () => {
     await fixture.whenStable();
     expect(get('setup-ai').textContent).toContain('in Frankreich');
     expect(find('assistant-model')).toBeNull();
-    const field = get<HTMLInputElement>('assistant-key');
-    field.value = 'erfundener-schluessel';
-    field.dispatchEvent(new Event('input'));
+    type('assistant-key', 'erfundener-schluessel');
     get('setup-ai-next').click();
     http.expectOne({ method: 'POST', url: '/api/assistant' }).flush(ON);
     await settle(fixture);
@@ -234,9 +230,7 @@ describe('Einrichtung', () => {
     get('trade-friseur').click();
     get('trade-laden').click();
     get('trade-laden').click();
-    const text = get<HTMLTextAreaElement>('business-text');
-    text.value = ' Ich vermiete zwei Stühle. ';
-    text.dispatchEvent(new Event('input'));
+    type('business-text', ' Ich vermiete zwei Stühle. ');
     await fixture.whenStable();
     get('setup-business-next').click();
     const told = { trades: ['friseur'], text: 'Ich vermiete zwei Stühle.' };
@@ -283,9 +277,7 @@ describe('Einrichtung', () => {
     // Eine andere KI darf es genauso sein.
     get('provider-mistral').click();
     await settle(fixture);
-    const key = get<HTMLInputElement>('assistant-key');
-    key.value = 'sk-1234567890';
-    key.dispatchEvent(new Event('input'));
+    type('assistant-key', 'sk-1234567890');
     get('setup-ai-next').click();
     http.expectOne({ method: 'POST', url: '/api/assistant' }).flush(ON);
     await settle(fixture);

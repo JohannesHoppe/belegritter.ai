@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, mount, settle } from '../../testing';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { ChatInput } from './chat-input';
 
@@ -37,11 +36,8 @@ describe('Mikrofon', () => {
         decodeAudioData = async () => ({ getChannelData: () => Float32Array.of(0, 1, -2) });
       },
     );
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http } = connect('work');
-    const fixture = TestBed.createComponent(ChatInput);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(ChatInput);
     return { http, fixture, track };
   }
 
@@ -87,11 +83,8 @@ describe('Mikrofon', () => {
   });
 
   it('fehlt dem Browser das Mikrofon, fehlt auch der Knopf', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     connect('work');
-    const fixture = TestBed.createComponent(ChatInput);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    await mount(ChatInput);
     expect(find('chat-microphone')).toBeNull();
   });
 });

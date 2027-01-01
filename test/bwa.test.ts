@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
-import { openBrowser } from '../src/browser.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
 import { saveBwa } from '../src/flow/saveBwa.ts';
 import { bwaPeriod } from '../src/lexware/bwa.ts';
 import { textPdf } from '../src/documents/textPdf.ts';
+import { openTestBrowser } from './fixtures/testBrowser.ts';
 
 /** Die Seite wie in Lexware: Der Kalender bleibt nach der Wahl offen oder schließt sich (`closes`), und das PDF öffnet sich in einem neuen Tab. Es liegt als Blob bereit, denn eine Adresse zum Speichern ginge an der Umleitung vorbei ins Netz. */
 const pageHtml = (closes = false) => `<!doctype html><meta charset="utf-8"><h1>Betriebswirtschaftliche Auswertung</h1><input placeholder="Zeitraum wählen" readonly value="Dezember 2026"><button aria-label="PDF herunterladen">Download</button><div id="c"></div><script>
@@ -20,9 +19,8 @@ document.querySelector('[aria-label^=PDF]').onclick = () => fetch('/druck?zeit='
 </script>`;
 
 test('BWA: Zeitraum wählen, als Datei speichern und nachlesen, ob sie stimmt', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const browser = await openTestBrowser();
+  t.after(() => browser.close());
   let wrong = false, body = pageHtml();
   await browser.context.route('**/*', (route) => {
     const url = new URL(route.request().url());
@@ -30,7 +28,7 @@ test('BWA: Zeitraum wählen, als Datei speichern und nachlesen, ob sie stimmt', 
     const label = wrong ? 'Mai 2020' : url.searchParams.get('zeit')!;
     return route.fulfill({ contentType: 'application/pdf', body: Buffer.from(textPdf([`Basis-BWA | ${label}`, 'Summe der Betriebsausgaben 1.239,90 € - - 1.239,90 €', 'Vorläufiges betriebliches Ergebnis -1.239,90 € - -'])) });
   });
-  const page = browser.context.pages()[0]!, folder = join(dir, 'auswertungen');
+  const page = browser.context.pages()[0]!, folder = join(browser.dir, 'auswertungen');
   const save = (from: string, to: string) => saveBwa(page, bwaPeriod({ from, to })!, { folder, readFile: (file) => readDocument(file, 'ohne-modelle') });
   const quarter = await save('2025-07', '2025-09');
   assert.equal(quarter.label, '3. Quartal 2025');

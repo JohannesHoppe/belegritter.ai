@@ -2,13 +2,12 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { importTransactions } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
 
-const run = String(Date.now()).slice(-7), trigger = { kind: 'user', device: 'desktop' } as const, logbook = new Logbook(':memory:');
+const run = String(Date.now()).slice(-7), logbook = new Logbook(':memory:');
 const shop = `Marktplatz ${run}`, at = '2026-12-10T12:00:00.000+01:00', cents = 10_000 + Number(run.slice(-4));
 let api: PublicApi, workbench: Workbench, close = async () => {};
 const sales: string[] = [];
@@ -35,13 +34,9 @@ before(async () => {
   const category = (await api.get<{ id: string; name: string }[]>('/posting-categories')).find((c) => c.name === 'Telekommunikation')!.id;
   await api.post('/vouchers', { type: 'purchaseinvoice', voucherStatus: 'open', voucherNumber: `GB-${run}`, voucherDate: at, dueDate: at, totalGrossAmount: 11.9, totalTaxAmount: 1.9, taxType: 'gross', useCollectiveContact: true, voucherItems: [{ amount: 11.9, taxAmount: 1.9, taxRatePercent: 19, categoryId: category }] });
   fee = `GB-${run}`;
-  ({ workbench, close } = await openRealWorkbench(api, logbook, async (page) => {
-    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger, lines: [
-      { date: '2026-12-15', name: shop, purpose: 'Payout Stripe', cents: 2 * cents + 1 - 535 }, { date: '2026-12-16', name: shop, purpose: 'Payout Etsy', cents: cents + 2 - 2000 - 1190 },
-    ] });
-    assert.equal(outcome, 'done', detail);
-  }));
-  await workbench.begin({ job: 'readTransactions' });
+  ({ workbench, close } = await openRealWorkbench(api, logbook, [
+    { date: '2026-12-15', name: shop, purpose: 'Payout Stripe', cents: 2 * cents + 1 - 535 }, { date: '2026-12-16', name: shop, purpose: 'Payout Etsy', cents: cents + 2 - 2000 - 1190 },
+  ]));
 });
 after(async () => { await close(); logbook.close(); });
 

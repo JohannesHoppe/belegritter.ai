@@ -1,8 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import type { Step } from '@protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { RUNNING, connect, get, settle } from '../testing';
+import { connect, get, mount, RUNNING, settle } from '../testing';
 import { LiveAnnouncer } from './live-announcer';
 import { Shell } from './shell';
 
@@ -10,7 +9,6 @@ describe('Rahmen', () => {
   afterEach(() => document.body.replaceChildren());
 
   it('sagt in der Kopfzeile, wenn die Verbindung weg ist', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { events } = connect('work');
     const fixture = TestBed.createComponent(Shell);
     document.body.append(fixture.nativeElement);
@@ -27,11 +25,8 @@ describe('Rahmen', () => {
     ['work', 'Nur ansehen', false],
     ['read', 'Arbeiten lassen', true],
   ] as const)('hat bei %s genau einen Schalter: %s', async (stage, label, bar) => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     connect(stage);
-    const fixture = TestBed.createComponent(Shell);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    await mount(Shell);
     const switches = document.querySelectorAll('[data-testid="mode-switch"]');
     expect(switches.length).toBe(1);
     expect(switches[0]?.textContent).toContain(label);

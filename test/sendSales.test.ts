@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { mailedBefore, previewMail, sendMail, type MailPreview } from '../src/lexware/sendSales.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 interface Fake { /** Eine Mahnung ist immer ein Entwurf, aber Lexware fragt vor dem Fenster nicht nach. */ dunning?: boolean; draft?: boolean; subject?: string; to?: string[]; version?: number; status?: string; /** So oft ging der Beleg schon hinaus. */ earlier?: number; /** Das Fenster schließt, am Beleg erscheint aber nichts. */ silent?: boolean; /** Das Fenster bleibt offen. */ stuck?: boolean; /** Hat jemand „Als Entwurf senden“ angehakt? */ asDraft?: boolean; noFrame?: boolean }
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, sent = 0, watched: Logbook, pendingAtSend: number[] = [];
+let browser: TestBrowser, page: Page, fake: Fake = {}, sent = 0, watched: Logbook, pendingAtSend: number[] = [];
 
 /** Belegansicht mit Briefsymbol. Bei einem Entwurf fragt Lexware erst nach. Die E-Mail liegt in einem eigenen Rahmen und füllt sich nach und nach. */
 const view = () => `<!doctype html><meta charset="utf-8"><h1>Schmiede Amboss | RE-7</h1><a class="btn" onclick="open_()"><i class="grld-icon grld-icon-email" style="display:block;width:20px;height:20px"></i></a><p>erstellt am 24.12.2026</p>${Array.from({ length: (fake.earlier ?? 0) + (fake.silent ? 0 : sent) }, (_, i) => `<p><a>${i ? 'erneut ' : ''}versendet am 2${i}.12.2026</a></p>`).join('')}<div id="box"></div><script>
@@ -30,8 +27,7 @@ Viele Grüße</textarea><textarea aria-label="Signatur"></textarea><ul id="files
 <script>setTimeout(() => { document.querySelector('[aria-label=Betreff]').value = ${JSON.stringify(fake.subject ?? 'Rechnung RE-7')}; files.innerHTML = '<li><p>Rechnung_RE-7.pdf</p></li>'; }, 700);</script>`;
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url());
@@ -39,10 +35,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/mail/') ? mail() : view() });
   });
 });
-after(async () => {
-  await browser?.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+after(() => browser?.close());
 
 const user = { kind: 'user', device: 'desktop' } as const, order = { id: 'r-7', kind: 'invoice' } as const;
 function setUp(next: Fake = {}, logbook = new Logbook(':memory:')) {

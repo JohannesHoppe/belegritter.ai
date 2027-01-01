@@ -12,6 +12,7 @@ import { checkAccount, NotSignedIn, readAssignments, readTransactions, releaseTr
 import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
+import { openTestWindow } from '../fixtures/realWorkbench.ts';
 
 const run = String(Date.now()).slice(-7);
 type Voucher = Record<string, unknown> & { voucherStatus: string; version: number; voucherNumber: string };
@@ -93,10 +94,8 @@ test('D5: ein festgeschriebener Beleg bleibt, wie er ist, und danach geht es wei
 });
 
 test('D5: eine festgeschriebene Zuordnung wird nicht storniert', async (t) => {
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  t.after(() => browser.close());
-  const page = browser.context.pages()[0]!, logbook = new Logbook(':memory:');
-  await checkAccount(page, await testAccount(api));
+  const { page, close } = await openTestWindow(api), logbook = new Logbook(':memory:');
+  t.after(close);
   const find = async () => (await readTransactions(page)).find((x) => x.name.startsWith('Siegelwachs') && x.date === '2026-01-14');
   const transaction = await find();
   assert.ok(transaction, missing);

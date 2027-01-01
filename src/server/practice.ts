@@ -31,7 +31,7 @@ import { Workbench } from './workbench.ts';
 /** Für die Entwicklung: ein anderer erfundener Betrieb aus einer Datei. Nutzer üben immer mit demselben. */
 export const practiceBusiness = async (file: string | undefined): Promise<Business> => (file ? JSON.parse(await readFile(file, 'utf8')) as Business : electrician);
 
-export interface Practice { workbench: Workbench; chat: Chat; about: AboutStore; close(): Promise<void> }
+export interface Practice { workbench: Workbench; chat: Chat; about: AboutStore; /** Hier liegen die Belege der Übung. */ directory: string; close(): Promise<void> }
 
 /** Feste Kurse, erfunden wie alles hier. */
 const euroFor: Record<string, number> = { USD: 0.93, CHF: 1.06, GBP: 1.15 };
@@ -65,7 +65,7 @@ export async function openPractice({ business = electrician, live, visible, mode
   const hints = new RhythmStore(':memory:');
   const chat = new Chat({ hints, about, store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today, get assistant() { return minds.assistant; }, get mind() { return minds.name; }, goOn: () => minds.goOn?.() });
   return {
-    workbench, chat, about,
+    workbench, chat, about, directory,
     async close() {
       await window.close();
       live.forget();

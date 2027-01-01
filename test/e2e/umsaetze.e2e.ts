@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import { assignPayments, type Assignment, type Payable } from '../../src/core/assignPayment.ts';
 import { applyPrivateRules, privateAccount } from '../../src/core/privatePayments.ts';
 import { feeAccount, isFee } from '../../src/core/withoutReceipt.ts';
@@ -12,11 +11,11 @@ import type { BankLine } from '../../src/core/bankFile.ts';
 import { payables } from '../../src/flow/payables.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { readEntries } from '../../src/lexware/readBooks.ts';
-import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
+import { assignCategory, assignTransaction, enterCash, importTransactions, readAssignments, readCash, readTransactions, releaseTransaction, type Transaction } from '../../src/lexware/transactions.ts';
 import { inEuro } from '../../src/rates/ecb.ts';
-import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestWindow } from '../fixtures/realWorkbench.ts';
 
 const run = String(Date.now()).slice(-7);
 const trigger = { kind: 'user', device: 'desktop' } as const;
@@ -60,10 +59,7 @@ const paid = async (key: string) => (await api.get<{ voucherStatus: string }>(`/
 
 before(async () => {
   api = await openTestAccount();
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, await testAccount(api));
+  ({ page, close } = await openTestWindow(api));
   await voucher('E1', name(1), '2026-12-01', 39.9);
   await voucher('E2a', name(2), '2026-12-01', 30);
   await voucher('E2b', name(2), '2026-12-02', 40);

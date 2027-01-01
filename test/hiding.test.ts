@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { findDoubles } from '../src/core/doubled.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { hideTransaction, readHidden, readTransactions, resolveMovements, showAgain, type Transaction } from '../src/lexware/transactions.ts';
@@ -12,6 +8,7 @@ import { Logbook } from '../src/storage/logbook.ts';
 import { Live } from '../src/server/live.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 const row = (id: string, state: Transaction['state'], more: Partial<Transaction> = {}): Transaction => ({ id, state, account: 'Burgbank', date: '2026-12-22', name: 'Kistenwerk', purpose: 'Miete', cents: -4711, ...more });
 const pairs = (rows: Transaction[], loose = false) => findDoubles(rows, loose).doubles.map((d) => `${d.hide.id}<${d.keep.id}`);
@@ -27,7 +24,7 @@ test('doppelt ist nur, was auf demselben Konto mit gleichem Tag, Betrag und Name
 });
 
 type Fake = { rows: (Transaction & { hidden?: true })[]; /** Lexware tut nichts. */ ignore?: boolean; /** So lange zeigt der Filter noch die Zeilen von vorher. */ stale?: number; /** Wie beim Lexware Geschäftskonto. */ without?: boolean; /** Beim wievielten Laden der Seite Lexware einen Vorschlag macht. */ suggestAt?: number; note?: string };
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake = { rows: [] }, watched: Logbook, clicks: string[] = [];
+let browser: TestBrowser, page: Page, fake: Fake = { rows: [] }, watched: Logbook, clicks: string[] = [];
 const html = () => `<!doctype html><meta charset="utf-8"><h1>Finanzen</h1><button onclick="tab='open';draw(true);setTimeout(draw, ${fake.stale ?? 0})">Umsätze zuordnen<span>2</span></button><button>Alle Umsätze</button>
 <div role="combobox" aria-labelledby="transaction-type-label" onclick="list.hidden=false">Umsatztyp wählen</div><div id="list" hidden><div role="option" onclick="list.hidden=true;setTimeout(() => { tab='hidden';draw(); }, ${fake.stale ?? 0})">Ausgeblendete Umsätze</div></div>
 <div role="grid"><div class="MuiDataGrid-virtualScroller" id="all"></div></div><p id="count"></p><p id="none"></p><div id="bar"></div><div id="d"></div>
@@ -43,8 +40,7 @@ const draw = (stale) => { const part = rows.filter((r) => stale ? !r.hidden : ta
   count.textContent = part.length ? '1–' + part.length + ' von ' + part.length : ''; none.textContent = part.length ? '' : 'Es wurden keine Umsätze gefunden.';
   all.innerHTML = part.map((r) => '<div role="row" data-id="' + r.id + '"' + (r.hidden ? ' onclick="hiddenOne(\\'' + r.id + '\\')"' : '') + '>' + (tab === 'open' ? '<input type="checkbox" onchange="pick(\\'' + r.id + '\\')">' : '') + '<div data-field="account"><div aria-label="' + r.account + '"></div></div><div data-field="recipientOrSenderName"><p>' + r.name + '</p><div><p>' + day(r.date) + '</p><p>' + r.purpose + '</p></div></div><div data-field="amount"><h4>' + euro(r.cents) + '</h4></div><div data-field="assignment">' + (r.hidden ? '<p>Ausgeblendet</p>' : r.state === 'suggested' ? '<h4 onclick="suggestion(\\'' + r.id + '\\')">Miete/Pacht</h4><button aria-label="Vorschlag annehmen"></button>' : r.state === 'assigned' ? '<p>1 Zuordnung</p>' : r.cents === 0 ? '<p>Ausblenden</p>' : '<p>Manuell zuordnen</p>') + '</div></div>').join(''); }; draw();</script>`;
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
@@ -60,7 +56,7 @@ before(async () => {
     return route.fulfill({ body: '' });
   });
 });
-after(async () => { await browser?.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+after(() => browser?.close());
 
 const trigger = { kind: 'user', device: 'desktop' } as const;
 const set = (next: Fake) => { [fake, clicks, watched] = [next, [], new Logbook(':memory:')]; return watched; };

@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { Books } from '../data/books';
 import { connect, find, get, settle } from '../testing';
@@ -7,7 +6,6 @@ import { Shell } from './shell';
 
 describe('Lexware-Version', () => {
   it('warnt über jeder Seite, bis sie passt, und lässt sich noch einmal prüfen', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http } = connect('work');
     const fixture = TestBed.createComponent(Shell);
     document.body.append(fixture.nativeElement);

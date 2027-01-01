@@ -1,7 +1,6 @@
-import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RuleRow, Stage, SuggestionRow } from '@protocol';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, mount, settle } from '../../testing';
 import { RulesPage } from './rules';
 
 const RULE: RuleRow = {
@@ -24,9 +23,7 @@ async function open(stage: Stage = 'work') {
   events.send({ type: 'changed', what: ['rules', 'suggestions', 'notes'] });
   http.expectOne('/api/rules').flush([RULE]);
   http.expectOne('/api/suggestions').flush([SUGGESTION]);
-  const fixture = TestBed.createComponent(RulesPage);
-  document.body.append(fixture.nativeElement);
-  await settle(fixture);
+  const fixture = await mount(RulesPage);
   return { http, fixture };
 }
 

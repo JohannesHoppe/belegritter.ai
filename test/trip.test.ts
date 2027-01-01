@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { monthReport, type Entry } from '../src/core/books.ts';
 import { describeTrip, isTripDeposit, tripCents, tripPaper, type Trip } from '../src/core/trip.ts';
 import { readDocument } from '../src/documents/readDocument.ts';
@@ -15,6 +11,7 @@ import { LexwareError } from '../src/lexware/publicApi.ts';
 import { servePractice } from '../src/practice/pages.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 const today = '2026-12-25', trip: Trip = { km: 80, date: '2026-12-24', route: 'vom Büro zur Schmiede Amboss und zurück', hours: '8:00 bis 10:30 Uhr', why: 'Aufmaß', deposit: true };
 const flat = (text: string) => text.replace(/\s+/g, ' ');
@@ -32,15 +29,11 @@ test('die Einlage zählt im Monat nicht als Einnahme', () => {
   assert.deepEqual([income.count, expenses.grossCents], [0, 2400]);
 });
 
-let browser: OpenBrowser, dir: string, page: Page;
+let browser: TestBrowser, page: Page;
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
 });
-after(async () => {
-  await browser?.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+after(() => browser?.close());
 async function setUp() {
   const lexware = new PracticeLexware({ today, read: async () => '', pauseMs: 0 }), logbook = new Logbook(':memory:');
   await browser.context.unrouteAll();

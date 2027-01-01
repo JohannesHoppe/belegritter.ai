@@ -1,8 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import type { TransactionRow } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, mount, settle } from '../../testing';
 import { TransactionsPage } from './transactions';
 
 const row = (id: string, more: Partial<TransactionRow>): TransactionRow => ({
@@ -20,19 +19,13 @@ describe('Umsätze', () => {
   afterEach(() => document.body.replaceChildren());
 
   it('zeigt auf Wunsch nur die Zahlungen, zu denen ein Beleg fehlt', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const { http, events } = connect('work');
-    events.send({ type: 'changed', what: ['transactions'] });
-    http
-      .expectOne('/api/transactions')
-      .flush([
-        row('Ladenmiete', { missing: true }),
-        row('Turmfunk', { match: { sure: true, message: 'Passt.' } }),
-        row('Altes', { state: 'assigned' }),
-      ]);
-    const fixture = TestBed.createComponent(TransactionsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const { serve } = connect('work');
+    serve('transactions', [
+      row('Ladenmiete', { missing: true }),
+      row('Turmfunk', { match: { sure: true, message: 'Passt.' } }),
+      row('Altes', { state: 'assigned' }),
+    ]);
+    const fixture = await mount(TransactionsPage);
     const list = () => get('transactions').textContent;
     expect(list()).toContain('Turmfunk');
     expect(list()).not.toContain('Altes');
@@ -45,14 +38,11 @@ describe('Umsätze', () => {
   });
 
   it('bucht Privates auf Knopfdruck und nur einmal zugleich', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const { http, events } = connect('work');
     events.send({ type: 'changed', what: ['transactions'] });
     const kino = row('Kino', { match: { sure: false, message: 'Privat?' }, confirm: 'private' });
     http.expectOne('/api/transactions').flush([kino, row('Ladenmiete', { missing: true })]);
-    const fixture = TestBed.createComponent(TransactionsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(TransactionsPage);
     const button = get<HTMLButtonElement>('transaction-confirm');
     expect(button.textContent).toContain('Als privat buchen');
     button.click();
@@ -66,10 +56,8 @@ describe('Umsätze', () => {
   });
 
   it('eine Abbuchung, zu der nichts passt, lässt sich für privat erklären', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const { http, events } = connect('work');
-    events.send({ type: 'changed', what: ['transactions'] });
-    http.expectOne('/api/transactions').flush([
+    const { http, serve } = connect('work');
+    serve('transactions', [
       row('Supermarkt', {
         missing: true,
         mayBePrivate: true,
@@ -77,9 +65,7 @@ describe('Umsätze', () => {
       }),
       row('Eingang', { cents: 990 }),
     ]);
-    const fixture = TestBed.createComponent(TransactionsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(TransactionsPage);
     expect(document.querySelectorAll('[data-testid="transaction-private"]').length).toBe(1);
     get('transaction-private').click();
     await settle(fixture);
@@ -99,12 +85,8 @@ describe('Umsätze', () => {
   });
 
   it('eine falsch zugeordnete Zahlung löst er im Gespräch, offene haben den Knopf nicht', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const { http, events } = connect('work');
-    events.send({ type: 'changed', what: ['transactions'] });
-    http
-      .expectOne('/api/transactions')
-      .flush([row('Tankstelle', { state: 'assigned' }), row('Kino', {})]);
+    const { http, serve } = connect('work');
+    serve('transactions', [row('Tankstelle', { state: 'assigned' }), row('Kino', {})]);
     const fixture = TestBed.createComponent(TransactionsPage);
     document.body.append(fixture.nativeElement);
     fixture.componentInstance.view.set('all');
@@ -118,12 +100,11 @@ describe('Umsätze', () => {
   });
 
   it('selbst eingezahltes Bargeld hat einen Knopf für die Umbuchung aus der Kasse', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const { http, events } = connect('work');
-    events.send({ type: 'changed', what: ['transactions'] });
-    http
-      .expectOne('/api/transactions')
-      .flush([row('Bareinzahlung', { cents: 95000, fromCash: true }), row('Kino', {})]);
+    const { http, serve } = connect('work');
+    serve('transactions', [
+      row('Bareinzahlung', { cents: 95000, fromCash: true }),
+      row('Kino', {}),
+    ]);
     const fixture = TestBed.createComponent(TransactionsPage);
     document.body.append(fixture.nativeElement);
     fixture.componentInstance.view.set('all');
@@ -137,28 +118,20 @@ describe('Umsätze', () => {
   });
 
   it('nur ansehen: der Knopf zum Buchen ist gesperrt und sagt, warum', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const { http, events } = connect('read');
-    events.send({ type: 'changed', what: ['transactions'] });
-    http.expectOne('/api/transactions').flush([row('Kino', { confirm: 'private' })]);
-    const fixture = TestBed.createComponent(TransactionsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const { serve } = connect('read');
+    serve('transactions', [row('Kino', { confirm: 'private' })]);
+    await mount(TransactionsPage);
     const button = get<HTMLButtonElement>('transaction-confirm');
     expect(button.disabled).toBe(true);
     expect(button.title).toContain('nur ansieht');
   });
 
   it('bietet nach abgelaufener Anmeldung das Anmelden an', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const { http, events, books } = connect('work');
-    const fixture = TestBed.createComponent(TransactionsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const { serve, books } = connect('work');
+    const fixture = await mount(TransactionsPage);
     expect(find('job-signIn')).toBeNull();
     const overview = books.overview.value();
-    events.send({ type: 'changed', what: ['overview'] });
-    http.expectOne('/api/overview').flush({ ...overview, signedIn: false });
+    serve('overview', { ...overview, signedIn: false });
     await settle(fixture);
     expect(find('job-signIn')).not.toBeNull();
     expect(document.body.textContent).toContain('abgelaufen');

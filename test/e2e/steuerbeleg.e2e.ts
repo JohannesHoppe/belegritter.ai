@@ -8,7 +8,6 @@ import type { Rate } from '../../src/core/taxPlan.ts';
 import { textPdf } from '../../src/documents/textPdf.ts';
 import { bookVoucher } from '../../src/lexware/bookVoucher.ts';
 import { noon, type PublicApi } from '../../src/lexware/publicApi.ts';
-import { importTransactions } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { OwnStore } from '../../src/storage/ownStore.ts';
@@ -28,11 +27,7 @@ before(async () => {
   taxes.own = JSON.stringify({ rates });
   const bytes = textPdf(['Erfundener Bescheid zur Probe']);
   for (const tax of ['income', 'trade'] as const) papers.put(tax, '2026', { type: 'application/pdf', bytes });
-  ({ workbench, close } = await openRealWorkbench(api, logbook, async (page) => {
-    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger: { kind: 'user', device: 'desktop' }, lines: [{ date: day, name: office, purpose: 'Steuernummer 12/345/67890', cents: -cents }] });
-    assert.equal(outcome, 'done', detail);
-  }, { taxes, papers }));
-  await workbench.begin({ job: 'readTransactions' });
+  ({ workbench, close } = await openRealWorkbench(api, logbook, [{ date: day, name: office, purpose: 'Steuernummer 12/345/67890', cents: -cents }], { taxes, papers }));
 });
 after(async () => { await close(); logbook.close(); papers.close(); });
 

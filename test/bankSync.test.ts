@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { fetchFromBank, type FetchTools } from '../src/lexware/bankSync.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 interface Fake {
   /** Name, Häkchen und die Zeile, die am Ende dasteht. Ohne Zeile wurde das Konto übersprungen. */
@@ -17,7 +14,7 @@ interface Fake {
   /** `none`: kein Konto angebunden. `locked`: Es läuft schon ein Abruf. `back`: Lexware springt aus dem Abruf zur Auswahl zurück. `busy`: Es springt zurück, bevor etwas begann. `unknown`: ein Verfahren ohne jeden Knopf. `empty`: Das Ergebnis bleibt leer. `tan`: Die Bank fragt. `tans`: Sie fragt für jedes Konto noch einmal. `bank`: Die Anmeldung liegt auf der Seite der Bank. `gone`: Das Fenster verschwindet. */
   way?: 'none' | 'locked' | 'back' | 'busy' | 'unknown' | 'empty' | 'tan' | 'app' | 'tans' | 'bank' | 'forever' | 'gone';
 }
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake, started = 0, cancelled = 0, watched: Logbook, pendingAtStart: number[] = [];
+let browser: TestBrowser, page: Page, fake: Fake, started = 0, cancelled = 0, watched: Logbook, pendingAtStart: number[] = [];
 
 const syncPage = ({ accounts, way }: Fake) => `<h1>Finanzen</h1><button data-testid="ButtonStartSync" onclick="open_()">Aktualisieren</button><div id="d"></div><script>
 const accounts = ${JSON.stringify(accounts)}, way = ${JSON.stringify(way ?? '')}, title = '<h2>Konten-Aktualisierung</h2><button aria-label="Schließen" onclick="fetch(\\'/abbrechen\\');shut()">x</button>';
@@ -34,8 +31,7 @@ if (location.search === '?zurueck') run();
 </script>`;
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     const { pathname, hostname } = new URL(route.request().url());
@@ -45,10 +41,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html', body: `<meta charset="utf-8">${syncPage(fake)}` });
   });
 });
-after(async () => {
-  await browser?.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+after(() => browser?.close());
 
 function setUp(next: Fake, logbook = new Logbook(':memory:')) {
   fake = next;

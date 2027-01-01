@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { zipNames } from '../src/documents/zip.ts';
 import { exportMonth } from '../src/flow/exportMonth.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 /** Eine ZIP-Datei mit leeren Einträgen, nur das Nötigste. */
 function zip(names: string[]): Buffer {
@@ -28,15 +27,14 @@ function zip(names: string[]): Buffer {
 }
 
 interface Fake { files: string[]; clicks: number; loads: number; /** So oft lädt die Seite nach dem Klick noch, bevor die Datei da ist. */ slow: number; tab?: boolean; question?: boolean; never?: boolean; /** Der Export scheitert mit diesem Grund. */ broken?: string; /** Viele Belege verteilt Lexware auf zwei Dateien. */ two?: boolean; /** In diesem Monat gibt es keine Belege. */ none?: boolean; /** Ein Export desselben Monats, der früher schon gescheitert ist. Der neue steht erst nach dem zweiten Laden da. */ earlier?: string }
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake, started: string | undefined, watched: Logbook, pendingAtClick: number[];
+let browser: TestBrowser, page: Page, fake: Fake, started: string | undefined, watched: Logbook, pendingAtClick: number[];
 const cards = () => {
   const card = (range: string, link: string) => `<div class="card"><div class="card-body"><strong> Belegbilder mit Buchungsvorschlag </strong><div> Daten vom ${range} </div>${link}<div>Exportiert am 24.12.2026</div></div></div>`;
   const ready = started !== undefined && !fake.never && fake.loads >= fake.slow;
   return (fake.earlier ? card('01.12.25 bis 31.12.25', `<span class="text-danger"><span>${fake.earlier}</span></span>`) : '') + (started && !fake.none && !(fake.earlier && fake.loads < 2) ? card(started, !ready ? 'Export läuft ...' : fake.broken ? `<span class="text-danger"><span>${fake.broken}</span></span>` : '<a target="_blank" href="/datei/neu"> DATEV-Export.zip </a>' + (fake.two ? '<a target="_blank" href="/datei/zwei"> (2/2) DATEV-Export.zip </a>' : '')) : '') + card('01.12.25 bis 31.12.25', '<a target="_blank" href="/datei/alt"> DATEV-Export.zip </a>');
 };
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
+  browser = await openTestBrowser();
   await browser.context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/los') { fake.clicks++; pendingAtClick.push(pending(watched)); fake.loads = 0; started = url.searchParams.get('zeitraum')!; return route.fulfill({ body: '' }); }
@@ -54,9 +52,9 @@ los.onclick = () => { if (!exportDocImages.checked) return; ${fake.question ? 'd
   page = browser.context.pages()[0]!;
 });
 beforeEach(() => { started = undefined; pendingAtClick = []; fake = { files: ['document.xml', 'a.xml', 'a.pdf', 'b.xml', 'b.pdf'], clicks: 0, loads: 0, slow: 2 }; });
-after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+after(() => browser?.close());
 
-const go = (logbook: Logbook, expected = 2, waitMs = 20_000, mayContinue = () => {}) => exportMonth(page, watched = logbook, { mayContinue, month: '2025-12', expected, folder: join(dir, 'steuerberater'), trigger: { kind: 'user', device: 'desktop' }, waitMs, pauseMs: 100, settleMs: 100 });
+const go = (logbook: Logbook, expected = 2, waitMs = 20_000, mayContinue = () => {}) => exportMonth(page, watched = logbook, { mayContinue, month: '2025-12', expected, folder: join(browser.dir, 'steuerberater'), trigger: { kind: 'user', device: 'desktop' }, waitMs, pauseMs: 100, settleMs: 100 });
 
 test('wählt den Monat im Vorjahr, wartet auf die neue Datei und zählt die Belege darin', async () => {
   const logbook = new Logbook(':memory:');
@@ -68,7 +66,7 @@ test('wählt den Monat im Vorjahr, wartet auf die neue Datei und zählt die Bele
   // Fehlt etwas, steht es im Logbuch. Die erste Datei bleibt unberührt.
   assert.notDeepEqual((await go(logbook, 3)).files, result.files);
   assert.equal(logbook.exports()[1]!.detail, '2 statt 3 Belege in der Datei.');
-  assert.equal((await readdir(join(dir, 'steuerberater'))).length, 2);
+  assert.equal((await readdir(join(browser.dir, 'steuerberater'))).length, 2);
   logbook.close();
 });
 

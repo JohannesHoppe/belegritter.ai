@@ -2,15 +2,13 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import { cancelInvoice, draftFollowUp, viewInvoice, whyNotCancel } from '../../src/lexware/correctInvoice.ts';
 import { readCustomers } from '../../src/lexware/readBooks.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { previewMail } from '../../src/lexware/sendSales.ts';
-import { checkAccount } from '../../src/lexware/transactions.ts';
-import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestWindow } from '../fixtures/realWorkbench.ts';
 
 const user = { kind: 'user', device: 'desktop' } as const, today = new Date().toISOString().slice(0, 10), logbook = new Logbook(':memory:');
 let api: PublicApi, page: Page, close = async () => {}, contactId = '';
@@ -26,10 +24,7 @@ before(async () => {
   api = await openTestAccount();
   // Ohne Rechnungsadresse nimmt Lexware keine Rechnung an.
   contactId = (await readCustomers(api)).find((c) => c.country === 'DE')!.id;
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, await testAccount(api));
+  ({ page, close } = await openTestWindow(api));
 });
 after(async () => { await close(); logbook.close(); });
 

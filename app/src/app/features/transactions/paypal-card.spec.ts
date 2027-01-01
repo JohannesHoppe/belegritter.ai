@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { PaypalPreview } from '@protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, mount, settle } from '../../testing';
 import { PaypalCard } from './paypal-card';
 
 const preview: PaypalPreview = {
@@ -18,9 +18,7 @@ const preview: PaypalPreview = {
 
 async function show(stage: 'practice' | 'read' | 'work') {
   const { http } = connect(stage);
-  const fixture = TestBed.createComponent(PaypalCard);
-  document.body.append(fixture.nativeElement);
-  await settle(fixture);
+  const fixture = await mount(PaypalCard);
   const choose = async (answer: PaypalPreview) => {
     const picker = { files: [new File(['a'], 'paypal.csv')], value: 'x' };
     void fixture.componentInstance.read(picker as unknown as HTMLInputElement);

@@ -2,14 +2,13 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import { parsePaypal } from '../../src/core/paypalFile.ts';
 import { findTransit, transitAccount } from '../../src/core/transit.ts';
 import { feeAccount, isFee } from '../../src/core/withoutReceipt.ts';
-import { assignCategory, checkAccount, importTransactions, readFileAccounts, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
-import { parseSettings } from '../../src/settings.ts';
+import { assignCategory, importTransactions, readFileAccounts, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
-import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestWindow } from '../fixtures/realWorkbench.ts';
 
 const run = String(Date.now()).slice(-7);
 const trigger = { kind: 'user', device: 'desktop' } as const;
@@ -30,10 +29,7 @@ const { lines } = parsePaypal(report);
 
 before(async () => {
   const api = await openTestAccount();
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, await testAccount(api));
+  ({ page, close } = await openTestWindow(api));
 });
 after(async () => { await close(); logbook.close(); });
 

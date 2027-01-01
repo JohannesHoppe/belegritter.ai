@@ -32,7 +32,7 @@ import { PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
-import { openPractice } from '../src/server/practice.ts';
+import { practise } from './fixtures/practise.ts';
 import type { Order } from '../src/core/orders.ts';
 import type { Job, TransactionRow } from '../src/server/protocol.ts';
 
@@ -67,11 +67,8 @@ test('wird die Zuordnung gelöst, steht auch eine Gutschrift wieder zur Wahl', a
 });
 
 test('Kassenbuch: Barzahlung mit Beleg, Einlage ohne Beleg, und mehr als drin ist geht nicht hinaus', async (t) => {
-  const live = new Live();
   const cash = { openingCents: 10000, entries: [{ daysAgo: 3, category: 'Porto', note: 'Briefmarken', cents: -950 }] };
-  const { workbench, close } = await openPractice({ business: { ...electrician, cash }, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, cash } });
   assert.deepEqual([(await workbench.cashBook()).balance, (await workbench.cashBook()).entries.map((e) => [e.date, e.name, e.cents])], [9050, [['2026-12-21', 'Porto', -950]]]);
   const put = (cents: number, what: { voucherId: string } | { category: string; note: string }) => workbench.enterCash({ date: today, cents, for: what });
   const [bill] = workbench.receiptsLike((e) => e.number === electrician.unpaid[0]!.paper.number);
@@ -88,9 +85,7 @@ test('Kassenbuch: Barzahlung mit Beleg, Einlage ohne Beleg, und mehr als drin is
 });
 
 test('zu einem Angebot nennt er Menge und Einzelpreis, zu einem Eingangsbeleg nichts', async (t) => {
-  const { workbench, close } = await openPractice({ live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t);
   const [quote] = workbench.documentsLike((e) => e.type === 'quotation'), [bill] = workbench.documentsLike((e) => e.type === 'purchaseinvoice');
   assert.match((await workbench.soldItems(quote!.id)).join('\n'), /^Position: \d.*, je [\d.,]+.€$/m);
   assert.deepEqual(await workbench.soldItems(bill!.id), []);
@@ -98,9 +93,7 @@ test('zu einem Angebot nennt er Menge und Einzelpreis, zu einem Eingangsbeleg ni
 
 test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
   const live = new Live();
-  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { live });
   const run = async (job: Job) => { workbench.begin({ job }); while (live.busy) await new Promise((r) => setTimeout(r, 20)); };
   const failed = () => live.activity.steps.filter((s) => s.state === 'failed').map((s) => s.text);
   assert.deepEqual([workbench.overview().stage, workbench.overview().open], ['practice', { receipts: 6, questions: 0, transactions: 0, left: 0 }]);
@@ -306,13 +299,10 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
 
 test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift mit Gebühr', async (t) => {
   const live = new Live(), line = (daysAgo: number, name: string, purpose: string, cents: number) => ({ daysAgo, name, purpose, cents });
-  const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
+  const { workbench } = await practise(t, {
+    live,
     more: [line(5, 'Familie Mustermann', 'RE-1034', 25000), line(2, 'Familie Mustermann', 'Zuviel gezahlt', -1200), line(4, 'Kistenwerk Eichenhain', 'Lastschrift Regalsystem', -4711), line(1, 'Kistenwerk Eichenhain', 'Erstattung', 4711), line(1, 'Musterbank', 'Rücklastschrift RE-1031', -83800)],
   });
-  t.after(() => practice.close());
-  const { workbench } = practice;
-  await workbench.start();
   await workbench.begin({ job: 'linkTransactions' });
   const row = (name: string, cents: number) => workbench.transactions().filter((r) => r.name.startsWith(name) && r.cents === cents);
   const settle = async (kind: 'twice' | 'tooMuch' | 'chargeback', name: string) => {
@@ -339,14 +329,9 @@ test('Rückzahlungen: zu viel gezahlt, doppelt gezahlt und eine Rücklastschrift
 });
 
 test('Sammelauszahlung: zwei Rechnungen und die Gebühr dazwischen', async (t) => {
-  const live = new Live();
-  const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
+  const { workbench } = await practise(t, {
     more: [{ daysAgo: 1, name: 'Stripe', purpose: 'Payout', cents: 70000 }],
   });
-  t.after(() => practice.close());
-  const { workbench } = practice;
-  await workbench.start();
   await workbench.begin({ job: 'readTransactions' });
   const found = workbench.planPayout({ numbers: ['RE-1029', 'RE-1034'], provider: 'Stripe', fits: () => true });
   assert.ok('plan' in found, JSON.stringify(found));
@@ -359,9 +344,7 @@ test('Sammelauszahlung: zwei Rechnungen und die Gebühr dazwischen', async (t) =
 });
 
 test('Rechnung ohne genannten Steuersatz: Es gilt der aus der letzten Rechnung, und er sagt es dazu', async (t) => {
-  const { workbench, close } = await openPractice({ business: { ...electrician, salesTax: 7 }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, salesTax: 7 } });
   const { customer, number } = electrician.invoices[0]!, item = { name: 'Buffet', quantity: 1, unit: 'pauschal', unitCents: 10000 };
   const usual = await workbench.proposeSales({ kind: 'invoice', customer, items: [item] }, '');
   assert.deepEqual([usual.serviceDay, usual.serviceAssumed], [usual.date, true]);
@@ -377,9 +360,7 @@ test('Rechnung ohne genannten Steuersatz: Es gilt der aus der letzten Rechnung, 
 test('Sammelauszahlung eines Lieferdienstes: Seine Provision liegt als eigener Beleg vor und mindert sie', async (t) => {
   const { number, grossCents } = electrician.invoices[0]!, category = 'Telekommunikation';
   const riders = { supplier: 'Flinke Sohle', address: 'Eilgasse 30, 20002 Beispielhausen', iban: 'DE69123456780000014003' };
-  const { workbench, close } = await openPractice({ business: { ...electrician, unpaid: [{ paper: bill(riders, 3, 'FS-124', 'Provision', 10000), category }], transactions: [{ daysAgo: 1, name: 'Flinke Sohle', purpose: 'Auszahlung Woche', cents: grossCents - 11900 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, unpaid: [{ paper: bill(riders, 3, 'FS-124', 'Provision', 10000), category }], transactions: [{ daysAgo: 1, name: 'Flinke Sohle', purpose: 'Auszahlung Woche', cents: grossCents - 11900 }] } });
   await workbench.begin({ job: 'readTransactions' });
   const found = workbench.planPayout({ numbers: [number, 'FS-124'], provider: 'Flinke Sohle', fits: () => true });
   assert.ok('plan' in found, JSON.stringify(found));
@@ -391,9 +372,7 @@ test('Sammelauszahlung eines Lieferdienstes: Seine Provision liegt als eigener B
 });
 
 test('eine Abbuchung, zu der nichts passt, erklärt der Nutzer auf Knopfdruck für privat, einen Eingang nicht', async (t) => {
-  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [{ daysAgo: 1, name: 'Supermarkt Einkaufskorb', purpose: 'Kartenzahlung', cents: -6218 }, { daysAgo: 2, name: 'Wanda Kiesel', purpose: 'Danke', cents: 4711 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, transactions: [{ daysAgo: 1, name: 'Supermarkt Einkaufskorb', purpose: 'Kartenzahlung', cents: -6218 }, { daysAgo: 2, name: 'Wanda Kiesel', purpose: 'Danke', cents: 4711 }] } });
   await workbench.begin({ job: 'readTransactions' });
   const row = (cents: number) => workbench.transactions().find((r) => r.cents === cents)!;
   assert.deepEqual([row(-6218).mayBePrivate, row(4711).mayBePrivate], [true, undefined]);
@@ -405,13 +384,11 @@ test('eine Abbuchung, zu der nichts passt, erklärt der Nutzer auf Knopfdruck f�
 });
 
 test('Gehälter und mögliche Doppelzahlungen bucht kein einzelner Klick als privat, und die Frage steht an der Zahlung', async (t) => {
-  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [
+  const { workbench } = await practise(t, { business: { ...electrician, transactions: [
     { daysAgo: 1, name: 'Mira Muster', purpose: 'Gehalt', cents: -184627 }, { daysAgo: 15, name: 'Mira Muster', purpose: 'Gehalt', cents: -184627 },
     { daysAgo: 2, name: 'Jule Muster', purpose: 'Lohn November', cents: -90000 },
     { daysAgo: 3, name: 'Möbel Wohnfix', purpose: 'Danke', cents: -20000 }, { daysAgo: 4, name: 'Möbel Wohnfix', purpose: 'Danke', cents: -20000 },
-  ] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => '2026-12-27' });
-  t.after(close);
-  await workbench.start();
+  ] }, today: () => '2026-12-27' });
   assert.equal(workbench.overview().transactionsRead, false);
   await workbench.begin({ job: 'readTransactions' });
   const rows = workbench.transactions();
@@ -420,14 +397,9 @@ test('Gehälter und mögliche Doppelzahlungen bucht kein einzelner Klick als pri
 });
 
 test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpft nach dem Ja', async (t) => {
-  const live = new Live();
-  const practice = await openPractice({
-    live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0,
+  const { workbench } = await practise(t, {
     more: [{ daysAgo: 0, name: 'Wassermühle Grabenrand', purpose: 'Danke', cents: 48100 }],
   });
-  t.after(() => practice.close());
-  const { workbench } = practice;
-  await workbench.start();
   await workbench.remind('rechnung-1');
   const plan = await workbench.planReminder('rechnung-1', { kind: 'dunning', feeCents: 500, payUntil: '2027-01-07' });
   assert.deepEqual([plan.title, plan.earlier.length, plan.totalCents], ['Mahnung', 1, 48100]);
@@ -443,11 +415,7 @@ test('Mahnung mit Gebühr: Zahlt der Kunde sie mit, erkennt er das und verknüpf
 });
 
 test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, ein zweites Mal geht es nicht, und zurücknehmen lässt es sich', async (t) => {
-  const live = new Live();
-  const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0 });
-  t.after(() => practice.close());
-  const { workbench } = practice;
-  await workbench.start();
+  const { workbench } = await practise(t);
   await workbench.freshen();
   const receipt = () => workbench.receiptsLike((e) => e.type === 'purchaseinvoice').find((e) => e.id === id)!;
   const { id, openCents, date } = workbench.receiptsLike((e) => e.type === 'purchaseinvoice' && e.status === 'open')[0]!;
@@ -464,10 +432,7 @@ test('privat bezahlt: Der offene Beleg gilt danach als bezahlt, ein zweites Mal 
 });
 
 test('eine Forderung ausbuchen: nur mit dem gesehenen Betrag und nur einmal', async (t) => {
-  const practice = await openPractice({ live: new Live(), visible: false, models: 'ohne-modelle', today: () => '2026-12-24', pauseMs: 0 });
-  t.after(() => practice.close());
-  const { workbench } = practice;
-  await workbench.start();
+  const { workbench } = await practise(t);
   await workbench.freshen();
   const { id, openCents } = workbench.reports().invoices[0]!;
   await assert.rejects(workbench.writeOff(id, openCents - 1, 'Insolvenz'), /nicht genau den gezahlten Betrag/);
@@ -479,10 +444,7 @@ test('eine Forderung ausbuchen: nur mit dem gesehenen Betrag und nur einmal', as
 
 test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sagt, wie viele noch offen sind', async (t) => {
   const live = new Live();
-  const practice = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(() => practice.close());
-  const { workbench } = practice;
-  await workbench.start();
+  const { workbench } = await practise(t, { live });
   await workbench.begin({ job: 'uploadReceipts' });
   await workbench.begin({ job: 'bookReceipts' });
   const bookable = () => workbench.questions().filter((q) => q.proposal && !q.needsMeal), all = workbench.questions().length;
@@ -539,9 +501,7 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
 });
 
 test('Posten eines Belegs gehen auf verschiedene Kategorien, Privates ohne Vorsteuer', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses['maler']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses['maler']! });
   await workbench.begin({ job: 'bookReceipts' });
   const fuel = workbench.questions().find((q) => q.number === 'TW-341')!;
   assert.deepEqual(fuel.positions, [{ text: 'Diesel', grossCents: 8240, taxPercent: 19 }, { text: 'Kaffee', grossCents: 350, taxPercent: 19 }, { text: 'Belegte Brötchen, Zeitschrift', grossCents: 1040, taxPercent: 7 }]);
@@ -555,9 +515,7 @@ test('Posten eines Belegs gehen auf verschiedene Kategorien, Privates ohne Vorst
 });
 
 test('viele alte Belege nach einer neuen Regel: Ein Ja bucht alle, obwohl der Vergleich noch fehlt', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses.tischler! });
   workbench.saveRule(workbench.draftRule(checkRule({ type: 'book', name: 'Diesel', text: 'Zapfsäule ist immer Diesel', when: { suppliers: ['Tankhof Zapfsäule'] }, category: 'Kraftstoff/Ladestrom', autonomous: true })));
   await workbench.begin({ job: 'bookReceipts' });
   const fuel = workbench.questions().filter((q) => q.supplier === 'Tankhof Zapfsäule');
@@ -566,9 +524,7 @@ test('viele alte Belege nach einer neuen Regel: Ein Ja bucht alle, obwohl der Ve
 });
 
 test('eine neue Regel sieht nur die Belege an, auf die sie passt, und bucht die ersten nicht ungefragt', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses.tischler! });
   await workbench.begin({ job: 'bookReceipts' });
   const asked = () => new Map(workbench.questions().map((q) => [q.receipt, q] as const)), before = asked();
   const rule = checkRule({ type: 'book', name: 'Diesel', text: 'Zapfsäule ist immer Diesel', when: { suppliers: ['Tankhof Zapfsäule'] }, category: 'Kraftstoff/Ladestrom', autonomous: true });
@@ -584,9 +540,7 @@ test('eine neue Regel sieht nur die Belege an, auf die sie passt, und bucht die 
 test('steckt die Zahlung einer Rechnung schon in einer früheren Tageseinnahme, warnt er vor dem Buchen', async (t) => {
   const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
   const orders: Order[] = [{ command: 'bookTakings', said: '', takings: { date: today, cash: { ...none, at7: 41230 }, card: none, provider: '' } }, { command: 'cashEntry', said: '', move: 'paid', name: 'Kanzlei Siegelring' }];
-  const { workbench, chat, close } = await openPractice({ business: businesses.baeckerei!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run(orders.shift()!, 'Kasse'); return 'NICHTS'; } } });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.baeckerei!, minds: { assistant: async ({ run }) => { await run(orders.shift()!, 'Kasse'); return 'NICHTS'; } } });
   for (const sentence of ['Heute hatte ich 412,30 € in der Kasse', 'Die Kanzlei hat bar bezahlt']) {
     chat.say(sentence);
     await chat.settled();
@@ -601,9 +555,7 @@ test('steckt die Zahlung einer Rechnung schon in einer früheren Tageseinnahme, 
 
 test('der Monatsbericht nennt, was nur im Kassenbuch steht', async (t) => {
   const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
-  const { workbench, close } = await openPractice({ business: businesses.baeckerei!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses.baeckerei! });
   await workbench.bookTakings(await workbench.planTakings({ date: today, cash: { ...none, at7: 9230 }, card: none, provider: '' }));
   await workbench.begin({ job: 'readTransactions' });
   await workbench.begin({ job: 'readMonth', month: today.slice(0, 7) });
@@ -611,9 +563,7 @@ test('der Monatsbericht nennt, was nur im Kassenbuch steht', async (t) => {
 });
 
 test('bei einer Kreditrate nennt die Übersicht den Zinsanteil aus dem Verwendungszweck', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'status', said: '' }, 'Übersicht'); return 'NICHTS'; } } });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.tischler!, minds: { assistant: async ({ run }) => { await run({ command: 'status', said: '' }, 'Übersicht'); return 'NICHTS'; } } });
   await workbench.begin({ job: 'readTransactions' });
   chat.say('Was ist offen?');
   await chat.settled();
@@ -621,9 +571,7 @@ test('bei einer Kreditrate nennt die Übersicht den Zinsanteil aus dem Verwendun
 });
 
 test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweisen', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses.itdienst!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses.itdienst! });
   const unread = workbench.receipts().find((r) => r.supplier.startsWith('Pixel Forge'))!;
   assert.equal(unread.foreign, '45,00', 'ungelesen steht die Währung noch nicht fest');
   assert.equal((await workbench.viewDocument(unread.id)).foreign, '45,00 ungeprüft');
@@ -642,9 +590,7 @@ test('Dollar bleiben Dollar, und was abgebucht ist, muss niemand mehr überweise
 });
 
 test('zwei gleiche Notebooks: Hat der Nutzer gesagt, dass es zwei sind, steht der Zweifel nicht noch einmal da', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses.itdienst!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses.itdienst! });
   await workbench.begin({ job: 'bookReceipts' });
   const twin = workbench.questions().find((q) => q.doubts.some((d) => /zweiter Kauf/.test(d)))!, category = 'Wareneinkauf';
   assert.match((await workbench.planAnswer(twin.id, { category })).doubts.join(), /zweiter Kauf/);
@@ -657,9 +603,7 @@ test('zwei gleiche Notebooks: Hat der Nutzer gesagt, dass es zwei sind, steht de
 });
 
 test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt daran offen', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'status', said: '' }, 'Stand'); return 'NICHTS'; } } });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.tischler!, minds: { assistant: async ({ run }) => { await run({ command: 'status', said: '' }, 'Stand'); return 'NICHTS'; } } });
   await workbench.begin({ job: 'bookReceipts' });
   const slips = ['BB-70112', 'BB-70391'].map((number) => workbench.questions().find((q) => q.number === number)!);
   for (const { id } of slips) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category: 'Wareneinkauf' })).named);
@@ -692,9 +636,7 @@ test('Kreditkarte: Zwei Zettel hängen an der Abbuchung, und was fehlt, bleibt d
 });
 
 test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen in einer Frage', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'confirmPayments', name: 'Mustertel', said: '' }, 'Zahlungen'); return 'NICHTS'; } } });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.tischler!, minds: { assistant: async ({ run }) => { await run({ command: 'confirmPayments', name: 'Mustertel', said: '' }, 'Zahlungen'); return 'NICHTS'; } } });
   await workbench.begin({ job: 'bookReceipts' });
   for (const { id } of workbench.questions().filter((q) => q.supplier.startsWith('Mustertel'))) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category: 'Telekommunikation' })).named);
   await workbench.begin({ job: 'readTransactions' });
@@ -715,9 +657,7 @@ test('dreimal Telefon: Alle Zahlungen, die nur ein Ja brauchen, kommen zusammen 
 });
 
 test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen Rechnungen', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses.tischler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses.tischler! });
   await workbench.begin({ job: 'bookReceipts' });
   const diesel = workbench.questions().find((q) => q.supplier === 'Tankhof Zapfsäule')!, wood = workbench.questions().find((q) => q.supplier === 'Holzhandel Jahresring')!;
   for (const [{ id }, category] of [[diesel, 'Kraftstoff/Ladestrom'], [wood, 'Wareneinkauf']] as const) await workbench.answer(id, { answer: 'book' }, (await workbench.planAnswer(id, { category })).named);
@@ -732,9 +672,7 @@ test('Tankquittungen sind mit Karte bezahlt und stehen nicht unter den offenen R
 
 test('was die Miete gekostet hat, zählt er aus den Belegen dieser Kategorie zusammen', async (t) => {
   let category = 'Miete';
-  const { workbench, chat, close } = await openPractice({ business: businesses.yoga!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { const [seen] = await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, category, said: '' }, 'Jahr'); return seen!.lacks || seen!.failed ? seen!.text : 'NICHTS'; } } });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.yoga!, minds: { assistant: async ({ run }) => { const [seen] = await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, category, said: '' }, 'Jahr'); return seen!.lacks || seen!.failed ? seen!.text : 'NICHTS'; } } });
   const booked = workbench.documentsLike((e) => e.name === 'Kulturhaus Alte Mühle e. V.' && e.status !== 'unchecked');
   assert.ok(booked.length > 1);
   const ask = async (what: string) => { category = what; chat.say(`Was hab ich dieses Jahr für ${what} bezahlt?`); await chat.settled(); return chat.page().messages.at(-1)!; };
@@ -746,9 +684,7 @@ test('was die Miete gekostet hat, zählt er aus den Belegen dieser Kategorie zus
 });
 
 test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest wird genannt', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.yoga!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, said: '' }, 'Jahr'); return 'NICHTS'; } } });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.yoga!, minds: { assistant: async ({ run }) => { await run({ command: 'sumPeriod', period: { from: '2026-01', to: '2026-12' }, said: '' }, 'Jahr'); return 'NICHTS'; } } });
   const { income, expenses, unbooked } = await workbench.sums({ from: '2026-01', to: '2026-12' });
   assert.ok(income.count > 0 && unbooked > 0);
   assert.deepEqual(await workbench.sums({ from: '2020-01', to: '2020-12' }), { income: { count: 0, cents: 0 }, expenses: { count: 0, cents: 0 }, unbooked: 0, aside: 0, names: [], most: { income: [], expenses: [] } });
@@ -762,9 +698,7 @@ test('ein ganzes Jahr in einer Antwort: Was schon gebucht ist, zählt, der Rest 
 });
 
 test('zur Rückfrage gehört die passende Abbuchung, auch bei einer Rechnung in Dollar', async (t) => {
-  const live = new Live(), { workbench, close } = await openPractice({ business: businesses.itdienst!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { live, workbench } = await practise(t, { business: businesses.itdienst! });
   await workbench.begin({ job: 'bookReceipts' });
   await workbench.begin({ job: 'readTransactions' });
   const debits = workbench.questions().map((q) => [q.supplier, q.debit?.cents]);
@@ -772,9 +706,7 @@ test('zur Rückfrage gehört die passende Abbuchung, auch bei einer Rechnung in 
 });
 
 test('eine Regel lässt sich mit einem einzigen Ja speichern und freigeben', async (t) => {
-  const live = new Live(), { workbench, close } = await openPractice({ business: businesses.itdienst!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { live, workbench } = await practise(t, { business: businesses.itdienst! });
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today });
   const rule = (supplier: string) => ({ type: 'book' as const, name: supplier, text: `${supplier} ist EDV`, when: { suppliers: [supplier] }, category: 'Lizenzen und Konzessionen', autonomous: false });
   const autonomous = (supplier: string) => workbench.rules().find((r) => r.text === `${supplier} ist EDV`)?.autonomous;
@@ -801,9 +733,7 @@ test('eine Regel lässt sich mit einem einzigen Ja speichern und freigeben', asy
 });
 
 test('ein Notebook geht auf das Anlagevermögen, und er sagt, dass die Anlage noch fehlt', async (t) => {
-  const live = new Live(), { workbench, close } = await openPractice({ business: businesses.itdienst!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { live, workbench } = await practise(t, { business: businesses.itdienst! });
   await workbench.begin({ job: 'bookReceipts' });
   const notebook = workbench.questions().find((q) => q.number === 'BC-5510')!;
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, assistant: async ({ questions }) => { await questions.book(notebook.id, { category: 'Betriebs-und Geschäftsausstattung' }); return 'NICHTS'; } });
@@ -819,9 +749,7 @@ test('ein Notebook geht auf das Anlagevermögen, und er sagt, dass die Anlage no
 
 test('ein doppelter Beleg ist als solcher gekennzeichnet, gleiche Nummer oder fast gleiche', async (t) => {
   for (const [name, supplier] of [['itdienst', 'Blechkiste Computerhandel'], ['tischler', 'Holzhandel Jahresring']] as const) {
-    const { workbench, close } = await openPractice({ business: businesses[name]!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-    t.after(close);
-    await workbench.start();
+    const { workbench } = await practise(t, { business: businesses[name]! });
     await workbench.begin({ job: 'bookReceipts' });
     assert.deepEqual(workbench.questions().filter((q) => q.twin).map((q) => q.supplier), [supplier]);
   }
@@ -829,9 +757,7 @@ test('ein doppelter Beleg ist als solcher gekennzeichnet, gleiche Nummer oder fa
 
 test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere Zweifel bleibt eine eigene Frage', async (t) => {
   for (const [name, expected] of [['imbiss', undefined], ['baeckerei', undefined]] as const) {
-    const live = new Live(), { workbench, close } = await openPractice({ business: businesses[name]!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-    t.after(close);
-    await workbench.start();
+    const { live, workbench } = await practise(t, { business: businesses[name]! });
     await workbench.begin({ job: 'bookReceipts' });
     const before = workbench.questions(), usual = before.filter((q) => q.asUsual);
     if (expected !== undefined) assert.equal(usual.length, expected);
@@ -852,9 +778,7 @@ test('fehlt nur eine Regel, genügt ein Ja für alle zusammen, und jeder andere 
 });
 
 test('kam auf der Bank weniger an, als aus der Kasse ging, bucht er die Bank und nennt den Unterschied', async (t) => {
-  const live = new Live(), { workbench, close } = await openPractice({ business: businesses['baeckerei']!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { live, workbench } = await practise(t, { business: businesses['baeckerei']! });
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, assistant: async ({ run }) => { await run({ command: 'bookTransit', said: '', cents: [95000] }, 'Umbuchung'); return 'NICHTS'; } });
   chat.say('Was ist mit den 950 Euro?');
   await chat.settled();
@@ -867,9 +791,7 @@ test('kam auf der Bank weniger an, als aus der Kasse ging, bucht er die Bank und
 });
 
 test('liegt eine Anzahlung schon auf dem Konto, schreibt er keine Erinnerung über den vollen Betrag', async (t) => {
-  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [...electrician.transactions, { daysAgo: 1, name: electrician.invoices[0]!.customer, purpose: `Anzahlung ${electrician.invoices[0]!.number}`, cents: 5000 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, transactions: [...electrician.transactions, { daysAgo: 1, name: electrician.invoices[0]!.customer, purpose: `Anzahlung ${electrician.invoices[0]!.number}`, cents: 5000 }] } });
   workbench.begin({ job: 'readTransactions' });
   while (workbench.transactions().length === 0) await new Promise((r) => setTimeout(r, 20));
   const { id } = workbench.reports().invoices.find((i) => i.receivedCents === 5000)!;
@@ -879,9 +801,7 @@ test('liegt eine Anzahlung schon auf dem Konto, schreibt er keine Erinnerung üb
 
 test('zahlt ein Kunde bar, findet er dessen Rechnung und trägt sie ins Kassenbuch ein', async (t) => {
   const invoice = electrician.invoices[0]!;
-  const { workbench, close } = await openPractice({ business: { ...electrician, cash: { openingCents: 1000, entries: [] } }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, cash: { openingCents: 1000, entries: [] } } });
   const [found] = workbench.documentsLike((e) => e.number === invoice.number);
   assert.deepEqual(workbench.receiptsLike((e) => e.number === invoice.number), [], 'unter den Eingangsbelegen steht sie nicht');
   await workbench.enterCash({ date: today, cents: invoice.grossCents, for: { voucherId: found!.id } });
@@ -894,9 +814,7 @@ test('zahlt ein Kunde bar, findet er dessen Rechnung und trägt sie ins Kassenbu
 });
 
 test('ein selbst geschriebener Eigenbeleg steht danach unter den gebuchten Belegen, der neueste zuerst', async (t) => {
-  const { workbench, close } = await openPractice({ business: electrician, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: electrician });
   for (const [what, cents] of [['Parkschein', 350], ['60 Eier', 1800]] as const) await workbench.bookOwn(await workbench.planOwn({ date: '2026-12-23', cents, what, payee: 'Hof Zinnfeld', why: 'es gab keinen Beleg' }, 'Porto'));
   const booked = workbench.receipts().filter((r) => r.state === 'booked');
   assert.deepEqual(booked.map((r) => [r.supplier, r.grossCents, r.shares.map((s) => [s.category, s.grossCents, s.taxPercent])]), [['Hof Zinnfeld', 1800, [['Porto', 1800, 0]]], ['Hof Zinnfeld', 350, [['Porto', 350, 0]]]]);
@@ -904,9 +822,7 @@ test('ein selbst geschriebener Eigenbeleg steht danach unter den gebuchten Beleg
 });
 
 for (const [how, answer] of [['scheitert nur das Nachsehen', () => Promise.reject(new Error('Keine Verbindung'))], ['findet Lexware ihn noch nicht', () => Promise.resolve({ content: [] })]] as const) test(`ist der Eigenbeleg gebucht und ${how}, sagt er das auch so`, async (t) => {
-  const { workbench, close } = await openPractice({ business: electrician, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: electrician });
   const plan = await workbench.planOwn({ date: '2026-12-23', cents: 350, what: 'Parkschein', payee: 'Parkhaus', why: 'es gab keinen Beleg' }, 'Porto');
   const { attach, get } = PracticeLexware.prototype;
   let attached = false;
@@ -918,9 +834,7 @@ for (const [how, answer] of [['scheitert nur das Nachsehen', () => Promise.rejec
 
 test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen warten auf die Auszahlung', async (t) => {
   const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, takings = { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: { ...none, at7: 10000 }, provider: 'Kartenritter' };
-  const { workbench, close } = await openPractice({ business: { ...electrician, cash: { openingCents: 1000, entries: [] }, transactions: [{ daysAgo: 0, name: 'Kartenritter', purpose: 'Auszahlung', cents: 9800 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, cash: { openingCents: 1000, entries: [] }, transactions: [{ daysAgo: 0, name: 'Kartenritter', purpose: 'Auszahlung', cents: 9800 }] } });
   await workbench.bookTakings(await workbench.planTakings(takings));
   assert.equal((await workbench.cashBook()).balance, 24100);
   assert.deepEqual(workbench.receipts().filter((r) => r.state === 'booked').map((r) => [r.number, r.grossCents]).sort(), [['KASSE-2026-12-23', 23100], ['KASSE-2026-12-23-KARTE', 10000]]);
@@ -944,9 +858,7 @@ test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen wa
 
 test('Anzahlung: Er verknüpft sie nach dem Ja als Teilzahlung, danach zahlt der Rest die Rechnung ganz', async (t) => {
   const { number, customer, grossCents } = electrician.invoices[0]!, line = (daysAgo: number, purpose: string, cents: number) => ({ daysAgo, name: customer, purpose, cents });
-  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [line(1, 'Rest', grossCents - 5000), line(3, `Anzahlung ${number}`, 5000)] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, transactions: [line(1, 'Rest', grossCents - 5000), line(3, `Anzahlung ${number}`, 5000)] } });
   await workbench.begin({ job: 'readTransactions' });
   const row = (cents: number) => workbench.transactions().find((r) => r.cents === cents)!, open = () => workbench.reports().invoices.find((i) => i.number === number)?.openCents;
   assert.equal(row(5000).confirm, 'partial');
@@ -968,9 +880,7 @@ test('Anzahlung: Er verknüpft sie nach dem Ja als Teilzahlung, danach zahlt der
 });
 
 test('der Laden zahlt eine Rechnung in zwei Teilen: erst der eine, dann ist der andere eindeutig', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses['laden']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses['laden']! });
   await workbench.begin({ job: 'readTransactions' });
   const part = (n: number) => workbench.transactions().find((r) => r.purpose === `PB-1497 Teil ${n}`)!;
   assert.deepEqual([part(1).confirm, part(2).confirm, part(2).match?.sure], ['partial', undefined, false]);
@@ -983,9 +893,7 @@ test('der Laden zahlt eine Rechnung in zwei Teilen: erst der eine, dann ist der 
 });
 
 test('der Imbiss bucht die Umsatzsteuer ans Finanzamt ohne Beleg', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses['imbiss']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses['imbiss']! });
   await workbench.begin({ job: 'readTransactions' });
   const [line] = workbench.withoutReceipt(isTaxOffice);
   assert.equal(line && taxOf(line), 'vat');
@@ -995,9 +903,7 @@ test('der Imbiss bucht die Umsatzsteuer ans Finanzamt ohne Beleg', async (t) => 
 
 for (const go of ['weitermachen', 'verwerfen'] as const) test(`nach Stopp mitten im Zuordnen und ${go} sperrt nichts die übrigen Zahlungen`, async (t) => {
   const live = new Live();
-  const { workbench, close } = await openPractice({ live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { live });
   const run = async (job: Job) => { const { ok, text, problems } = await workbench.begin({ job }); assert.ok(ok, `${job}: ${[text, ...problems].join(' ')}`); };
   await run('uploadReceipts'); await run('bookReceipts'); await run('readTransactions');
   const sure = () => workbench.transactions().filter((l) => l.state !== 'assigned' && l.match?.sure).length;
@@ -1025,9 +931,7 @@ for (const go of ['weitermachen', 'verwerfen'] as const) test(`nach Stopp mitten
 test('auf die Frage, was offen ist, sieht er frisch nach und nennt auch einen eben eingetroffenen Beleg beim Namen', async (t) => {
   const live = new Live(), bill = { ...electrician.inFolder[0]!, number: 'NEU-77' };
   // Kommt gleich nach dem Start an, also nachdem die Belegliste schon einmal gelesen ist.
-  const { workbench, chat, close } = await openPractice({ business: { ...electrician, later: [{ afterMinutes: 0.02, papers: [bill] }] }, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: { ...electrician, later: [{ afterMinutes: 0.02, papers: [bill] }] }, live });
   const known = workbench.receipts().length;
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal(workbench.receipts().length, known, 'er weiß noch nichts davon');
@@ -1046,9 +950,7 @@ test('auf die Frage, was offen ist, sieht er frisch nach und nennt auch einen eb
 test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechnungen, und danach ist nichts mehr offen', async (t) => {
   const [first, second, third] = electrician.invoices, off = Math.round(first!.grossCents * 0.02), both = second!.grossCents + third!.grossCents;
   const line = (name: string, cents: number) => ({ daysAgo: 1, name, purpose: 'Danke', cents });
-  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [line('Skontozahler', first!.grossCents - off), line('Sammelzahler', both), { ...line(first!.customer, first!.grossCents - off), purpose: `${first!.number} abzgl. Retoure` }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, transactions: [line('Skontozahler', first!.grossCents - off), line('Sammelzahler', both), { ...line(first!.customer, first!.grossCents - off), purpose: `${first!.number} abzgl. Retoure` }] } });
   await workbench.begin({ job: 'readTransactions' });
   const paid = (name: string) => workbench.transactions().find((r) => r.name === name)!, id = (number: string) => workbench.documentsLike((e) => e.number === number)[0]!.id;
   const one = [id(first!.number)], two = [id(second!.number), id(third!.number)];
@@ -1068,9 +970,7 @@ test('auf Zuruf bucht er eine Zahlung mit Skonto und eine andere für zwei Rechn
 
 test('privates Geld auf dem Geschäftskonto: Der Lohn wird zur Einlage, andere Eingänge gehen so nicht', async (t) => {
   const pay = { daysAgo: 2, name: 'Metallbau Eisenhart GmbH', purpose: 'Lohn und Gehalt', cents: 214350 };
-  const { workbench, close } = await openPractice({ business: { ...electrician, transactions: [pay] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, transactions: [pay] } });
   await workbench.begin({ job: 'readTransactions' });
   const fits = (line: { name: string }) => line.name === pay.name;
   assert.deepEqual(workbench.withoutReceipt(fits), [], 'ein Eingang ist sonst eine Einnahme');
@@ -1083,9 +983,7 @@ test('privates Geld auf dem Geschäftskonto: Der Lohn wird zur Einlage, andere E
 });
 
 test('in einer GmbH bucht er nichts als privat, auch nicht nach einer Regel', async (t) => {
-  const { workbench, close } = await openPractice({ business: { ...electrician, company: 'Elektro Markus', legalForm: 'Gesellschaft mit beschränkter Haftung (GmbH)' }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: { ...electrician, company: 'Elektro Markus', legalForm: 'Gesellschaft mit beschränkter Haftung (GmbH)' } });
   await workbench.begin({ job: 'readTransactions' });
   const cinema = workbench.transactions().find((r) => /kino/i.test(r.name))!;
   assert.notEqual(cinema.confirm, 'private');
@@ -1094,9 +992,7 @@ test('in einer GmbH bucht er nichts als privat, auch nicht nach einer Regel', as
 });
 
 test('eine Abbuchung zu einem privat bezahlten Beleg erkennt er, eine zu einem anderen nicht', async (t) => {
-  const { workbench, close } = await openPractice({ live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t);
   const bill = workbench.receiptsLike((e) => e.type === 'purchaseinvoice' && (e.openCents ?? 0) > 0)[0]!;
   const line = { name: bill.name, purpose: 'Lastschrift', date: bill.date!, cents: -bill.grossCents };
   assert.deepEqual(await workbench.privatelyPaid([line]), []);
@@ -1106,9 +1002,7 @@ test('eine Abbuchung zu einem privat bezahlten Beleg erkennt er, eine zu einem a
 });
 
 test('der Knopf an einer Bareinzahlung fragt nach der Umbuchung aus der Kasse', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.baeckerei!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.baeckerei! });
   const { ok, text } = await workbench.begin({ job: 'readTransactions' });
   assert.ok(ok, text);
   const [deposit, ...more] = workbench.transactions().filter((r) => r.fromCash);
@@ -1120,9 +1014,7 @@ test('der Knopf an einer Bareinzahlung fragt nach der Umbuchung aus der Kasse', 
 });
 
 test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner', async (t) => {
-  const { workbench, chat, close } = await openPractice({ live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t);
   const fresh = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state));
   assert.ok(fresh.length > 0);
   await chat.order({ command: 'bookReceipts', said: 'Buche die neuen Belege' });
@@ -1135,9 +1027,7 @@ test('vor dem Buchen nennt er die Belege beim Namen, auch die Dateien im Ordner'
 });
 
 test('Malerin: Schulden zwei Kunden denselben Betrag, nennt die Übersicht die Rechnungen, zu denen die Zahlung passt', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.maler!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.maler! });
   await chat.order({ command: 'status', said: '' });
   const line = chat.page().messages.at(-1)!.items!.find((i) => i.startsWith('Passt eindeutig'))!;
   assert.match(line, /Hausverwaltung Haustür, 654,50.€ vom 23\.12\.2026, bezahlt [^;]*RE-3041[^;]*RE-3044/);
@@ -1145,9 +1035,7 @@ test('Malerin: Schulden zwei Kunden denselben Betrag, nennt die Übersicht die R
 });
 
 test('Laden: Wer nur „Rechnung 0830“ schreibt, hat auch bezahlt und bekommt keine Erinnerung', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses.laden!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses.laden! });
   await workbench.begin({ job: 'readTransactions' });
   const bill = workbench.reports().invoices.find((i) => i.number === 'RE-0830')!;
   assert.equal(bill.receivedCents, bill.openCents);
@@ -1155,9 +1043,7 @@ test('Laden: Wer nur „Rechnung 0830“ schreibt, hat auch bezahlt und bekommt 
 });
 
 test('Imbiss: Fehlt an der Auszahlung genau die ungebuchte Provision, sagt er, welche Rechnung zuerst dran ist', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses.imbiss!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses.imbiss! });
   await workbench.begin({ job: 'readTransactions' });
   const found = workbench.planPayout({ numbers: ['RE-0151'], provider: 'Flinke Sohle', fits: () => true });
   assert.deepEqual(workbench.planPayout({ numbers: [], provider: 'Flinke Sohle', fits: () => true }), found, 'die einzige Rechnung an die Plattform findet er ohne Nummer');
@@ -1167,9 +1053,7 @@ test('Imbiss: Fehlt an der Auszahlung genau die ungebuchte Provision, sagt er, w
 
 test('wer schon überwiesen hat, gilt nicht als überfällig, auch wenn die Umsätze noch nicht gelesen waren', async (t) => {
   for (const command of ['status', 'openInvoices', 'remind'] as const) {
-    const live = new Live(), { workbench, chat, close } = await openPractice({ business: businesses.praxis!, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-    t.after(close);
-    await workbench.start();
+    const { live, workbench, chat } = await practise(t, { business: businesses.praxis! });
     assert.equal(workbench.overview().transactionsRead, false);
     await chat.order(command === 'remind' ? { command, said: '', name: 'Sandkorn', wish: { kind: 'reminder', feeCents: 0 } } : { command, said: '' });
     assert.ok(workbench.overview().transactionsRead, live.activity.steps.map((s) => `${s.state}: ${s.text}`).join(' | '));
@@ -1184,9 +1068,7 @@ test('wer schon überwiesen hat, gilt nicht als überfällig, auch wenn die Ums�
 });
 
 test('eine Anzahlung nennt er beim Namen, auch in der Übersicht', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.ferien!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.ferien! });
   await workbench.begin({ job: 'readTransactions' });
   const deposit = workbench.transactions().find((l) => l.name === 'Paul Windfang')!;
   assert.match(deposit.match!.message, /^Laut Verwendungszweck ist das eine Anzahlung: „Anzahlung Januar, kleine Wohnung“/);
@@ -1195,9 +1077,7 @@ test('eine Anzahlung nennt er beim Namen, auch in der Übersicht', async (t) => 
 });
 
 test('was der Nutzer nach der Liste bestätigt hat, steht im Logbuch als seine Bestätigung', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: electrician, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: electrician });
   await workbench.begin({ job: 'readTransactions' });
   const sure = workbench.transactions().filter((l) => l.match?.sure && l.state !== 'assigned');
   assert.ok(sure.length > 0);
@@ -1212,9 +1092,7 @@ test('was der Nutzer nach der Liste bestätigt hat, steht im Logbuch als seine B
 });
 
 test('eine Praxis mit steuerfreien Leistungen gilt nicht als Kleinunternehmer', async (t) => {
-  const { workbench, chat, close } = await openPractice({ business: businesses.praxis!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench, chat } = await practise(t, { business: businesses.praxis! });
   assert.deepEqual([workbench.taxFree, workbench.smallBusiness], [true, false]);
   assert.equal(workbench.companyFacts?.legalForm, 'Freiberufler');
   const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };

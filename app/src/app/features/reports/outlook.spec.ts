@@ -1,7 +1,6 @@
-import { TestBed } from '@angular/core/testing';
 import type { OutlookRow } from '@protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, mount, settle } from '../../testing';
 import { Outlook } from './outlook';
 
 /** Noch ohne Kontostand und ohne einen ganzen Monat. */
@@ -28,17 +27,12 @@ describe('Vorschau', () => {
   afterEach(() => document.body.replaceChildren());
 
   it('sagt, wie lange das Geld reicht, und nennt die festen Kosten', async () => {
-    const { http, events } = connect('read');
+    const { serve } = connect('read');
     const answer = async (outlook: OutlookRow) => {
-      events.send({ type: 'changed', what: ['reports'] });
-      http
-        .expectOne({ method: 'GET', url: '/api/reports' })
-        .flush({ invoices: [], months: [], outlook });
+      serve('reports', { invoices: [], months: [], outlook });
       await settle(fixture);
     };
-    const fixture = TestBed.createComponent(Outlook);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(Outlook);
     expect(get('outlook-unread')).toBeTruthy();
     expect(get('job-readTransactions')).toBeTruthy();
 

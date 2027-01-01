@@ -1,13 +1,10 @@
-import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { connect, find, settle } from '../../testing';
+import { connect, find, mount } from '../../testing';
 import { AmazonCard } from './amazon-card';
 
 async function render(stage: 'work' | 'read' | 'practice') {
   connect(stage);
-  const fixture = TestBed.createComponent(AmazonCard);
-  document.body.append(fixture.nativeElement);
-  await settle(fixture);
+  await mount(AmazonCard);
 }
 
 describe('Rechnungen von Amazon', () => {

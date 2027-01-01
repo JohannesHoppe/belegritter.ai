@@ -2,13 +2,12 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { importTransactions } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 import { openRealWorkbench } from '../fixtures/realWorkbench.ts';
 
-const run = String(Date.now()).slice(-7), trigger = { kind: 'user', device: 'desktop' } as const, logbook = new Logbook(':memory:');
+const run = String(Date.now()).slice(-7), logbook = new Logbook(':memory:');
 const at = '2026-12-10T12:00:00.000+01:00';
 const sides = [
   { title: 'eine Abbuchung bezahlt die Rechnung abzüglich der Gutschrift', name: `Holzhandel ${run}`, bill: `VR-${run}`, credit: `VG-${run}`, types: ['purchaseinvoice', 'purchasecreditnote'], category: 'Wareneinkauf', cents: -41650 },
@@ -27,11 +26,7 @@ before(async () => {
       ids[voucherNumber] = (await api.post<{ id: string }>('/vouchers', { type, voucherStatus: 'open', voucherNumber, voucherDate: at, dueDate: at, totalGrossAmount: gross, totalTaxAmount: tax, taxType: 'gross', useCollectiveContact: true, voucherItems: [{ amount: gross, taxAmount: tax, taxRatePercent: 19, categoryId }] })).id;
     }
   }
-  ({ workbench, close } = await openRealWorkbench(api, logbook, async (page) => {
-    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger, lines: sides.map((s) => ({ date: '2026-12-15', name: s.name, purpose: `Rechnung ${s.bill} abzgl. ${s.credit}`, cents: s.cents })) });
-    assert.equal(outcome, 'done', detail);
-  }));
-  await workbench.begin({ job: 'readTransactions' });
+  ({ workbench, close } = await openRealWorkbench(api, logbook, sides.map((s) => ({ date: '2026-12-15', name: s.name, purpose: `Rechnung ${s.bill} abzgl. ${s.credit}`, cents: s.cents }))));
 });
 after(async () => { await close(); logbook.close(); });
 

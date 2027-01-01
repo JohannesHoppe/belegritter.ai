@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '@protocol';
 import { TestBed } from '@angular/core/testing';
-import { RUNNING, connect } from '../testing';
+import { connect, RUNNING } from '../testing';
 import { UiToast } from '../ui/toast/ui-toast';
 import { JOBS } from './jobs';
 import type { Live } from './live';
@@ -224,9 +224,8 @@ describe('Nachladen', () => {
   });
 
   it('nach einem Fehler bleiben die alten Daten stehen', () => {
-    const { http, events, books } = connect('work');
-    events.send({ type: 'changed', what: ['overview'] });
-    http.expectOne('/api/overview').flush(null, { status: 500, statusText: '' });
+    const { serve, books } = connect('work');
+    serve('overview', null, { status: 500, statusText: '' });
     expect(books.overview.failed()).toBe(true);
     expect(books.overview.value()?.companyName).toBe('Elektro Markus');
   });

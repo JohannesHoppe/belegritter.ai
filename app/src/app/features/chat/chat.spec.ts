@@ -1,9 +1,8 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import type { ChatMessage, ChatPage } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NO_CHAT, RUNNING, connect, find, get, settle } from '../../testing';
+import { connect, find, get, NO_CHAT, RUNNING, settle, type } from '../../testing';
 import { Books } from '../../data/books';
 import { UiToast } from '../../ui/toast/ui-toast';
 import { ChatPageView } from './chat';
@@ -25,14 +24,11 @@ describe('Gespräch', () => {
   afterEach(() => document.body.replaceChildren());
 
   async function open(messages: ChatMessage[] = [], more: Partial<ChatPage> = {}) {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const connected = connect('work');
-    const { events, http } = connected;
     const fixture = TestBed.createComponent(ChatPageView);
     document.body.append(fixture.nativeElement);
     const receive = async (next: ChatPage) => {
-      events.send({ type: 'changed', what: ['chat'] });
-      http.expectOne('/api/chat').flush(next);
+      connected.serve('chat', next);
       await settle(fixture);
     };
     await receive(page(messages, more));
@@ -150,9 +146,7 @@ describe('Gespräch', () => {
 
   it('ein angefangener Satz übersteht den Wechsel der Seite', async () => {
     const { http, fixture } = await open();
-    const field = get<HTMLTextAreaElement>('chat-text');
-    field.value = 'Rechnung an die Mühle über';
-    field.dispatchEvent(new Event('input'));
+    type('chat-text', 'Rechnung an die Mühle über');
     fixture.destroy();
     document.body.replaceChildren();
     const again = TestBed.createComponent(ChatPageView);
@@ -168,9 +162,7 @@ describe('Gespräch', () => {
 
   it('was abgeschickt ist, steht auch nach einem schnellen Seitenwechsel nicht mehr im Feld', async () => {
     const { http, fixture } = await open();
-    const field = get<HTMLTextAreaElement>('chat-text');
-    field.value = 'Buch die Belege';
-    field.dispatchEvent(new Event('input'));
+    type('chat-text', 'Buch die Belege');
     get('chat-send').click();
     const failed = vi.spyOn(TestBed.inject(UiToast), 'error');
     fixture.destroy();
@@ -198,9 +190,7 @@ describe('Gespräch', () => {
   it('schickt einen Satz ab und zeigt, dass er gelesen wird', async () => {
     const { http, fixture } = await open();
     expect(find('chat-empty')).not.toBeNull();
-    const field = get<HTMLTextAreaElement>('chat-text');
-    field.value = ' Buch die Belege ';
-    field.dispatchEvent(new Event('input'));
+    const field = type('chat-text', ' Buch die Belege ');
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const request = http.expectOne('/api/chat');
     expect(request.request.body).toEqual({ text: 'Buch die Belege' });
@@ -295,9 +285,7 @@ describe('Gespräch', () => {
     const { http, fixture } = await open([message(1, {}), message(2, {})]);
     get('chat-search-toggle').click();
     await settle(fixture);
-    const field = get<HTMLInputElement>('chat-search');
-    field.value = 'Turmfunk';
-    field.dispatchEvent(new Event('input'));
+    type('chat-search', 'Turmfunk');
     http.expectOne('/api/chat?search=Turmfunk').flush(page([message(1, {})]));
     await settle(fixture);
     expect(texts()).toEqual(['Nachricht 1']);
@@ -311,9 +299,7 @@ describe('Gespräch', () => {
     await search(fixture, 'Belege');
     http.expectOne(url).flush(page([message(1, {})]));
     await settle(fixture);
-    const field = get<HTMLTextAreaElement>('chat-text');
-    field.value = 'Buch die Belege';
-    field.dispatchEvent(new Event('input'));
+    type('chat-text', 'Buch die Belege');
     get('chat-send').click();
     http.expectOne((r) => r.method === 'POST' && r.url === '/api/chat').flush(null);
     await settle(fixture);
@@ -329,9 +315,7 @@ describe('Gespräch', () => {
   async function search(fixture: { whenStable(): Promise<unknown> }, text: string) {
     get('chat-search-toggle').click();
     await fixture.whenStable();
-    const field = get<HTMLInputElement>('chat-search');
-    field.value = text;
-    field.dispatchEvent(new Event('input'));
+    type('chat-search', text);
   }
   const url = '/api/chat?search=Belege';
 
@@ -377,9 +361,7 @@ describe('Gespräch', () => {
 
   it('ein Vorschlag löscht nicht, was man gerade schreibt', async () => {
     const { http, fixture } = await open();
-    const field = get<HTMLTextAreaElement>('chat-text');
-    field.value = 'Rechnung an';
-    field.dispatchEvent(new Event('input'));
+    const field = type('chat-text', 'Rechnung an');
     get('chat-idea').click();
     http.expectOne('/api/chat').flush(null);
     await settle(fixture);

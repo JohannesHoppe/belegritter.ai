@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { ReturnKind } from '../../src/core/returned.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
-import { assignTransaction, importTransactions, readAssignments, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
+import { assignTransaction, readAssignments, readTransactions, type Transaction } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
@@ -34,16 +34,12 @@ before(async () => {
     const { id } = await api.post<{ id: string }>('/invoices?finalize=true', { voucherDate: at, title: 'Rechnung', address: { contactId: contact.id }, totalPrice: { currency: 'EUR' }, taxConditions: { taxType: 'gross' }, shippingConditions: { shippingType: 'service', shippingDate: at }, lineItems: [{ type: 'custom', name: 'Beratung', quantity: 1, unitName: 'Stunde', unitPrice: { currency: 'EUR', grossAmount: cents / 100, taxRatePercentage: 19 } }] });
     invoices.push({ id, number: (await api.get<{ voucherNumber: string }>(`/invoices/${id}`)).voucherNumber });
   }
-  ({ page, workbench, close } = await openRealWorkbench(api, logbook, async (page) => {
-    const line = (day: number, name: string, purpose: string, amount: number) => ({ date: `2026-12-${day}`, name, purpose, cents: amount });
-    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger, lines: [
-      line(11, over, `${invoices[0]!.number} aufgerundet`, cents + 2000), line(14, over, 'Zuviel zurück', -2000),
-      line(11, twice, 'Ware', cents + 1), line(12, twice, 'Ware', cents + 1), line(15, twice, 'Doppelt', -cents - 1),
-      line(11, bounced, invoices[1]!.number, cents), line(16, 'Burgbank', `Rücklastschrift ${bounced}`, -cents - 350),
-    ] });
-    assert.equal(outcome, 'done', detail);
-  }));
-  await workbench.begin({ job: 'readTransactions' });
+  const line = (day: number, name: string, purpose: string, amount: number) => ({ date: `2026-12-${day}`, name, purpose, cents: amount });
+  ({ page, workbench, close } = await openRealWorkbench(api, logbook, [
+    line(11, over, `${invoices[0]!.number} aufgerundet`, cents + 2000), line(14, over, 'Zuviel zurück', -2000),
+    line(11, twice, 'Ware', cents + 1), line(12, twice, 'Ware', cents + 1), line(15, twice, 'Doppelt', -cents - 1),
+    line(11, bounced, invoices[1]!.number, cents), line(16, 'Burgbank', `Rücklastschrift ${bounced}`, -cents - 350),
+  ]));
 });
 after(async () => { await close(); logbook.close(); });
 

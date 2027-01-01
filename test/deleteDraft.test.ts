@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { settle, type SettleTools } from '../src/flow/settle.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { deleteDraft } from '../src/lexware/deleteDraft.ts';
@@ -12,14 +8,14 @@ import { deleteReceipt, viewDoubled } from '../src/lexware/deleteReceipt.ts';
 import { viewDraft } from '../src/lexware/finishDraft.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 interface Fake { heading?: string; question?: string; /** Lexware löscht nicht. */ stuck?: boolean; down?: boolean }
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, pressed: string[] = [];
+let browser: TestBrowser, page: Page, fake: Fake = {}, pressed: string[] = [];
 const view = () => `<!doctype html><meta charset="utf-8"><h1>${fake.heading ?? 'Amboss, Zita | RE-7'}</h1><i tooltip="Archivieren" onclick="tell('Archivieren')">A</i><i tooltip="Löschen" onclick="ask.hidden = false">L</i>
 <div id="ask" role="dialog" hidden><h3>${fake.question ?? 'Beleg löschen'}</h3><button onclick="tell('OK')">OK</button><button onclick="tell('Abbrechen')">Abbrechen</button></div><script>const tell = (what) => fetch('/gedrueckt?' + encodeURIComponent(what));</script>`;
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', (route) => {
     const { pathname, search } = new URL(route.request().url());
@@ -27,7 +23,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: view() });
   });
 });
-after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+after(() => browser?.close());
 
 function setUp(next: Fake = {}) {
   fake = next; pressed = [];

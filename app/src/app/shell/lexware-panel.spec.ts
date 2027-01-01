@@ -1,10 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import type { LexwareShown, Place, ShellWindow } from '@protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LexwareView } from '../data/lexware-view';
-import { RUNNING, connect, find, get, settle } from '../testing';
+import { connect, find, get, mount, RUNNING, settle } from '../testing';
 import { UiBreakpoints } from '../ui/breakpoints';
 import { Shell } from './shell';
 import { ShellState } from './shell-state';
@@ -47,12 +46,10 @@ describe('Lexware im Fenster', () => {
     vi.stubGlobal('innerWidth', width);
     const breakpoints = { phone: signal(width < 768), desktop: signal(width >= 1024) };
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: UiBreakpoints, useValue: breakpoints }],
+      providers: [{ provide: UiBreakpoints, useValue: breakpoints }],
     });
     const { events } = connect('work');
-    const fixture = TestBed.createComponent(Shell);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const fixture = await mount(Shell);
     show(HOME);
     events.activity(activity);
     await settle(fixture);

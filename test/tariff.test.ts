@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { openBrowser } from '../src/browser.ts';
 import { storedTariff, tariffFrom, tariffIsStale, tariffWarning } from '../src/core/tariff.ts';
 import { readTariff } from '../src/lexware/tariff.ts';
 import type { PublicApi } from '../src/lexware/publicApi.ts';
@@ -15,6 +11,7 @@ import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
 import { OwnStore } from '../src/storage/ownStore.ts';
+import { openTestBrowser } from './fixtures/testBrowser.ts';
 
 test('die Funktionen des Vertrags entscheiden, sonst der Name', () => {
   assert.equal(tariffFrom('Lexware Office M', ['INVOICING'])?.enough, false);
@@ -38,8 +35,8 @@ test('eine passende Version gilt einen Monat, die Testphase einen Tag, eine zu k
 });
 
 test('liest die Version unter „Mein Vertrag“, auch wenn Name und Funktionen spät kommen', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: false, profileDir: dir });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const browser = await openTestBrowser();
+  t.after(() => browser.close());
   const page = browser.context.pages()[0]!;
   let name = '', features: string[] | undefined;
   await page.route('**/*', (r) => (r.request().url().endsWith('/subscription/v1')
@@ -54,8 +51,8 @@ test('liest die Version unter „Mein Vertrag“, auch wenn Name und Funktionen 
 });
 
 test('der Hinweis bleibt über einen Neustart, bis Lexware die passende Version zeigt', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: false, profileDir: dir });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  const browser = await openTestBrowser();
+  t.after(() => browser.close());
   const page = browser.context.pages()[0]!;
   let version = 'M';
   await page.route('**/*', (r) => (r.request().url().endsWith('/subscription/v1')
@@ -63,7 +60,7 @@ test('der Hinweis bleibt über einen Neustart, bis Lexware die passende Version 
     : r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<h1>Burg Zinne</h1><div class="ContractItemsGrid-container"><span>Lexware Office ${version}</span></div><script>fetch('/subscription/pactum-rest/subscription/v1')</script>` })));
   const tariff = new OwnStore(':memory:', 'tariff'), api = { get: async (path: string) => (path === '/profile' ? { companyName: 'Burg Zinne', organizationId: 'burg' } : { content: [], last: true, totalPages: 1 }) } as unknown as PublicApi;
   const open = async () => {
-    const workbench = new Workbench({ live: new Live(), api, inbox: dir, rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:'), tariff, today: () => '2026-12-27', page: async () => page,
+    const workbench = new Workbench({ live: new Live(), api, inbox: browser.dir, rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:'), tariff, today: () => '2026-12-27', page: async () => page,
       readFile: () => Promise.reject(new Error('Hier wird nichts gelesen.')), adaptTexts: async () => ({ left: [] }), checkReading: () => {}, loadReading: async () => {} });
     await workbench.start();
     return workbench;

@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser } from '../../src/browser.ts';
 import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { prepareTransfer, type TransferOrder } from '../../src/lexware/prepareTransfer.ts';
-import { checkAccount } from '../../src/lexware/transactions.ts';
-import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { inventedIban } from '../../testdaten/belege.ts';
-import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
+import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { openTestWindow } from '../fixtures/realWorkbench.ts';
 
 // Am Testkonto hängt keine Bank. Gespeichert wird nur die Vorlage am Beleg.
 const run = String(Date.now()).slice(-7);
@@ -17,10 +15,7 @@ let api: PublicApi, page: Page, close = async () => {};
 
 before(async () => {
   api = await openTestAccount();
-  const browser = await openBrowser(parseSettings(['--testkonto', '--unsichtbar']));
-  close = () => browser.close();
-  page = browser.context.pages()[0] ?? await browser.context.newPage();
-  await checkAccount(page, await testAccount(api));
+  ({ page, close } = await openTestWindow(api));
 });
 after(() => close());
 

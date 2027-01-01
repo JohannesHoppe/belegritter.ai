@@ -1,8 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import type { ReceiptRow, Stage } from '@protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, find, get, settle } from '../../testing';
+import { connect, find, get, mount, settle } from '../../testing';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
 import { ReceiptSheet } from './receipt-sheet';
 import { ReceiptsPage } from './receipts';
@@ -23,21 +22,15 @@ describe('Belege', () => {
   afterEach(() => document.body.replaceChildren());
 
   it('trennt offene von erledigten', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
-    const { http, events } = connect('work');
-    events.send({ type: 'changed', what: ['receipts'] });
-    http
-      .expectOne('/api/receipts')
-      .flush([
-        row('Wartend', 'waiting'),
-        row('Fraglich', 'question'),
-        row('Klar', 'clear'),
-        row('Gebucht GmbH', 'booked'),
-        row('Selbst', 'left'),
-      ]);
-    const fixture = TestBed.createComponent(ReceiptsPage);
-    document.body.append(fixture.nativeElement);
-    await settle(fixture);
+    const { serve } = connect('work');
+    serve('receipts', [
+      row('Wartend', 'waiting'),
+      row('Fraglich', 'question'),
+      row('Klar', 'clear'),
+      row('Gebucht GmbH', 'booked'),
+      row('Selbst', 'left'),
+    ]);
+    const fixture = await mount(ReceiptsPage);
     const shown = () =>
       ['Wartend', 'Fraglich', 'Klar', 'Gebucht GmbH', 'Selbst'].filter((name) =>
         get('receipts').textContent.includes(name),
@@ -56,7 +49,6 @@ describe('Belege', () => {
   });
 
   async function openSheet(receipt: ReceiptRow, stage: Stage = 'work') {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const server = connect(stage);
     TestBed.inject(UiSheet).open(ReceiptSheet, receipt);
     await vi.waitFor(() => get('receipt-reason'));

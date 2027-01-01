@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { importTransactions, readTransactions } from '../../src/lexware/transactions.ts';
+import { readTransactions } from '../../src/lexware/transactions.ts';
 import type { Workbench } from '../../src/server/workbench.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
@@ -14,12 +14,8 @@ const mine = (line: { name: string }) => line.name === name;
 const now = async () => (await readTransactions(page)).filter(mine).map((t) => t.id);
 
 before(async () => {
-  ({ page, workbench, close } = await openRealWorkbench(await openTestAccount(), logbook, async (page) => {
-    const line = (purpose: string) => ({ date: '2026-12-22', name, purpose, cents: -4711 });
-    const { outcome, detail } = await importTransactions(page, logbook, { account: 'Übungskonto Burgbank', trigger: { kind: 'user', device: 'desktop' }, lines: [line('Miete Halle'), line('Miete Halle Dezember')] });
-    assert.equal(outcome, 'done', detail);
-  }));
-  await workbench.begin({ job: 'readTransactions' });
+  const line = (purpose: string) => ({ date: '2026-12-22', name, purpose, cents: -4711 });
+  ({ page, workbench, close } = await openRealWorkbench(await openTestAccount(), logbook, [line('Miete Halle'), line('Miete Halle Dezember')]));
 });
 after(async () => { await close(); logbook.close(); });
 

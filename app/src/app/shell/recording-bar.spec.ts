@@ -1,12 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import type { UiSeen } from '@protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { connect, find, get, settle } from '../testing';
 import { Shell } from './shell';
 
 async function render() {
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const server = connect('work');
   const fixture = TestBed.createComponent(Shell);
   document.body.append(fixture.nativeElement);

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import type { QuestionRow, Stage } from '@protocol';
-import { RUNNING, connect, find, get, settle } from '../../testing';
+import { connect, find, get, RUNNING, settle, type } from '../../testing';
 import { QuestionsPage } from './questions';
 
 const QUESTIONS: QuestionRow[] = [
@@ -155,9 +155,7 @@ describe('Rückfragen', () => {
     await settle();
     get('explain').click();
     await settle();
-    const text = get<HTMLTextAreaElement>('sentence-text');
-    text.value = 'Das ist der Jahresabschluss';
-    text.dispatchEvent(new Event('input'));
+    type('sentence-text', 'Das ist der Jahresabschluss');
     get('sentence-send').click();
     const request = http.expectOne({ method: 'POST', url: '/api/chat' });
     expect(request.request.body.text).toMatch(
@@ -206,11 +204,6 @@ describe('Rückfragen', () => {
       needsMeal: true,
     })) as [QuestionRow, QuestionRow];
     const { http, books, settle } = await render('work', [meal, other]);
-    const type = (id: string, value: string) => {
-      const field = get<HTMLInputElement>(id);
-      field.value = value;
-      field.dispatchEvent(new Event('input'));
-    };
     type('meal-occasion', 'Folgeauftrag');
     type('meal-guests', 'Morgenstern, Ritterberg');
     await settle();

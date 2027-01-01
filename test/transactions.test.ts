@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, afterEach, before, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { feeAccount } from '../src/core/withoutReceipt.ts';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { assignCategory, assignTransaction, checkAccount, enterCash, importTransactions, lookAgain, NotSignedIn, openLexware, pay, readAssignments, readCash, readCounter, readFileAccounts, readTransactions, releaseTransaction, resolveMovements, type Transaction } from '../src/lexware/transactions.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
 import { Logbook, type LogEntry } from '../src/storage/logbook.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 interface Line { id: string; date: string; name: string; purpose: string; amount: string; assignment?: string; account?: string }
 const account = { companyName: 'Elektro Ritterberg', organizationId: 'betrieb-1' };
@@ -20,13 +17,12 @@ interface Fake { /** Zu welchem Konto die Seite gehört. Leer: Sie sagt es nicht
   /** Bucht den ganzen Umsatz, auch wenn nur ein Teil gemeint war. */ whole?: boolean; /** Was nach dem Lösen noch dransteht. */ leaves?: string; /** So heißt das Feld für die Kategorie. */ field?: string;
   /** Eine andere Buchung in der Kasse läuft noch. */ processing?: boolean; /** So viele Zeilen erkennt Lexware zu viel in der Datei. */ surplus?: number; /** Ein PayPal-Konto verlangt eine Spalte mit Adressen. */ wantsMail?: boolean; /** Zwei Konten heißen gleich. */ twin?: boolean }
 
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake, clicks: number, automated: number, watched: Logbook, pendingAtClick: number[] = [];
+let browser: TestBrowser, page: Page, fake: Fake, clicks: number, automated: number, watched: Logbook, pendingAtClick: number[] = [];
 /** Jeder Klick, der etwas ändert, fragt dieses Logbuch, ob die Absicht schon darin steht. */
 const newLogbook = (logbook = new Logbook(':memory:')) => (watched = logbook);
 const click = () => { clicks++; pendingAtClick.push(pending(watched)); };
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   // Nachgebaute Seiten: gleiche Merkmale wie in Lexware, erfundene Daten. Keine Anfrage verlässt den Rechner.
   await browser.context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -64,7 +60,7 @@ afterEach(() => {
   pendingAtClick = [];
   assert.ok(seen.every((n) => n > 0), 'vor jedem Klick, der etwas ändert, steht die Absicht im Logbuch');
 });
-after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+after(() => browser?.close());
 
 function transactionsPage({ lines, vouchers: all, perPage = 50, reserved, single = false, shows = {}, missing = 0, extraCents = 0, dust = false, field = 'Konto', losesClick = false, drawMs = 0 }: Fake): string {
   const vouchers = all.filter((v) => !v.lateFor || v.lateFor-- <= 0);

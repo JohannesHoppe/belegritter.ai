@@ -10,7 +10,7 @@ import { lines } from '../src/practice/paper.ts';
 import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { Live } from '../src/server/live.ts';
 import type { Shown } from '../src/agent/tools.ts';
-import { openPractice } from '../src/server/practice.ts';
+import { practise } from './fixtures/practise.ts';
 import { businesses } from '../testdaten/betriebe/alle.ts';
 
 const today = '2026-12-24';
@@ -21,9 +21,7 @@ test('gebucht wird im Übungsbetrieb nur auf Kategorien, die es in Lexware gibt'
 
 test('Dollar-Rechnung: Die Abbuchung nennt den Betrag, nach dem Ja steht sie unter § 13b, und die Zahlung hängt daran', async (t) => {
   const live = new Live(), business = businesses['itdienst']!;
-  const { workbench, close } = await openPractice({ business, live, visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business, live });
   // Ohne den vielleicht doppelten Beleg, denn für ihn liest er gleich die Umsätze.
   await workbench.begin({ job: 'bookReceipts', receipts: workbench.receipts().filter((r) => !r.supplier.startsWith('Blechkiste')).map((r) => r.id) });
   const asked = () => workbench.questions().find((q) => q.number === 'PF-30417');
@@ -54,8 +52,7 @@ test('nennt ein Lieferant aus Irland keine deutsche Steuernummer, berechnet aber
 
 test('sieht sich der Assistent neue Belege an, erfährt er auch, was sie zu Steuer und Zahlung sagen', async (t) => {
   let before: Shown[] = [], seen: Shown[] = [];
-  const { chat, close } = await openPractice({ business: businesses['ferien']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { before = await run({ command: 'show', said: '', kind: 'document', name: 'Nestwärme', unseen: true }, 'Suchen'); seen = await run({ command: 'previewReceipts', said: '', unseen: true }, 'Ansehen'); return 'Nestwärme bucht selbst ab.'; } } });
-  t.after(close);
+  const { chat } = await practise(t, { business: businesses['ferien']!, minds: { assistant: async ({ run }) => { before = await run({ command: 'show', said: '', kind: 'document', name: 'Nestwärme', unseen: true }, 'Suchen'); seen = await run({ command: 'previewReceipts', said: '', unseen: true }, 'Ansehen'); return 'Nestwärme bucht selbst ab.'; } } });
   chat.say('Was steht auf der Rechnung von Nestwärme?');
   await chat.settled();
   assert.match(before[0]!.items!.join('\n'), /Nestwärme.*noch nicht gebucht[\s\S]*Auf dem Beleg von Nestwärme.*No VAT ID on file for this host/);
@@ -69,8 +66,7 @@ test('fragt jemand, ob er eine neue Rechnung überweisen kann, erfährt der Assi
   const orders: Order[] = [{ command: 'show', said: '', kind: 'document', name: 'Stadtwerke', cents: [253470] }, { command: 'unpaidBills', said: '', name: 'Stadtwerke' }];
   for (const order of orders) {
     let seen: Shown[] = [];
-    const { chat, workbench, close } = await openPractice({ business: businesses['baeckerei']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0, minds: { assistant: async ({ run }) => { seen = await run({ ...order, unseen: true }, 'Nachsehen'); return 'Gut.'; } } });
-    t.after(close);
+    const { chat, workbench } = await practise(t, { business: businesses['baeckerei']!, minds: { assistant: async ({ run }) => { seen = await run({ ...order, unseen: true }, 'Nachsehen'); return 'Gut.'; } } });
     chat.say('Kann ich die Rechnung der Stadtwerke überweisen?');
     await chat.settled();
     assert.match(seen.flatMap((s) => [s.text, ...s.items ?? []]).join('\n'), /SB-40026.*noch nicht gebucht: .*Vorsicht, möglicher Betrug.*andere Bankverbindung/, order.command);
@@ -87,9 +83,7 @@ test('alle Bankverbindungen der Übungsbetriebe haben eine richtige Prüfziffer'
 test('nennt jemand zur Überweisung des Lieferdienstes die Rechnung und dessen Provision, behandelt er sie als Auszahlung', async (t) => {
   const business = businesses['imbiss']!, paper = business.waiting.find((p) => p.number === 'FS-124')!;
   for (const [shown, yes] of [[business, 'Rechnung buchen'], [{ ...business, waiting: [], unpaid: [{ paper, category: 'Prämie/Provision' }] }, 'Auszahlung zuordnen']] satisfies [Business, string][]) {
-    const { workbench, chat, close } = await openPractice({ business: shown, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-    t.after(close);
-    await workbench.start();
+    const { workbench, chat } = await practise(t, { business: shown });
     await chat.order({ command: 'linkPayment', said: '', name: 'Flinke Sohle', cents: [64300], numbers: ['RE-0151', 'FS-124'] });
     const last = chat.page().messages.at(-1)!;
     assert.equal(last.yes, yes, last.text);
@@ -98,9 +92,7 @@ test('nennt jemand zur Überweisung des Lieferdienstes die Rechnung und dessen P
 });
 
 test('zieht ein Kunde die Künstlersozialabgabe ab, bleibt der Rest der Rechnung offen und gilt nicht als Skonto', async (t) => {
-  const { workbench, close } = await openPractice({ business: businesses['design']!, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
-  t.after(close);
-  await workbench.start();
+  const { workbench } = await practise(t, { business: businesses['design']! });
   await workbench.begin({ job: 'readTransactions' });
   const paid = workbench.transactions().find((l) => l.name === 'Café Milchschaum')!;
   assert.equal(paid.confirm, 'partial');

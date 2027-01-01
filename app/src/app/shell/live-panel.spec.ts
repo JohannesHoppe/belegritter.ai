@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage, Step, Work } from '@protocol';
-import { NO_CHAT, RUNNING, connect, find, get, settle } from '../testing';
+import { connect, find, get, NO_CHAT, RUNNING, settle } from '../testing';
 import { LivePanel } from './live-panel';
 import { ShellState } from './shell-state';
 
@@ -33,7 +33,7 @@ async function render() {
 
 describe('Live-Spalte', () => {
   it('als Schublade schließt sie sich, wenn der Weg ins Gespräch führt', async () => {
-    const { events, http, settle } = await render();
+    const { serve, settle } = await render();
     const shell = TestBed.inject(ShellState);
     history.replaceState(null, '', '/');
     shell.setLive(true);
@@ -44,8 +44,7 @@ describe('Live-Spalte', () => {
       text: 'Soll ich so buchen?',
       state: 'waiting',
     };
-    events.send({ type: 'changed', what: ['chat'] });
-    http.expectOne('/api/chat').flush({ ...NO_CHAT, messages: [asked], waiting: [asked] });
+    serve('chat', { ...NO_CHAT, messages: [asked], waiting: [asked] });
     await settle();
     expect(get('waiting').textContent).toContain('Soll ich so buchen?');
     expect(get('waiting-jump').textContent?.trim()).toBe('Zur Frage');

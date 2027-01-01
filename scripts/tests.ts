@@ -15,7 +15,7 @@ const root = join(import.meta.dirname, '..'), timesFile = join(root, 'data', 'te
 /** Dateien, die länger dauern als alle anderen, laufen in so vielen Teilen. */
 const parts: Record<string, number> = { 'test/transactions.test.ts': 6, 'test/practice.test.ts': 4 };
 /** So öffnen Tests einen Browser, manche erst über den Übungsbetrieb. */
-const usesBrowser = /chromium|_electron|openBrowser|LexwareWindow|realWorkbench|openPractice\(/;
+const usesBrowser = /chromium|_electron|openBrowser|LexwareWindow|realWorkbench|openPractice\(|practise\(|openTestBrowser/;
 
 const [first, since] = process.argv.slice(2), git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
 const all = globSync('{test,scripts}/**/*.test.ts', { cwd: root }).map((file) => file.replaceAll('\\', '/')).sort();

@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { prepareEach, prepareTransfer, type TransferOrder } from '../src/lexware/prepareTransfer.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { inventedIban } from '../testdaten/belege.ts';
 import { full, FullLogbook, pending } from './fixtures/watchedLogbook.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 interface Fake { /** Was am Beleg schon hängt. */ stored?: { recipient: string; purpose: string; amount: string }; /** Lexware zeigt erst den Knopf und danach die vorhandene Überweisung. */ storedLate?: boolean; danger?: boolean; /** So lange braucht die Auskunft zur IBAN. */ lookupMs?: number; fails?: boolean; /** Überschreibt den Empfänger noch nach dem Öffnen. */ lateFill?: boolean; /** Speichert, zeigt aber nichts mehr. */ silent?: boolean; /** Nimmt keinen anderen Betrag an. */ fixedAmount?: boolean; /** Merkt sich einen anderen Betrag. */ wrong?: boolean; /** Lexware hat eine passende Abbuchung gefunden, sofort oder erst nach so vielen Millisekunden. */ suggestion?: number }
-let browser: OpenBrowser, dir: string, page: Page, fake: Fake = {}, saves: Record<string, string>[] = [], sent = 0, watched: Logbook, pendingAtSave: number[] = [];
+let browser: TestBrowser, page: Page, fake: Fake = {}, saves: Record<string, string>[] = [], sent = 0, watched: Logbook, pendingAtSave: number[] = [];
 
 /** Die Belegmaske wie in Lexware: in einem eigenen Rahmen, mit „Jetzt übermitteln“ direkt neben „Überweisung speichern“. Aufgeklappte Vorschläge tragen denselben Namen wie ihr Feld. */
 const editor = () => `<!doctype html><meta charset="utf-8"><h2>Belegstatus</h2><div id="status"></div><div id="drawer"></div><script>
@@ -39,8 +36,7 @@ const save = async () => {
 </script>`;
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  browser = await openBrowser({ visible: false, profileDir: dir });
+  browser = await openTestBrowser();
   page = await browser.context.newPage();
   await browser.context.route('**/*', async (route) => {
     const request = route.request(), { pathname } = new URL(request.url());
@@ -56,10 +52,7 @@ before(async () => {
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pathname.startsWith('/capsa/') ? editor() : `<!doctype html><h1>Eingangsbelege</h1><iframe src="/capsa/voucher-editor-embeddable?voucherId=x" style="width:900px;height:900px"></iframe>` });
   });
 });
-after(async () => {
-  await browser?.close();
-  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+after(() => browser?.close());
 
 const iban = inventedIban('4711');
 const order: TransferOrder = { voucherId: 'b-1', supplier: 'Drahtwerk Klinke', number: 'UE-1', transfer: { recipient: 'Drahtwerk Klinke GmbH', iban, cents: 98765, purpose: 'Rechnung UE-1 vom 10.12.2026' } };

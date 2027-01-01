@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { openBrowser, type OpenBrowser } from '../src/browser.ts';
 import { SourceGone } from '../src/core/mailSearch.ts';
 import { searchMail, type Wanted } from '../src/flow/searchMail.ts';
 import { Amazon, isAmazon, orderQueries, readOrder } from '../src/portals/amazon.ts';
+import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
 interface Card { number: string; date: string; total: string; invoices?: string[]; /** Die Rechnung gibt es nur auf Anfrage. */ onRequest?: boolean }
-let dir: string, browser: OpenBrowser, page: Page;
+let browser: TestBrowser, page: Page;
 let cards: Card[], signedOut: boolean, viaPort: boolean, asked: string[];
 
 const card = ({ number, date, total, invoices, onRequest }: Card) => `<div class="order js-order-card"><span>Bestellung aufgegeben</span> <span>${date}</span> <span>Summe</span> <span>${total} €</span> <span>Bestellnr.</span> <bdi>${number}</bdi>
@@ -19,8 +18,7 @@ const orders = (list: Card[]) => `<html lang="de-de"><select name="timeFilter"><
 <script>const show = (l) => { setTimeout(() => { pop.innerHTML = (l.length ? '' : '<a href="#">Rechnung anfordern</a>') + l.map((h) => '<a href="' + h + '">Rechnung</a>').join(''); }, 50); }; onkeydown = (e) => { if (e.key === 'Escape') pop.innerHTML = ''; };</script>`;
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'belegritter-amazon-'));
-  browser = await openBrowser({ visible: false, profileDir: join(dir, 'fenster') });
+  browser = await openTestBrowser();
   // Nachgebaute Seiten mit erfundenen Bestellungen. Keine Anfrage verlässt den Rechner.
   await browser.context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -34,7 +32,7 @@ before(async () => {
   });
   page = browser.context.pages()[0] ?? await browser.context.newPage();
 });
-after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+after(() => browser?.close());
 beforeEach(() => { signedOut = false; viaPort = false; asked = []; });
 
 const amazon = () => new Amazon(page, { pause: async () => {} });
@@ -83,7 +81,7 @@ test('Amazon: verlangt die Seite eine Anmeldung oder sieht sie anders aus, hält
   await assert.rejects(amazon().find('302-1111111-2222222', 10), (e: Error) => e instanceof SourceGone && /noch einmal ausweist/.test(e.message));
   signedOut = false;
   cards = [{ number: 'neu', date: '8. November 2026', total: '1,00' }];
-  await assert.rejects(searchMail({ mailbox: amazon(), queries: orderQueries, folder: dir, read: async () => '' }, [line(), line({ id: 'u2' })]), SourceGone);
+  await assert.rejects(searchMail({ mailbox: amazon(), queries: orderQueries, folder: browser.dir, read: async () => '' }, [line(), line({ id: 'u2' })]), SourceGone);
 });
 
 test('Amazon: steht an keiner Bestellung eine Rechnung, behauptet er nicht, es gebe keine', async () => {
@@ -112,7 +110,7 @@ test('Amazon: beim Anmelden wartet er auf den Nutzer und lässt sich anhalten', 
 
 test('Amazon: die passende Rechnung landet im Belegordner, auch wenn ein Händler sie ausgestellt hat', async () => {
   cards = [{ number: '302-1111111-2222222', date: '8. November 2026', total: '80,00', invoices: ['a', 'b'] }];
-  const folder = join(dir, 'Belege');
+  const folder = join(browser.dir, 'Belege');
   const text = (gross: string) => `Kistenwerk Eichenhain GmbH\nWaldweg 7, 10001 Beispielstadt\nElektro Ritterberg\nBurgweg 1\n12345 Musterstadt\nRechnung\nRechnungsnummer: KE-${gross.slice(0, 2)}\nRechnungsdatum: 09.11.2026\nBestellnummer 302-1111111-2222222\nGesamtbetrag ${gross} €`;
   const read = async (file: Uint8Array) => text(Buffer.from(file).toString().endsWith('a') ? '40,10' : '39,90');
   const hunt = (ownSender: boolean) => searchMail({ mailbox: amazon(), queries: orderQueries, ownSender, folder, read, ownName: 'Elektro Ritterberg' }, [line()]);
