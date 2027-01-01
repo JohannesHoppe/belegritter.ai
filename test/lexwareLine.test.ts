@@ -16,7 +16,7 @@ test('auch wenn viele Nachrichten auf einmal kommen, ist jede verarbeitet, bevor
     },
     on: (_event, listener) => { ears.add(listener); }, off: (_event, listener) => { ears.delete(listener); },
   };
-  const { transport } = await lexwareIn(shell)('profil', false), seen: string[] = [], closed = new Promise<void>((resolve) => { transport.onclose = () => { seen.push('zu'); resolve(); }; });
+  const { transport } = await lexwareIn(shell)('profil', false, false), seen: string[] = [], closed = new Promise<void>((resolve) => { transport.onclose = () => { seen.push('zu'); resolve(); }; });
   transport.onmessage = (message) => {
     const { id } = message as { id: number };
     seen.push(`${id} kommt`);

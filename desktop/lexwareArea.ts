@@ -77,8 +77,8 @@ export class LexwareArea {
     } else void line.bridge.receive(message);
   }
 
-  async #open(id: number, { profile: path, visible }: { profile: string; visible: boolean }): Promise<boolean> {
-    const profile = await this.#profile(path), found = visible && profile.views.length > 0;
+  async #open(id: number, { profile: path, visible, fleeting }: { profile: string; visible: boolean; fleeting: boolean }): Promise<boolean> {
+    const profile = await this.#profile(path, fleeting), found = visible && profile.views.length > 0;
     const hidden = new Set<BrowserWindow>();
     const beside = () => this.#beside(profile, hidden, (contents, opener) => { void bridge.add(contents, opener); });
     const bridge: LexwareBridge = new LexwareBridge(profile.session, beside, (heard) => { this.#tell({ line: id, heard }); });
@@ -118,21 +118,22 @@ export class LexwareArea {
     for (const [id, line] of this.#lines) await this.#end(id, line, false);
   }
 
-  #profile(path: string): Promise<Profile> {
+  #profile(path: string, fleeting: boolean): Promise<Profile> {
     let known = this.#profiles.get(path);
-    if (!known) { known = this.#prepare(path); this.#profiles.set(path, known); }
+    if (!known) { known = this.#prepare(path, fleeting); this.#profiles.set(path, known); }
     return known;
   }
 
-  async #prepare(path: string): Promise<Profile> {
-    const own = session.fromPath(join(path, 'fenster')), file = join(path, 'fenster', 'anmeldung.json');
+  async #prepare(path: string, fleeting: boolean): Promise<Profile> {
+    // Ein Profil mit Ordner hält Electron offen, bis die Anwendung endet. Unter Windows ließe sich der Ordner so lange nicht löschen. Ohne „persist:“ im Namen bleibt alles im Arbeitsspeicher.
+    const own = fleeting ? session.fromPartition(path) : session.fromPath(join(path, 'fenster')), file = join(path, 'fenster', 'anmeldung.json');
     own.setUserAgent(own.getUserAgent(), 'de-DE,de,en-US,en');
     // Das Wörterbuch käme von Google.
     own.setSpellCheckerEnabled(false);
     // Mikrofon, Kamera und Standort braucht Lexware hier nicht.
     own.setPermissionRequestHandler((_contents, permission, allow) => { allow(permission === 'clipboard-sanitized-write'); });
-    await bringBackSignIn(own.cookies, file);
-    const keep = () => keepSignIn(own.cookies, file).catch((error: unknown) => { console.error(`Die Anmeldung ließ sich nicht aufheben: ${(error as Error).message}`); });
+    if (!fleeting) await bringBackSignIn(own.cookies, file);
+    const keep = async () => fleeting ? undefined : keepSignIn(own.cookies, file).catch((error: unknown) => { console.error(`Die Anmeldung ließ sich nicht aufheben: ${(error as Error).message}`); });
     let soon: NodeJS.Timeout | undefined;
     own.cookies.on('changed', () => { clearTimeout(soon); soon = setTimeout(() => void keep(), 500); });
     const profile: Profile = { session: own, keep: async () => { clearTimeout(soon); await keep(); }, views: [] };

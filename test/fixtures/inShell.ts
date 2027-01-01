@@ -9,6 +9,7 @@ import type { LexwareNews } from '../../src/core/lexwareLine.ts';
 import type { FromShell, Shell, ToShell } from '../../src/server/accessStore.ts';
 import { lexwareIn } from '../../src/server/lexwareLine.ts';
 import type { LexwareShown, Place } from '../../src/server/protocol.ts';
+import { removeWaiting } from './removeFolder.ts';
 
 /** Ab hier öffnet `openBrowser` Lexware in der Hülle statt in Chrome. Mit `watched` arbeitet er immer in der Seite, die der Nutzer vor sich hat, auch wo der Test sie nicht braucht. */
 export async function inShell(watched = false): Promise<{ place(place: Place | null): void; click(x: number, y: number): void; closeExtra(): void; lock(locked: boolean): void; shown(): LexwareShown | null; news: LexwareNews[]; end(): void; /** Beendet die Hülle wie ein Nutzer und sagt, ob sie das ohne Fehler schafft. */ quit(): Promise<number | null> }> {
@@ -32,12 +33,12 @@ export async function inShell(watched = false): Promise<{ place(place: Place | n
   });
   const over = new Promise<number | null>((resolve) => child.once('exit', resolve));
   // Offen hielte die Hülle den fertigen Testlauf fest.
-  if (process.env['NODE_TEST_CONTEXT']) after(() => { child.kill(); });
+  if (process.env['NODE_TEST_CONTEXT']) after(async () => { child.kill(); await over; await removeWaiting(); });
   process.once('exit', () => { child.kill(); });
   child.once('exit', (code) => { if (code) throw new Error(`Die Hülle ist gescheitert: ${said.slice(-800)}`); });
   // Räumt ein Test erst nach der Hülle auf, ist dort nichts mehr zu schließen.
   const open = lexwareIn(shell);
-  showLexwareIn(async (profile, visible) => { const line = await open(profile, watched || visible); return { ...line, end: (how) => Promise.race([line.end(how), over.then(() => {})]) }; });
+  showLexwareIn(async (profile, visible, fleeting) => { const line = await open(profile, watched || visible, fleeting); return { ...line, end: (how) => Promise.race([line.end(how), over.then(() => {})]) }; });
   return {
     place: (place) => { child.send({ place }); }, click: (x, y) => { child.send({ click: { x, y } }); }, closeExtra: () => { child.send({ closeExtra: true }); },
     lock: (locked) => { shell.postMessage({ lexware: { locked } }); }, shown: () => shown, news, end: () => { child.kill(); }, quit: () => { child.send({ quit: true }); return over; },

@@ -10,6 +10,7 @@ import { browserPaths, openBrowser } from '../src/browser.ts';
 import type { Page } from 'playwright-core';
 import { LexwareWindow } from '../src/server/lexwareWindow.ts';
 import { Live } from '../src/server/live.ts';
+import { removeFolder } from './fixtures/removeFolder.ts';
 
 /** `test/e2e/fenster.e2e.ts` führt dieselben Prüfungen mit dem Lexware-Bereich der Anwendung aus. Dort gibt es weder ein fremdes Programm noch einen Port. */
 const inShell = process.env['BELEGRITTER_IN_HUELLE'] === '1', onlyChrome = { skip: inShell };
@@ -27,7 +28,7 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
   t.after(async () => {
     server.close();
-    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+    await removeFolder(dir);
   });
   const settings = { visible: false, profileDir: join(dir, 'profil') };
   const open = async () => {
@@ -74,7 +75,7 @@ test('offene Eingaben halten ihn nicht auf, weder beim Weitergehen noch beim Sch
     // Scheitert der Test, darf kein Fenster stehen bleiben, das sich nicht schließen lässt.
     for (const open of browser.context.pages()) await open.evaluate(() => { addEventListener('beforeunload', (e) => { e.stopImmediatePropagation(); }, true); }).catch(() => {});
     await browser.close();
-    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+    await removeFolder(dir);
   });
   const page = browser.context.pages()[0]!;
   const type = async () => { await page.goto(url); await page.locator('input').click(); await page.keyboard.type('offen'); };
@@ -90,13 +91,13 @@ test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein
   await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') }, async () => (taken.address() as AddressInfo).port);
-  t.after(async () => { await browser.close(); taken.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  t.after(async () => { await browser.close(); taken.close(); await removeFolder(dir); });
   assert.equal(await (await browser.context.newPage()).evaluate(() => 1 + 1), 2);
 });
 
 test('stürzt Chrome beim Start ab, versucht er es genau einmal neu, sonst sagt er gleich Bescheid', { skip: inShell || process.platform === 'win32' }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+  t.after(() => removeFolder(dir));
   const starts = async () => (await readFile(join(dir, 'starts'), 'utf8')).trim().split('\n').length, settings = { visible: false, profileDir: join(dir, 'profil') };
   for (const [end, expected] of [['kill -ABRT $$', 2], ['exit 0', 1]] as const) {
     await rm(join(dir, 'starts'), { force: true });
@@ -117,7 +118,7 @@ test('ein Profilordner, den es schon gibt, und die Adresse des Fensters gehören
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), profileDir = join(dir, 'profil');
   await mkdir(profileDir, { mode: 0o755 });
   const browser = await openBrowser({ visible: false, profileDir });
-  t.after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  t.after(async () => { await browser.close(); await removeFolder(dir); });
   const mode = async (path: string) => (await stat(path)).mode & 0o777;
   assert.deepEqual([await mode(profileDir), await mode(join(profileDir, 'belegritter-fenster'))], [0o700, 0o600]);
 });
@@ -134,7 +135,7 @@ test('findet Chrome vor Edge, auf jedem System', () => {
 test('Arbeit nebenher rührt den Tab des Nutzers nicht an, und ohne offenes Fenster entsteht keines', { timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live();
   const window = new LexwareWindow({ visible: false, profileDir: join(dir, 'profil') }, live);
-  t.after(async () => { await window.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  t.after(async () => { await window.close(); await removeFolder(dir); });
   const title = (page: Page) => page.evaluate(() => { document.title += 'x'; return document.title; });
   assert.equal(await window.aside(title), 'x');
   assert.equal(live.activity.browserOpen, false);
@@ -148,7 +149,7 @@ test('Arbeit nebenher rührt den Tab des Nutzers nicht an, und ohne offenes Fens
 test('ein Fenster, das noch offen ist, gehört dem Nutzer: Arbeit nebenher rührt es nicht an und lässt es offen', { ...onlyChrome, timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), settings = { visible: false, profileDir: join(dir, 'profil') };
   const theirs = await openBrowser(settings);
-  t.after(async () => { await theirs.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  t.after(async () => { await theirs.close(); await removeFolder(dir); });
   const page = theirs.context.pages()[0]!;
   await page.evaluate(() => { document.title = 'meins'; });
   const window = new LexwareWindow(settings, new Live());
@@ -159,7 +160,7 @@ test('ein Fenster, das noch offen ist, gehört dem Nutzer: Arbeit nebenher rühr
 test('ist das Fenster schon offen, arbeitet er in einem eigenen Tab und nicht in dem des Nutzers', { ...onlyChrome, timeout: 60_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), settings = { visible: false, profileDir: join(dir, 'profil') };
   const theirs = await openBrowser(settings);
-  t.after(async () => { await theirs.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
+  t.after(async () => { await theirs.close(); await removeFolder(dir); });
   const page = theirs.context.pages()[0]!;
   await page.evaluate(() => { document.title = 'meins'; });
   const own = await new LexwareWindow(settings, new Live()).page();

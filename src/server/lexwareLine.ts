@@ -5,7 +5,7 @@ import type { FromShell, Shell } from './accessStore.ts';
 let lines = 0;
 
 export function lexwareIn(shell: Shell): OpenLexware {
-  return async (profile, visible) => {
+  return async (profile, visible, fleeting) => {
     const line = ++lines, tell = (order: LexwareOrder) => { shell.postMessage({ lexware: order }); };
     const transport: Transport = { send: (message) => { tell({ line, do: 'send', message }); }, close: () => { void end('leave'); } };
     let opened: (found: boolean) => void = () => {}, failed: (error: Error) => void = () => {}, gone: () => void = () => {};
@@ -22,7 +22,7 @@ export function lexwareIn(shell: Shell): OpenLexware {
     shell.on('message', hear);
     let asked = false;
     const end = (how: 'leave' | 'close') => { if (!asked) { asked = true; tell({ line, do: how }); } return ended; };
-    tell({ line, do: 'open', profile, visible });
+    tell({ line, do: 'open', profile, visible, fleeting });
     return { found: await open, transport, end };
   };
 }

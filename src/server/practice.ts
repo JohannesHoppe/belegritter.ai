@@ -52,7 +52,7 @@ export async function openPractice({ business = electrician, live, visible, mode
   live.forget();
   for (const rule of business.rules) stores.rules.add(rule);
   for (const { voucherId, file, text } of lexware.known()) stores.texts.put(voucherId, file, text);
-  const window = new LexwareWindow({ visible, profileDir }, live, (context) => servePractice(context, lexware), { ours: true });
+  const window = new LexwareWindow({ visible, profileDir, fleeting: true }, live, (context) => servePractice(context, lexware), { ours: true });
   const workbench = new Workbench({
     ...stores, company: { own: JSON.stringify({ organizationId: practiceId, readOn: today(), facts: { legalForm: business.legalForm ?? 'Einzelunternehmen', profit: 'cash', vatDue: 'payment' } } satisfies StoredFacts) }, live, inbox, readFile: read, today, practice: true, api: watchedApi(lexware, live), page: () => window.page(), adaptTexts: () => Promise.reject(new Error('Im Übungsbetrieb gibt es keine Vorlagen.')),
     // Die Übungsbelege haben Text. Für sie braucht es keine Texterkennung.

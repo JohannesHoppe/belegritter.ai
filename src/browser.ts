@@ -26,13 +26,16 @@ export interface OpenBrowser {
   closed: Promise<void>;
 }
 
+/** Wo Lexware aufgeht. `fleeting` heißt, danach soll nichts davon bleiben: Die Anwendung hält es dann nur im Arbeitsspeicher, Chrome und Edge brauchen den Ordner trotzdem. */
+export type Where = Pick<Settings, 'visible' | 'profileDir'> & { fleeting?: boolean };
+
 let inShell: OpenLexware | undefined;
 /** In der Desktop-Anwendung steht Lexware mit im Fenster. Aus dem Quelltext gestartet, ist es der installierte Browser. */
 export function showLexwareIn(open: OpenLexware | undefined): void { inShell = open; }
 
 /** Ein Anschluss, den andere Programme benutzen könnten, entsteht hier nicht. */
-async function openInShell(open: OpenLexware, { visible, profileDir }: Pick<Settings, 'visible' | 'profileDir'>): Promise<OpenBrowser> {
-  const line = await open(resolve(profileDir), visible);
+async function openInShell(open: OpenLexware, { visible, profileDir, fleeting = false }: Where): Promise<OpenBrowser> {
+  const line = await open(resolve(profileDir), visible, fleeting);
   const browser = await chromium.connectOverCDP(line.transport, { timeout: 30_000 }).catch(async (error: unknown) => { await line.end('leave'); throw error; });
   const context = browser.contexts()[0]!, page = () => { const first = context.pages()[0]; if (!first) throw new Error('Lexware ist zu.'); return Promise.resolve(first); };
   context.pages().forEach(guardClicks);
@@ -59,7 +62,7 @@ export function browserPaths(platform: string = process.platform, env: NodeJS.Pr
  *
  * Der Anschluss ist nur auf diesem Rechner erreichbar, an einem zufälligen Port. Er kennt keine Anmeldung, andere Programme auf diesem Rechner könnten ihn also benutzen, solange das Fenster offen ist.
  */
-export async function openBrowser(settings: Pick<Settings, 'visible' | 'profileDir'>, choosePort = freePort, paths?: string[], again = true): Promise<OpenBrowser> {
+export async function openBrowser(settings: Where, choosePort = freePort, paths?: string[], again = true): Promise<OpenBrowser> {
   await mkdir(settings.profileDir, { recursive: true, mode: 0o700 });
   await chmod(settings.profileDir, 0o700);
   if (inShell && !paths) return openInShell(inShell, settings);

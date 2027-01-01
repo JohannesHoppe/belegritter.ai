@@ -1,11 +1,10 @@
 import type { BrowserContext, CDPSession, Page } from 'playwright-core';
-import { idOf, openBrowser, type OpenBrowser } from '../browser.ts';
-import type { Settings } from '../settings.ts';
+import { idOf, openBrowser, type OpenBrowser, type Where } from '../browser.ts';
 import type { Live } from './live.ts';
 
 /** Das Lexware-Fenster. Es bleibt zwischen zwei Aufträgen offen, und die Oberfläche bekommt laufend Bilder davon. */
 export class LexwareWindow {
-  readonly #settings: Pick<Settings, 'visible' | 'profileDir'>;
+  readonly #settings: Where;
   readonly #ours: boolean;
   readonly #prepare: (context: BrowserContext) => Promise<void>;
   readonly #live: Live;
@@ -17,7 +16,7 @@ export class LexwareWindow {
   readonly #tabs = new Set<string>();
 
   /** `prepare` läuft, bevor im Fenster irgendetwas geladen wird. */
-  constructor(settings: Pick<Settings, 'visible' | 'profileDir'>, live: Live, prepare: (context: BrowserContext) => Promise<void> = async () => {}, { ours = false }: { /** Darin steht nur Erfundenes, der Nutzer arbeitet dort nie selbst. */ ours?: boolean } = {}) {
+  constructor(settings: Where, live: Live, prepare: (context: BrowserContext) => Promise<void> = async () => {}, { ours = false }: { /** Darin steht nur Erfundenes, der Nutzer arbeitet dort nie selbst. */ ours?: boolean } = {}) {
     this.#ours = ours;
     this.#prepare = prepare;
     this.#settings = settings;
