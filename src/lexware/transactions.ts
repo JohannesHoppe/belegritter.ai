@@ -239,8 +239,8 @@ export async function due(api: Api, voucherIds: string[], cents: number, discoun
 
 /** So lange wartet Belegritter, bis eine Änderung in Lexware zu sehen ist. Meist dauert es Sekunden, manchmal Minuten. */
 const patienceMs = 5 * 60_000;
-/** Erst dicht nachsehen, dann seltener. */
-const pause = (since: number) => sleep(Math.min(10_000, Math.max(1000, (Date.now() - since) / 5)));
+/** Erst dicht nachsehen, dann seltener. Wer nur kurz warten will, sieht auch früher nach. */
+const pause = (since: number, waitMs: number) => sleep(Math.min(10_000, Math.max(Math.min(1000, waitMs / 20), (Date.now() - since) / 5)));
 
 
 /** Erst ins Logbuch, dann klicken. Ob es geklappt hat, sagt die Public API und nicht die Seite. */
@@ -278,7 +278,7 @@ export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger
         if (isStop(error)) break;
       }
       if (result.outcome !== 'unclear' || Date.now() - since > waitMs) break;
-      await pause(since);
+      await pause(since, waitMs);
     }
     const detail = result.outcome === 'done' ? result.detail : [problem, result.detail].filter(Boolean).join(' ');
     outcomes.push(await logbook.finish(entries[i]!, { outcome: result.outcome, detail }));
@@ -289,7 +289,7 @@ export async function pay(api: Api, logbook: Logbook, vouchers: Due[], { trigger
 /** Listen in Lexware zeigen eine Änderung manchmal erst nach vielen Sekunden. Solange sie fehlt, sieht Belegritter noch einmal nach; danach ist das Ergebnis unklar und nicht gescheitert. */
 export async function lookAgain(waitMs: number, missing: string, look: () => Promise<Assigned>): Promise<Assigned> {
   for (const since = Date.now(); ;) {
-    await pause(since);
+    await pause(since, waitMs);
     const result = await look().catch((error: unknown): Assigned => {
       // Lädt die Liste gerade langsam, sagt das nichts über die Änderung. Ohne Fenster oder Anmeldung hilft Warten nicht.
       if (isStop(error) || error instanceof NotSignedIn || isClosed(error)) throw error;
