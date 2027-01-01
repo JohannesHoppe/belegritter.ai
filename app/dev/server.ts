@@ -46,7 +46,16 @@ const company = (
   id,
   name,
   place,
-  keyPage: `https://${id}.example/schluessel`,
+  country: place.endsWith('USA') ? 'us' : place.endsWith('Frankreich') ? 'fr' : 'de',
+  data: 'Trainiert nach eigenen Angaben nicht mit deinem Gespräch.',
+  contract: `https://${id}.example/vertrag`,
+  way: [
+    {
+      page: 'Schlüssel',
+      url: `https://${id}.example/schluessel`,
+      text: 'Leg dort einen Schlüssel an und kopier ihn.',
+    },
+  ],
   models: models.map(([id, name]) => ({ id, name })),
 });
 const usualPrompt = `Du bist der Belegritter, der Assistent eines kleinen Betriebs.
@@ -331,6 +340,8 @@ const scripts: Record<Job, (receipt?: string) => Scripted[]> = {
       () => ((world.signedIn = true), changed('overview')),
     ],
   ],
+  checkTariff: () => [['browser', 'Ich sehe in Lexware nach deinem Tarif.', 'belege']],
+  checkSubscription: () => [['local', 'Ich frage nach, ob dein Abo noch läuft.']],
   uploadReceipts: () =>
     world.inbox.waiting.map((name): Scripted => [
       'api',
@@ -755,7 +766,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     return void res.writeHead(200, { 'content-type': 'application/pdf' }).end(samplePdf(lines));
   }
 
-  switch (`${req.method} ${path.replace(/\/u?\d+$/, '/:id')}`) {
+  switch (`${req.method} ${path.replace(/\/[ur]?\d+$/, '/:id')}`) {
     case 'GET /api/setup':
       return void json(setup);
     case 'POST /api/setup': {
@@ -824,7 +835,6 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
           String(wish.model ?? before?.model),
         company: chosen?.name ?? 'diesem Rechner',
         spent: 134_000,
-        dollarsPerDay: Number(wish.dollarsPerDay ?? 2),
       };
       changed('assistant');
       return void json(world.assistant);

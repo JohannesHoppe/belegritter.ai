@@ -179,7 +179,7 @@ export class PracticeLexware implements Pick<PublicApi, 'get' | 'put' | 'post' |
     if (!line) throw missing();
     for (const { number, cents, part } of line.linked) {
       if (number && part) { this.#partPaid.set(number, (this.#partPaid.get(number) ?? 0) - cents); continue; }
-      const stored = this.#vouchers.find(({ voucher }) => voucher.voucherStatus === 'paid' && voucher.voucherNumber === number && (voucher.type === 'salesinvoice') === (line.cents > 0 && cents > 0));
+      const stored = this.#vouchers.find(({ voucher }) => ['paid', 'paidoff'].includes(voucher.voucherStatus) && voucher.voucherNumber === number && (voucher.type === 'salesinvoice') === (line.cents > 0 && cents > 0));
       if (number && stored) stored.voucher.voucherStatus = 'open';
       const invoice = line.cents > 0 ? this.#invoices.find((i) => i.number === number) : undefined;
       if (invoice) invoice.paid = false;

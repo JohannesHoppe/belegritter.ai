@@ -112,11 +112,11 @@ export class Thinker {
     // Ist die Anmeldung dort abgelaufen, bleibt der alte Zugang stehen, und die Prüfung lehnt ihn gleich ab.
     if (provider !== 'local' && this.#using?.ai.provider === provider) fresh = await this.#fresh().catch((error: unknown) => { if (error instanceof SignedOut) return undefined; throw new Refused('aiKey', explain(error)); });
     const before = this.#using?.ai, known = key ?? (before && before.provider === provider && 'key' in before ? this.#lasting(before) ? fresh : before.key : undefined), signsIn = provider !== 'local' && providerOf(provider).signIn;
-    if (signsIn && !known) return this.#signIn(provider, model);
+    if (signsIn && !known) return this.#signIn(provider, model, asked);
     let mind: Mind;
     try { mind = await this.#check(provider, model, known); } catch (error) {
       // Hat der Nutzer den Schlüssel dort gelöscht, hilft nur eine neue Anmeldung.
-      if (signsIn && !key && error instanceof KeyRefused && asked === this.#asked) return this.#signIn(provider, model);
+      if (signsIn && !key && error instanceof KeyRefused && asked === this.#asked) return this.#signIn(provider, model, asked);
       throw new Refused('aiKey', explain(error));
     }
     if (asked !== this.#asked) throw new Refused('aiKey', 'Diese Auswahl gilt nicht mehr, du hast inzwischen etwas anderes gewählt.');
@@ -128,12 +128,13 @@ export class Thinker {
   }
 
   /** Beginnt die Anmeldung beim Anbieter. Die Adresse in der Antwort öffnet der Nutzer in seinem Browser, danach geht alles von selbst weiter. */
-  async #signIn(provider: CloudId, model: string): Promise<AssistantSetup> {
+  async #signIn(provider: CloudId, model: string, asked: number): Promise<AssistantSetup> {
     const stop = new AbortController(), { promise: url, resolve, reject } = Promise.withResolvers<string>();
     const enter = (this.#tools.signIns ?? signIns)[provider]!.enter, before = provider === 'chatgpt' ? await this.#tools.access.read().then((a) => a?.openai, () => undefined) : undefined;
     // VORBILD, BITTE NICHT ENTFERNEN: Der Eintrag bei OpenAI gilt nur für ein Konto. Mit einem anderen bleibt der Nutzer dort auf einer Fehlerseite stehen, und nur ein neuer Eintrag hilft: https://github.com/anomalyco/opencode/pull/64945, angesehen am 28.12.2026.
     const known = before && this.#stuck ? { host: before.host } : before;
-    if (stop.signal.aborted) throw new Refused('aiKey', gone);
+    // Wer inzwischen getrennt oder anders gewählt hat, soll sich hier nicht mehr anmelden. Abbrechen lässt sich erst, was unten in `#signingIn` steht.
+    if (asked !== this.#asked) throw new Refused('aiKey', gone);
     const done = enter(resolve, { signal: stop.signal, known }).catch((error: unknown) => { this.#stuck = true; throw error; }).then((key) => {
       if (stop.signal.aborted) throw new Error(gone);
       this.#stuck = false;

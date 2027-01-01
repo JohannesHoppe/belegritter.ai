@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { dueForSearch, fitsPayment, mailQueries, searchWord } from '../src/core/mailSearch.ts';
 import { readText, type ReadValues } from '../src/core/readText.ts';
 import { searchMail, type Wanted } from '../src/flow/searchMail.ts';
@@ -46,8 +46,10 @@ function played(mails: Record<string, Record<string, string>>, by: (query: strin
   };
   return { mailbox, reads };
 }
+const folders: string[] = [], newFolder = async () => { const folder = await mkdtemp(join(tmpdir(), 'belegritter-post-')); folders.push(folder); return folder; };
+after(() => Promise.all(folders.map((folder) => rm(folder, { recursive: true }))));
 const hunt = async (mailbox: Mailbox, wanted = [line]) => {
-  const folder = await mkdtemp(join(tmpdir(), 'belegritter-post-'));
+  const folder = await newFolder();
   const results = await searchMail({ mailbox, folder, read: async (file) => new TextDecoder().decode(file).slice(4), ownName: 'Elektro Ritterberg' }, wanted);
   return { results, folder, files: (await readdir(folder)).sort() };
 };
@@ -229,7 +231,7 @@ test('lässt sich der Zugang nicht ablegen, gilt er bis zum Beenden', async () =
 });
 
 test('lässt sich ein Anhang nicht öffnen, nennt er ihn, und ein Stopp dabei bleibt ein Stopp', async () => {
-  const { mailbox } = played({ a: { 'gesperrt.pdf': 'geheim' } }), folder = await mkdtemp(join(tmpdir(), 'belegritter-post-'));
+  const { mailbox } = played({ a: { 'gesperrt.pdf': 'geheim' } }), folder = await newFolder();
   const search = (error: Error) => searchMail({ mailbox, folder, read: async () => { throw error; }, ownName: 'Elektro Ritterberg' }, [line]);
   assert.deepEqual(await search(new Error('Passwort')), [{ id: 'u1', did: 'nothing', unread: ['gesperrt.pdf'] }]);
   const [stopped] = await search(new Stopped());

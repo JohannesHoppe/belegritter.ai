@@ -521,6 +521,7 @@ export function overviewOf(w: World): Overview {
       cents: 109051,
       names: ['Holzhandel Eichhain, EH-771: 702,10 €', 'Zunftbedarf Zinnkraut, Z-7731: 388,41 €'],
       rests: ['Farbmühle Großhandel GmbH, FM-2261: 22,40 €'],
+      untraced: [],
     },
     canRead: w.canRead,
     open: {

@@ -23,7 +23,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 
 | Befehl | Was läuft |
 |---|---|
-| `npm run typecheck` | strenge Typprüfung |
+| `npm run typecheck` | strenge Typprüfung, auch für den gespielten Server der Oberfläche (`app/dev`) |
 | `npm test` | alles ohne Lexware: Einheiten, SQLite, HTTP, PDF und Scans. Höchstens zwei Browser laufen zugleich, daneben alles, was keinen braucht (`scripts/tests.ts`). Läuft auf dem Rechner schon ein Testlauf, wartet der zweite, auch aus einer anderen Arbeitskopie. Einzelne Dateien: `npm test -- test/abo.test.ts` |
 | `npm run test:betroffen` | beim Arbeiten: nur die Testdateien, die von den Änderungen seit dem letzten Commit abhängen, mit `-- main` seit einem anderen Stand. Ersetzt `npm test` vor dem Commit nicht |
 | `npm run test:alles` | die volle Prüfung vor dem Commit, nacheinander und jeder Test einmal: Typen, Texte und Geheimnisse, Oberfläche, `npm test` und der Start der Anwendung (`test:start`). Hält beim ersten Fehler an |
@@ -43,6 +43,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:entwurf` | Im Testkonto Entwürfe von Rechnung und Angebot ändern: Mengen, Preise, Positionen und Rabatte, netto und brutto. Steht danach alles so in Lexware, und bleibt es ein Entwurf? Legt je Lauf zwei Belege an. Braucht das angemeldete Fenster. |
 | `npm run test:fertigstellen` | Im Testkonto Entwürfe von Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Gutschrift fertigstellen, ohne sie zu verschicken. Hält er an, wenn Lexware Angaben vermisst? Legt je Lauf fünf Belege an. Braucht das angemeldete Fenster. |
 | `npm run test:loeschen` | Im Testkonto Entwürfe von Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Gutschrift und einen doppelten Eingangsbeleg anlegen und wieder löschen. Kennt Lexware sie danach nicht mehr, und ist der andere Eingangsbeleg noch da? Der bleibt je Lauf liegen. Braucht das angemeldete Fenster. |
+| `npm run test:betrieb` | Liest im Testkonto aus den Einstellungen von Lexware, was für ein Betrieb das ist, und den Tarif. Ändert nichts |
 | `npm run test:kontaktdaten` | Im Testkonto einen Kontakt anlegen und seine Angaben ändern, nur über die Public API. Legt je Lauf zwei Kontakte an. |
 | `npm run test:kasse` | Im Testkonto privates Geld in die Kasse legen und herausnehmen, einen Beleg und eine Einnahme bar bezahlen einen Eintrag stornieren und die Einnahmen eines Tages buchen. Legt je Lauf vier Belege und fünf Kasseneinträge an. Braucht ein angemeldetes Fenster und ein eröffnetes Kassenbuch. |
 | `npm run test:steuern` | Im Testkonto sechs erfundene Abbuchungen ans Finanzamt einlesen und jede ihrer Steuer zuordnen. Übermittelt wird nichts |

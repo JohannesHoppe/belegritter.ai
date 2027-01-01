@@ -55,6 +55,17 @@ test('jeder Beleg behält seine Steuersätze, auch die längst gebuchten', async
   assert.deepEqual(voucherItems, [{ amount: 107, taxAmount: 7, taxRatePercent: 7, categoryId: 'Wareneinkauf' }, { amount: 11.9, taxAmount: 1.9, taxRatePercent: 19, categoryId: 'Wareneinkauf' }]);
 });
 
+test('wird die Zuordnung gelöst, steht auch eine Gutschrift wieder zur Wahl', async () => {
+  const lexware = new PracticeLexware({ today, read: async () => '', pauseMs: 0 }), line = lexware.lines.find((l) => l.cents > 0)!;
+  const { id } = await lexware.post<{ id: string }>('/vouchers', { type: 'purchasecreditnote', voucherStatus: 'open', voucherNumber: 'GS-1', voucherDate: today, totalGrossAmount: 10, totalTaxAmount: 1.6, taxType: 'gross', voucherItems: [] });
+  const offered = () => lexware.payable(line.cents).some((p) => p.number === 'GS-1'), state = async () => (await lexware.get<{ voucherStatus: string }>(`/vouchers/${id}`)).voucherStatus;
+  assert.equal(offered(), true);
+  lexware.assign(line.id, ['GS-1']);
+  assert.deepEqual([offered(), await state()], [false, 'paidoff']);
+  lexware.release(line.id);
+  assert.deepEqual([offered(), await state()], [true, 'open']);
+});
+
 test('Kassenbuch: Barzahlung mit Beleg, Einlage ohne Beleg, und mehr als drin ist geht nicht hinaus', async (t) => {
   const live = new Live();
   const cash = { openingCents: 10000, entries: [{ daysAgo: 3, category: 'Porto', note: 'Briefmarken', cents: -950 }] };

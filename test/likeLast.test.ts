@@ -21,7 +21,7 @@ const order = { id: 'q7', kind: 'quotation' } as const;
 
 test('der neue Entwurf hat dieselben Positionen und Bedingungen, aber weder den alten Kunden noch dessen Texte', async () => {
   const { api, sent, logbook } = lexware(), shown = await viewTemplate(api, order);
-  assert.deepEqual([shown.number, shown.customer, shown.date, shown.grossCents, shown.lines[1], shown.texts], ['AG-7', 'Schmiede Amboss GmbH', '2026-11-20', 10710, 'Rabatt auf alles: 10 %', { introduction: 'Hallo Schmiede', remark: 'Gruß', items: [{ name: 'Beratung' }, { name: 'Hinweis' }] }]);
+  assert.deepEqual([shown.number, shown.customer, shown.date, shown.grossCents, shown.lines, shown.totals, shown.texts], ['AG-7', 'Schmiede Amboss GmbH', '2026-11-20', 10710, ['2 Stunden Beratung: 100,00 €'], ['Rabatt auf alles: 10 %', 'Die Preise sind netto, in der Summe steckt die Umsatzsteuer'], { introduction: 'Hallo Schmiede', remark: 'Gruß', items: [{ name: 'Beratung' }, { name: 'Hinweis' }] }]);
   const { outcome, id } = await copySales(api, logbook, shown, zinne, {}, '2026-12-26', user);
   assert.deepEqual([outcome, id, sent.length, sent[0]![0]], ['done', 'neu', 1, '/quotations']);
   const body = sent[0]![1];
@@ -40,11 +40,12 @@ test('Änderungen landen im neuen Beleg, die Summe rechnet er vorher aus', async
   const priced = { ...quote(), lineItems: [{ type: 'service', id: 'a1', name: 'Beratung', quantity: 2, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 50, grossAmount: 59.5, taxRatePercentage: 19 }, lineItemAmount: 100 }, { type: 'text', name: 'Hinweis' }] };
   const { api, sent, logbook } = lexware(priced), shown = await viewTemplate(api, order, { change: [{ item: 'Beratung', quantity: 5, unitCents: 4000 }], remove: [], add: [] });
   assert.deepEqual([shown.grossCents, shown.changes?.said.length], [21420, 2]);
+  assert.deepEqual([...shown.lines, ...shown.totals].filter((l) => l.startsWith('Rabatt')), ['Rabatt auf alles: 10 %'], 'zweimal sähe er aus wie zwei Rabatte');
   const answering = { ...api, get: (async (path: string) => (path.endsWith('/neu') ? { voucherStatus: 'draft', paymentConditions: { paymentTermDuration: 14 }, totalPrice: { totalGrossAmount: 214.2 } } : api.get(path))) as typeof api.get };
   assert.equal((await copySales(answering, logbook, shown, zinne, {}, '2026-12-26', user)).outcome, 'done');
   assert.deepEqual(sent[0]![1].lineItems, [{ type: 'service', id: 'a1', name: 'Beratung', quantity: 5, unitName: 'Stunde', unitPrice: { currency: 'EUR', netAmount: 40, taxRatePercentage: 19 }, lineItemAmount: 200, discountPercentage: 0 }, { type: 'text', name: 'Hinweis' }]);
   const longer = await viewTemplate(api, order, { change: [], remove: [], add: [{ name: 'Schulung', quantity: 1, unit: 'pauschal', unitCents: 10000 }] });
-  assert.deepEqual([longer.grossCents, longer.lines.length], [21420, 3]);
+  assert.deepEqual([longer.grossCents, longer.lines.length], [21420, 2]);
   await copySales(answering, new Logbook(':memory:'), longer, zinne, {}, '2026-12-26', user);
   assert.deepEqual((sent[1]![1].lineItems as { name: string }[]).map((i) => i.name), ['Beratung', 'Schulung', 'Hinweis']);
   await assert.rejects(viewTemplate(lexware({ ...priced, totalPrice: { currency: 'EUR', totalGrossAmount: 1 } }).api, order, { change: [{ item: 'Beratung', quantity: 5 }], remove: [], add: [] }), /nicht nachrechnen/);

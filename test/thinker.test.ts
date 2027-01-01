@@ -261,6 +261,21 @@ test('scheitert die Anmeldung bei ChatGPT, trägt er sich beim nächsten Mal neu
   assert.deepEqual(asked, [undefined, known, { host: known.host }, known]);
 });
 
+test('wer trennt, während die Anmeldung bei ChatGPT noch vorbereitet wird, wird dort nicht mehr angemeldet', async (t) => {
+  let entered = 0, ready = () => {};
+  const { thinker } = setUp(t, undefined, undefined, {
+    access: { read: () => new Promise((yes) => { ready = () => yes({ key: 'lexware', organizationId: 'o' }); }), write: async () => {} },
+    signIns: { chatgpt: { enter: async (open) => { entered++; void open('https://auth.openai.com/'); return 'alt'; } } },
+  });
+  const signingIn = thinker.connect({ provider: 'chatgpt', model: 'gpt-6.2-sol' }), prepared = ready;
+  const gone = thinker.disconnect();
+  prepared();
+  await assert.rejects(signingIn, /etwas anderes gewählt/);
+  ready();
+  await gone;
+  assert.deepEqual([entered, thinker.setup], [0, { state: 'off' }]);
+});
+
 test('antwortet der Anbieter erst, nachdem der Nutzer anders gewählt oder getrennt hat, gilt die ältere Wahl nicht mehr', async (t) => {
   let answer = () => {};
   const { state, thinker, ledgers } = setUp(t, undefined, undefined, { check: (mind) => (mind.provider === 'mistral' ? new Promise((yes) => { answer = yes; }) : Promise.resolve()) });

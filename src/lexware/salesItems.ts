@@ -27,9 +27,11 @@ export function positionsIn({ lineItems, taxConditions: { taxType }, totalPrice 
   return { net, amount, priced, before, old, known: positionsTotal(before, net, old) === Math.round(totalPrice.totalGrossAmount * 100) };
 }
 
+const rebateLine = (d: Discount): string[] => d.percent ? [`Rabatt auf alles: ${numbers.format(d.percent)} %`] : d.cents ? [`Rabatt auf alles: ${euro(d.cents)}`] : [];
+
 /** Was unter die Positionen gehört: Rabatt, Netto und die Steuer je Satz. Ohne diese Zeilen hielte man die Preise für brutto oder wunderte sich über die höhere Summe. */
 export function totalLines(items: Position[], taxType: string, discount: Discount = {}): string[] {
-  const rebate = discount.percent ? [`Rabatt auf alles: ${numbers.format(discount.percent)} %`] : discount.cents ? [`Rabatt auf alles: ${euro(discount.cents)}`] : [];
+  const rebate = rebateLine(discount);
   // Bei allen anderen Arten, etwa § 13b oder steuerfrei, steht auf dem Beleg keine Umsatzsteuer.
   if (taxType !== 'net' && taxType !== 'gross') return rebate;
   const tax = { type: taxType, percent: 0 } as const, free = items.filter((i) => i.taxPercent === 0).map((i) => i.name).join(', ');
@@ -37,10 +39,10 @@ export function totalLines(items: Position[], taxType: string, discount: Discoun
   if (!shares) return [...rebate, 'Darin ist keine Umsatzsteuer'];
   return [...rebate, taxType === 'net' ? `Netto ${euro(salesTotals(items, tax, discount).netCents)}, dazu ${shares}` : `Die Preise sind brutto, darin ${shares}`, ...(free ? [`Ohne Umsatzsteuer: ${free}`] : [])];
 }
-/** Dasselbe für einen Beleg aus Lexware. Kommt die eigene Rechnung auf eine andere Summe, nennt er keine Beträge. */
+/** Dasselbe für einen Beleg aus Lexware. Kommt die eigene Rechnung auf eine andere Summe, nennt er nur den Rabatt und keine Beträge. */
 export function totalsIn(sales: Pick<FullSales, 'lineItems' | 'taxConditions' | 'totalPrice'>): string[] {
   const { before, old, known } = positionsIn(sales), { taxType } = sales.taxConditions;
-  return known ? totalLines(before, taxType, old) : taxType === 'net' ? ['Die Preise sind netto, in der Summe steckt die Umsatzsteuer'] : taxType === 'gross' ? ['Die Preise sind brutto'] : [];
+  return known ? totalLines(before, taxType, old) : [...rebateLine(old), ...(taxType === 'net' ? ['Die Preise sind netto, in der Summe steckt die Umsatzsteuer'] : taxType === 'gross' ? ['Die Preise sind brutto'] : [])];
 }
 
 /** Wendet die Änderungen an und rechnet die neue Summe aus. */
