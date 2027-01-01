@@ -29,7 +29,7 @@ test('Geheimnisse und private Daten fallen auf', () => {
 
 test('Erfundenes und Harmloses bleibt still', () => {
   for (const line of [
-    'IBAN DE68 1234 5678 0000 0010 01', 'IBAN DE00 3704 0044 0532 0130 00', 'AT61 1904 3002 3457 3201', 'jemand@example.com', '1+jemand@users.noreply.github.com',
+    'IBAN DE68 1234 5678 0000 0010 01', 'IBAN DE00 3704 0044 0532 0130 00', 'AT61 1904 3002 3457 3201', 'jemand@example.com', 'dmg@2x.png', '1+jemand@users.noreply.github.com',
     'id: 00000000-0000-4000-8000-000000000001', 'const token = readToken()', 'uses: actions/checkout@v7.0.1', '"ai": "7.1.18"',
   ]) assert.equal(secret(line), 0, line);
   assert.equal(secret('person@' + 'firma.de // prüfung-ausnahme: Adresse im Impressum'), 0);

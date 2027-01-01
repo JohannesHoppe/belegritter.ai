@@ -29,8 +29,8 @@ const patterns: [RegExp, string][] = [
 ];
 
 const mail = /[\w.%+-]+@([a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,})\b/gi;
-/** Für Beispiele reservierte Domains (RFC 2606) und die anonymen Adressen von GitHub. */
-const harmlessDomain = /(^|\.)(example\.(com|net|org)|example|test|invalid|localhost|users\.noreply\.github\.com)$/i;
+/** Für Beispiele reservierte Domains (RFC 2606), die anonymen Adressen von GitHub und Bilder in doppelter Auflösung (`bild@2x.png`). */
+const harmlessDomain = /^2x\.png$|(^|\.)(example\.(com|net|org)|example|test|invalid|localhost|users\.noreply\.github\.com)$/i;
 
 /** Lizenztexte anderer bleiben wörtlich, samt der Adresse ihrer Urheber. */
 const license = /(^|\/)(LICEN[CS]E|OFL)[^/]*$/;

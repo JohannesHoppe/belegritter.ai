@@ -10,7 +10,7 @@ Daraus folgt, was es **nicht** gibt: Benutzerverwaltung, Rollen, Mandanten, Mehr
 
 ## Oberster Grundsatz: installieren, anmelden, läuft
 
-1. Installer von der Webseite laden: DMG für macOS, Setup-EXE für Windows, AppImage für Linux.
+1. Installer von der Webseite laden: DMG für macOS, Setup-EXE für Windows, ein Paket für Ubuntu, Debian und Linux Mint.
 2. Installieren und öffnen. Nichts anderes ist nötig: kein Node.js, kein Docker, keine Datenbank, kein Terminal, keine Administratorrechte unter Windows.
 3. *Ausprobieren* im [Übungsbetrieb](#vertrauen-in-stufen) oder *Mit Lexware loslegen*: Das ist die erste Frage. Wer ausprobiert, sagt, was er macht, nimmt die vorausgewählte kostenlose KI oder eine andere und ist ohne Lexware-Konto im Übungsbetrieb. Sonst wählt er seine KI und meldet sich bei Lexware an. Der Weg zum KI-Schlüssel steht in drei Schritten daneben, das Modell ist vorausgewählt.
 4. Der Belegritter liest den Bestand und sagt in der Begrüßung, wie viele Belege warten.
@@ -198,13 +198,15 @@ Den Schlüssel prüft die Anwendung bei Lexware, bevor sie ihn annimmt. Er gehö
 |---|---|---|
 | macOS | DMG für Apple-Chip und Intel | Signatur und Notarisierung durch Apple ([Electron-Doku][el-sign]) |
 | Windows | Setup-EXE, Installation für den einzelnen Nutzer | Signatur. Auch signierte Programme meldet Windows anfangs als unbekannt: „app flagged as unrecognized until reputation accumulates“ ([Microsoft][ms-smart]). Im Microsoft Store entfällt die Warnung (ebd.) |
-| Linux | AppImage | |
+| Linux | Paket (`.deb`) für Ubuntu, Debian und Linux Mint, sonst AppImage | |
 
-- Gebaut wird mit `electron-builder`, das DMG, NSIS-Setup und AppImage aus einer Konfiguration erzeugt ([Doku][eb]).
+- Gebaut wird mit `electron-builder`, das DMG, NSIS-Setup, `.deb` und AppImage aus einer Konfiguration erzeugt ([Doku][eb]).
 - Gebaut wird ausschließlich in der CI aus dem öffentlichen Quellcode, jedes System auf seinem eigenen Betriebssystem. Zu jeder veröffentlichten Datei gehört ein von GitHub unterschriebener Herkunftsnachweis über Commit und Baulauf ([herkunft.md](herkunft.md)). Bitgleiche Bauten sind ein Ziel, keine Zusage. Ablauf: [veroeffentlichen.md](veroeffentlichen.md).
 - Die Anwendung liegt unverpackt im Installer, ohne asar-Archiv: Der abgeschottete Leseprozess darf nur einzelne Ordner lesen, und jeder kann nachsehen, was läuft.
 - **Updates** bietet die Anwendung an und installiert sie nach Zustimmung. Die Prüfung überträgt keine Buchhaltungsdaten und lässt sich abschalten. Während einer laufenden Aktion gibt es kein Update.
 - Deinstallieren entfernt das Programm. Ob auch die Daten gelöscht werden, entscheidet der Nutzer; das Logbuch lässt sich vorher exportieren.
+
+Unter Ubuntu 24.04 startet das AppImage nicht ohne Eingriff: Es verlangt `libfuse.so.2`, und die ist dort nicht dabei (01.01.2027, eigener Versuch auf GitHub). Deshalb führt die Webseite zum Paket.
 
 ## Offene Fragen
 
@@ -212,8 +214,7 @@ Den Schlüssel prüft die Anwendung bei Lexware, bevor sie ihn annimmt. Er gehö
 2. Signaturen: Wer steht als Herausgeber darin? Microsofts Signaturdienst steht in der EU nur Organisationen offen ([Voraussetzungen][ms-sign]).
 3. Funktioniert die Anmeldung mit ChatGPT über das Vercel AI SDK? OpenAI verlangt dort unter anderem `store: false`, Streaming und gruppierte Werkzeuge ([Grenzen][siwc-lim]).
 4. Lokales Modell: mitliefern, nachladen oder ein vorhandenes ansprechen?
-5. Startet das AppImage unter Ubuntu ohne Zutun? Die CI hebt dafür eine Sperre des Systems auf (`kernel.apparmor_restrict_unprivileged_userns`). Ob ein Nutzer daran scheitert, ist nicht ausprobiert.
-6. Liest die Texterkennung unter Windows und Linux auch in der verpackten Anwendung? Ausprobiert ist das nur auf dem Mac.
+5. Liest die Texterkennung unter Windows und Linux auch in der verpackten Anwendung? Ausprobiert ist das nur auf dem Mac.
 
 [lx-trial]: https://developers.lexware.io/docs/
 [siwc]: https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt

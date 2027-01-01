@@ -13,7 +13,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | **Ende zu Ende** | der ganze Weg vom Scan bis zum gebuchten Beleg | echtes Lexware-Testkonto | vor jeder Auslieferung |
 | **Oberfläche** | Sperren, Rückfragen, Fehlermeldungen und Beträge auf jeder Seite | Vitest mit gespieltem Server (`app/`) | bei jeder Änderung |
 | **Verpackte Anwendung** | starten, einrichten, im Übungsbetrieb buchen, ein Handy koppeln | Playwright gegen das fertige Programm (`test:start`, `test:koppeln`) | bei jeder Änderung an `main` |
-| **Installer** | installieren, starten, beenden, deinstallieren | fertige DMG, Setup-EXE und AppImage auf dem jeweiligen System | vor jeder Veröffentlichung, bisher von Hand |
+| **Installer** | installieren, starten, beenden, deinstallieren | fertige DMG, Setup-EXE und das Paket für Ubuntu auf dem jeweiligen System | vor jeder Veröffentlichung, bisher von Hand |
 | **Personas** | ob ein Mensch mit seinem Betrieb die Aufgaben eines Monats schafft und wo es hakt | Agenten bedienen die laufende Anwendung im Übungsbetrieb ([personas.md](personas.md)) | nach größeren Änderungen an Bedienung oder Gespräch, von Hand gestartet |
 | **Modellvergleich** | wie gut ein Modell erfundene Belege zuordnet | echte Modelle, von Hand gestartet | vor der Wahl oder dem Wechsel eines Modells |
 
@@ -128,7 +128,7 @@ Für fremde Rechner:
 Jeder Pull Request und jeder Stand auf `main` läuft durch `.github/workflows/ci.yml`. Rot heißt: nicht mergen, nicht ausliefern.
 
 - **Linux und Windows:** Typprüfung, Prüfskripte und `npm test`. Die Oberfläche prüft Linux allein.
-- **Installer:** Setup-EXE und AppImage werden gebaut, und die verpackte Anwendung wird mit `test:start` geöffnet und mit `test:koppeln` mit einem Handy gekoppelt.
+- **Installer:** Setup-EXE, das Paket für Ubuntu und AppImage werden gebaut, das Paket wird unter Ubuntu installiert, und die verpackte Anwendung wird mit `test:start` geöffnet und mit `test:koppeln` mit einem Handy gekoppelt.
 - **macOS** läuft erst vor einer Veröffentlichung (`.github/workflows/release.yml`): `npm test` und Bau des DMG.
 - Den Browser für die nachgebauten Seiten bringt `ubuntu-latest` mit ([Liste der Programme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)).
 - Jobs haben nur Leserechte und keine Schlüssel. Ein Pull Request führt fremden Code aus.
