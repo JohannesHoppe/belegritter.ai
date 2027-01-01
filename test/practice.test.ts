@@ -892,7 +892,7 @@ test('ein selbst geschriebener Eigenbeleg steht danach unter den gebuchten Beleg
   assert.match(booked[0]!.reason, /^Eigenbeleg \S+ gebucht: 60 Eier, Porto\.$/);
 });
 
-test('ist der Eigenbeleg gebucht und scheitert nur das Nachsehen, sagt er das auch so', async (t) => {
+for (const [how, answer] of [['scheitert nur das Nachsehen', () => Promise.reject(new Error('Keine Verbindung'))], ['findet Lexware ihn noch nicht', () => Promise.resolve({ content: [] })]] as const) test(`ist der Eigenbeleg gebucht und ${how}, sagt er das auch so`, async (t) => {
   const { workbench, close } = await openPractice({ business: electrician, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
   t.after(close);
   await workbench.start();
@@ -900,7 +900,7 @@ test('ist der Eigenbeleg gebucht und scheitert nur das Nachsehen, sagt er das au
   const { attach, get } = PracticeLexware.prototype;
   let attached = false;
   t.mock.method(PracticeLexware.prototype, 'attach', function (this: PracticeLexware, ...args: Parameters<typeof attach>) { attached = true; return attach.apply(this, args); });
-  t.mock.method(PracticeLexware.prototype, 'get', function (this: PracticeLexware, path: string) { return attached && path.includes('voucherNumber=') ? Promise.reject(new Error('Keine Verbindung')) : get.call(this, path); });
+  t.mock.method(PracticeLexware.prototype, 'get', function (this: PracticeLexware, path: string) { return attached && path.includes('voucherNumber=') ? answer() : get.call(this, path); });
   await assert.rejects(workbench.bookOwn(plan), new RegExp(`Der Eigenbeleg ${plan.number} ist gebucht, .*${plan.number} habe ich privat bezahlt\\.`));
   assert.equal(workbench.receipts().filter((r) => r.state === 'booked' && r.supplier === 'Parkhaus').length, 1);
 });
