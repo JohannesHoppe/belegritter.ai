@@ -102,15 +102,19 @@ const rowText = ({ name, quantity, unitCents, discountPercent = 0 }: Pick<Positi
 const discountText = ({ percent, cents }: Discount) => (percent ? `${percent} Prozent` : cents ? `${cents / 100} Betrag` : '0');
 const reductionKind = (page: Page) => page.locator(reduction).locator('xpath=ancestor::*[.//*[@role="combobox"]][1]').locator('[role=combobox]').first();
 
+const unitOf = (row: Locator) => row.locator('input[role=combobox]:not([name=name])').first();
+
 async function addPosition(page: Page, { name, quantity, unit, unitCents, taxPercent }: Position): Promise<void> {
   const at = await page.locator(quantities).count();
   await page.getByTestId('add-article-button').click({ timeout: 10_000 }).catch(() => unknown('Knopf für eine neue Position'));
   const row = rowOf(page, at);
   await row.waitFor({ timeout: 10_000 }).catch(() => unknown('neue Position'));
   const title = row.locator('input[name=name]');
+  // Lexware setzt den Cursor von selbst in die neue Zeile, aber erst nach etwa 0,3 Sekunden (01.01.2027). Wer vorher tippt, verliert ihn mitten in der Einheit, und dort stünde dann „Stück“.
+  await title.evaluate((field) => new Promise<void>((resolve) => { const since = performance.now(), look = () => { if (document.activeElement === field || performance.now() - since > 3000) resolve(); else setTimeout(look, 20); }; look(); }), undefined, { timeout: 10_000 });
   await title.fill(name, { timeout: 10_000 });
   await title.press('Tab');
-  const units = row.locator('input[role=combobox]:not([name=name])').first(), option = page.getByRole('option', { name: unit, exact: true }).first();
+  const units = unitOf(row), option = page.getByRole('option', { name: unit, exact: true }).first();
   await units.click({ timeout: 10_000 }).catch(() => unknown('Feld für die Einheit'));
   await units.fill(unit);
   // Lexware baut die Liste beim Tippen neu auf. Trifft der Klick ins Leere, übernimmt das Feld den getippten Text.
@@ -189,6 +193,7 @@ export async function changeDraft(page: Page, api: Api, logbook: Logbook, shown:
   for (const position of added) await addPosition(page, position);
   if (discountText(discount) !== discountText(old)) await setReduction(page, discount);
   const after = [...items.filter((i) => i !== undefined), ...added], wanted = { rows: after.map(rowText), discount: discountText(discount) }, filled = await readForm(page);
+  for (const [i, { name, unit }] of added.entries()) if (await unitOf(rowOf(page, after.length - added.length + i)).inputValue() !== unit) throw new Error(`Nicht geändert: Lexware übernimmt bei „${name}“ die Einheit „${unit}“ nicht. Gespeichert habe ich nichts, der Entwurf ist, wie er war.`);
   if (!isDeepStrictEqual(filled, wanted)) throw new Error('Nicht geändert: Im Formular von Lexware steht etwas anderes als geplant. Gespeichert habe ich nichts, der Entwurf ist, wie er war.');
   // Lexware übernimmt Eingaben verzögert. Wer vorher speichert, speichert den vorigen Wert, obwohl im Feld schon der neue steht.
   await expectSum(page, 'Gesamtbetrag', shown.grossCents, fillMs);

@@ -23,14 +23,17 @@ const form = () => `<!doctype html><meta charset="utf-8"><body><h1>Angebot bearb
 const state = ${JSON.stringify(fake.other ? { ...state, rows: state.rows.map((r) => ({ ...r, quantity: 9 })) } : state)}, german = (n) => n.toFixed(2).replace('.', ','), read = (t) => Number(t.replaceAll('.', '').replace(',', '.'));
 const make = (html) => { const t = document.createElement('div'); t.innerHTML = html; return t.firstChild; }, by = (id) => document.querySelector('[data-testid=' + id + ']');
 const bind = (el, change) => el.addEventListener('blur', () => { change(read(el.value) || 0); el.value = german(read(el.value) || 0); });
-const list = (el, options, choose, menu = '<ul role="listbox"></ul>') => { const box = make(menu); for (const o of options) { const li = make('<li role="option">' + o + '</li>'); li.onclick = () => { li.after(li.cloneNode(true)); setTimeout(() => box.remove(), 100); choose(o); }; box.append(li); } el.after(box); };
+const list = (el, options, choose, menu = '<ul role="listbox"></ul>') => { const box = make(menu); for (const o of options) { const li = make('<li role="option">' + o + '</li>'); li.onmousedown = (e) => e.preventDefault(); li.onclick = () => { li.after(li.cloneNode(true)); setTimeout(() => box.remove(), 100); choose(o); }; box.append(li); } el.after(box); };
 function row(r) {
   const el = make('<section><input name="name" role="combobox"><input name="quantity"><input role="combobox" class="unit"><input name="netPrice"><input name="discountPercentage"><div id="mui-component-select-taxRateId"></div><button data-elementid="remove-line-item">weg</button></section>'), q = (s) => el.querySelector(s);
   q('[name=name]').value = r.name; q('[name=quantity]').value = german(r.quantity); q('.unit').value = r.unit; q('[name=netPrice]').value = german(r.price); q('[name=discountPercentage]').value = german(r.percent); q('div').textContent = 'USt ' + r.tax + ' %';
   q('[name=name]').onblur = (e) => { r.name = e.target.value; };
   bind(q('[name=quantity]'), (n) => { r.quantity = n; }); bind(q('[name=netPrice]'), (n) => { r.price = n; }); bind(q('[name=discountPercentage]'), (n) => { r.percent = n; });
   if (${fake.limps === true}) q('[name=quantity]').addEventListener('blur', (e) => { e.target.value = german(1); });
-  q('.unit').onclick = (e) => list(e.target, ['Stunde', 'Tag', 'pauschal'], (o) => { r.unit = e.target.value = o; });
+  let open = false;
+  q('.unit').onclick = (e) => { open = true; setTimeout(() => { if (open) list(e.target, ['Stunde', 'Tag', 'pauschal'], (o) => { r.unit = e.target.value = o; }); }, 400); };
+  // Verliert das Feld den Cursor, geht die Liste zu, und ohne Wahl steht kurz darauf „Stück“ da.
+  q('.unit').onblur = (e) => { open = false; el.querySelector('ul')?.remove(); setTimeout(() => { if (e.target.value !== r.unit) e.target.value = r.unit = 'Stück'; }, 150); };
   q('div').onclick = (e) => list(e.target, ['USt 19 %', 'USt 7 %', 'USt 0 %'], (o) => { r.tax = Number(o.split(' ')[1]); e.target.textContent = o; }, '<div id="menu-taxRateId" aria-hidden="true"></div>');
   q('button').onclick = () => { state.rows.splice(state.rows.indexOf(r), 1); el.remove(); };
   rows.append(el);
@@ -46,7 +49,7 @@ function reduce() {
   reduction.append(el);
 }
 setTimeout(() => { state.rows.forEach(row); reduce(); }, 200);
-by('add-article-button').onclick = () => { const r = { name: '', quantity: 1, unit: '', price: 0, percent: 0, tax: 19 }; state.rows.push(r); row(r); };
+by('add-article-button').onclick = () => { const r = { name: '', quantity: 1, unit: '', price: 0, percent: 0, tax: 19 }; state.rows.push(r); row(r); setTimeout(() => [...document.querySelectorAll('input[name=name]')].at(-1).focus(), 300); };
 by('total_discount-button').onclick = () => { state.reduction = { kind: 'Prozent', value: 0 }; reduce(); };
 // Wie in Lexware kommt eine Eingabe erst nach einer Weile in dem Stand an, den es speichert und zusammenzählt.
 let kept = JSON.stringify(state);
