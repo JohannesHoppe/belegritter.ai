@@ -129,7 +129,7 @@ function conversation(before: Past[], hide: (text: string) => string, forgets: b
 
 /**
  * Markiert das Ende. Es wandert mit jedem Schritt, damit auch die Ergebnisse von eben schon im Zwischenspeicher liegen. Anthropic nimmt nur vier Marken an, deshalb fällt die vorige weg.
- * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/cache-policy.ts, angesehen am 27.12.2026.
+ * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/db78e071b4/packages/ai/src/cache-policy.ts, angesehen am 01.01.2027.
  */
 const markEnd = (all: ModelMessage[]): ModelMessage[] => all.map((m, i) => {
   const { anthropic: _, ...others } = m.providerOptions ?? {};

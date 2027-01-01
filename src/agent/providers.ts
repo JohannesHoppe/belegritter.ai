@@ -86,7 +86,7 @@ export const providers = {
   /**
    * VORBILD, BITTE NICHT ENTFERNEN. Wir haben hier kein eigenes Konto. Geht etwas nicht mehr, zuerst dort nachsehen, was sich geändert hat:
    * - https://github.com/crmne/ruby_llm/blob/691c9623ef/lib/ruby_llm/providers/hetzner.rb, dazu aufgezeichnete echte Antworten in spec/fixtures/vcr_cassettes/*hetzner* (zuletzt vom 23.12.2026)
-   * - https://github.com/anomalyco/models.dev/tree/3b28d5be54/providers/hetzner, die Modellliste von OpenCode, die Hetzner selbst pflegt
+   * - https://github.com/anomalyco/models.dev/tree/45cde094fa/providers/hetzner, die Modellliste von OpenCode, die Hetzner selbst pflegt
    * - https://github.com/deepset-ai/haystack-core-integrations/tree/ac624e7754/integrations/hetzner, jede Nacht mit echtem Schlüssel getestet (Workflow hetzner.yml)
    * Angesehen am 28.12.2026.
    */
@@ -104,7 +104,7 @@ export const providers = {
     ],
     make: ({ key, base, fetch }, model) => createOpenAICompatible({ name: 'hetzner', apiKey: key, baseURL: base, supportsStructuredOutputs: true, fetch })(model),
   },
-  // VORBILD, BITTE NICHT ENTFERNEN: Adresse und Art des Schlüssels nach https://github.com/BerriAI/litellm/blob/3c5cc10d90/litellm/llms/openai_like/providers.json, angesehen am 27.12.2026.
+  // VORBILD, BITTE NICHT ENTFERNEN: Adresse und Art des Schlüssels nach https://github.com/BerriAI/litellm/blob/8bcb35a3ed/litellm/llms/openai_like/providers.json, angesehen am 01.01.2027.
   /**
    * VORBILD, BITTE NICHT ENTFERNEN. Wir haben hier kein eigenes Konto. Geht etwas nicht mehr, zuerst dort nachsehen, was sich geändert hat:
    * - https://github.com/deepset-ai/haystack-core-integrations/tree/ac624e7754/integrations/stackit, jede Nacht mit echtem Schlüssel getestet (Workflow stackit.yml)
@@ -250,7 +250,7 @@ const waitOf = (error: unknown) => (error instanceof Unavailable ? error.waitMs 
 const spanOf = (text: string): number => [...text.matchAll(/(\d+(?:\.\d+)?)([hms])/g)].reduce((sum, [, count, unit]) => sum + Number(count) * (unit === 'h' ? 3_600_000 : unit === 'm' ? 60_000 : 1000), 0);
 /**
  * Wie lange der Anbieter bittet zu warten. Die Angabe kommt in Sekunden, in Millisekunden oder als Zeitpunkt. Google schreibt sie nicht in den Kopf, sondern als `"retryDelay": "17s"` oder „Please retry in 5h18m24s“ in den Text.
- * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/e13c53ef3e/packages/ai/src/provider-error.ts, angesehen am 28.12.2026, und https://github.com/anomalyco/opencode/blob/bcbf7e735e/packages/ai/src/route/executor.ts sowie …/packages/core/src/plugin/provider/google-ai-plan.ts, angesehen am 29.12.2026.
+ * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/a42817e949/packages/ai/src/provider-error.ts, angesehen am 01.01.2027, und https://github.com/anomalyco/opencode/blob/1bee8efe16/packages/ai/src/route/executor.ts, angesehen am 01.01.2027, sowie …/packages/core/src/plugin/provider/google-ai-plan.ts, angesehen am 29.12.2026.
  * Den Satz von Anthropic zum erreichten Ausgabenlimit („You will regain access on 2027-01-01 at 00:00 UTC.“) haben wir am 29.12.2026 selbst bekommen.
  */
 function askedToWait(headers: Headers, text = ''): number | undefined {
@@ -354,14 +354,14 @@ function evenUnbound(load: typeof fetch): typeof fetch {
 }
 const outOfMoney = (text = '') => /insufficient_quota|credit_balance_exhausted|credit balance is too low/.test(text);
 /** Das Limit, das der Nutzer oder der Anbieter für die Ausgaben gesetzt hat. OpenAI, Anthropic und Hetzner melden es mit demselben Status wie zu viele Anfragen, OpenAI dazu noch als leeres Guthaben. */
-const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|enforced_spend_limit_reached|reached your (?:specified )?(?:workspace )?API usage limits|ResourceExhausted - token limit exceeded/.test(text);
+const overLimit = (text = '') => /_(?:spend|usage)_limit_exceeded|(?:contract|enforced)_spend_limit_reached|reached your (?:specified )?(?:workspace )?API usage limits|ResourceExhausted - token limit exceeded/.test(text);
 
 /** Das kostenlose Modell ist für alle überlaufen. Sonst ist das eigene Kontingent aufgebraucht. */
 const crowded = (text = '') => /rate-limited upstream|upstream_provider/.test(text);
 
 /**
  * Wie die Anbieter sagen, dass eine Anfrage nicht mehr in ihr Gedächtnis passt.
- * VORBILD, BITTE NICHT ENTFERNEN: Die Sätze stammen aus https://github.com/anomalyco/opencode/blob/e13c53ef3e/packages/ai/src/provider-error.ts, angesehen am 28.12.2026. Kommt ein neuer Anbieter oder ein neuer Satz dazu, dort zuerst nachsehen.
+ * VORBILD, BITTE NICHT ENTFERNEN: Die Sätze stammen aus https://github.com/anomalyco/opencode/blob/a42817e949/packages/ai/src/provider-error.ts, angesehen am 01.01.2027. Kommt ein neuer Anbieter oder ein neuer Satz dazu, dort zuerst nachsehen.
  */
 const tooLong = (text = '') => /prompt is too long|exceeds the context window|maximum context length|input token count.*exceeds the maximum|exceeds the available context size|greater than the context length|context[_ ]length[_ ]exceeded|model_context_window_exceeded|prompt (?:too long|exceeds max length)|input length.*exceeds.*context length|too large for model with \d+/i.test(text);
 
@@ -410,7 +410,7 @@ function explained(error: unknown, mind: Mind): never {
 type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
 /**
  * Mistral nimmt als Kennung eines Aufrufs nur neun Buchstaben und Ziffern an. Hat vorher eine andere KI gearbeitet, stehen im Gespräch längere. Aufruf und Ergebnis bekommen dieselbe neue.
- * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/596e727164/packages/ai/src/protocols/utils/mistral-tool-id.ts, angesehen am 27.12.2026.
+ * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/1049305235/packages/ai/src/protocols/utils/mistral-tool-id.ts, angesehen am 01.01.2027.
  */
 function asMistralLikes(prompt: Prompt): Prompt {
   const short = <P extends { type: string }>(part: P): P => ('toolCallId' in part && typeof part.toolCallId === 'string' && !/^[A-Za-z0-9]{9}$/.test(part.toolCallId) ? { ...part, toolCallId: createHash('sha256').update(part.toolCallId).digest('hex').slice(0, 9) } : part);
