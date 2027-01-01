@@ -26,9 +26,21 @@ export const answered = (page: Page, which: (url: URL, response: Response) => bo
 /** Wie `answered`, dazu was in der Auskunft steht. */
 export const overheard = (page: Page, which: (url: URL, response: Response) => boolean, timeout = 30_000): Promise<unknown> => listen(page, which, timeout, (r) => r.json() as Promise<unknown>);
 
+/** Die Antwort ist ganz da. Ist sie leer und die Seite liest sie nicht, meldet das eigene Lexware-Fenster sie als abgebrochen, und `finished` allein wartete für immer. */
+function arrived(page: Page, response: Response): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = response.request();
+    const done = () => { page.off('requestfailed', failed); resolve(); };
+    const failed = (other: Request) => { if (other === request) done(); };
+    page.on('requestfailed', failed);
+    response.finished().then(done, (error: unknown) => { page.off('requestfailed', failed); reject(error as Error); });
+    if (request.failure()) done();
+  });
+}
+
 function listen<T>(page: Page, which: (url: URL, response: Response) => boolean, timeout: number, take: (r: Response) => Promise<T>): Promise<T> {
   const answer = page.waitForResponse((r) => which(new URL(r.url()), r), { timeout }).then(async (r) => {
-    await r.finished();
+    await arrived(page, r);
     if (!r.ok()) throw new Error(`Auskunft mit ${r.status()} abgelehnt`);
     return take(r);
   });
@@ -47,7 +59,7 @@ export function following(page: Page, which: (url: URL) => boolean): { settled(t
     if (!which(new URL(request.url()))) return;
     const answer = request.response().then(async (r) => {
       if (!r?.ok()) throw new Error(`Auskunft mit ${r?.status() ?? 'nichts'} beantwortet`);
-      await r.finished();
+      await arrived(page, r);
     });
     answer.catch(() => {});
     begun.push(answer);

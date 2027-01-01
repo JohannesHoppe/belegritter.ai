@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import { openBrowser } from '../../src/browser.ts';
 import { countedInMonth } from '../../src/core/books.ts';
@@ -17,9 +18,13 @@ import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 /** Das Protokoll der Festschreibungen, so wie Lexware es zeigt. Eine neue Festschreibung wäre eine Zeile mehr. */
 async function finalized(page: Page): Promise<string> {
   await page.goto('https://app.lexware.de/gov/journalization');
-  // Beim Laden zeigt Lexware kurz „0–0 von 0“. Das ist noch nicht das Protokoll.
-  await page.getByText(/Es wurden noch keine Daten festgeschrieben|[1-9]\d*–\d+ von \d+/).first().waitFor({ timeout: 20_000 });
-  const text = await page.locator('body').innerText();
+  // Beim Laden zeigt Lexware kurz etwas anderes. Es gilt, was eine Sekunde lang gleich bleibt.
+  let text = '';
+  for (const deadline = Date.now() + 20_000; Date.now() < deadline; await sleep(1000)) {
+    const now = await page.locator('body').innerText();
+    if (now === text && /Es wurden noch keine Daten festgeschrieben|\d+–\d+ von \d+/.test(now)) break;
+    text = now;
+  }
   const at = text.indexOf('Protokoll');
   assert.ok(at >= 0, 'Auf der Seite Festschreibung fehlt das Protokoll.');
   return text.slice(at);

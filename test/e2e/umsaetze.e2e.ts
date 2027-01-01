@@ -176,7 +176,8 @@ test('E11: falsche Zuordnungen lösen, und danach geht dieselbe noch einmal', as
     const transaction = await now(key);
     const was = await readAssignments(page, transaction);
     assert.equal(was.length, expected.length, was.join(' + '));
-    for (const [i, pattern] of expected.entries()) assert.match(was[i]!, pattern);
+    // In welcher Reihenfolge Lexware mehrere Belege zeigt, steht nicht fest.
+    for (const [i, pattern] of expected.entries()) assert.match([...was].sort()[i]!, pattern);
     const { outcome, detail } = await releaseTransaction(page, logbook, { transaction, was, trigger, reason: 'Test' });
     assert.equal(outcome, 'done', detail);
   };
