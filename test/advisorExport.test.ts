@@ -56,7 +56,7 @@ los.onclick = () => { if (!exportDocImages.checked) return; ${fake.question ? 'd
 beforeEach(() => { started = undefined; pendingAtClick = []; fake = { files: ['document.xml', 'a.xml', 'a.pdf', 'b.xml', 'b.pdf'], clicks: 0, loads: 0, slow: 2 }; });
 after(async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
 
-const go = (logbook: Logbook, expected = 2, waitMs = 20_000, mayContinue = () => {}) => exportMonth(page, watched = logbook, { mayContinue, month: '2025-12', expected, folder: join(dir, 'steuerberater'), trigger: { kind: 'user', device: 'desktop' }, waitMs, pauseMs: 100 });
+const go = (logbook: Logbook, expected = 2, waitMs = 20_000, mayContinue = () => {}) => exportMonth(page, watched = logbook, { mayContinue, month: '2025-12', expected, folder: join(dir, 'steuerberater'), trigger: { kind: 'user', device: 'desktop' }, waitMs, pauseMs: 100, settleMs: 100 });
 
 test('wählt den Monat im Vorjahr, wartet auf die neue Datei und zählt die Belege darin', async () => {
   const logbook = new Logbook(':memory:');

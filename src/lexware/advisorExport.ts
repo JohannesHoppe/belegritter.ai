@@ -35,7 +35,7 @@ async function openExports(page: Page): Promise<void> {
  * Lässt Lexware die Belege eines Monats mit Buchungsvorschlägen als ZIP-Datei zusammenstellen, bei vielen Belegen als mehrere. `start` läuft unmittelbar vor dem Klick.
  * Übertragen wird nichts. Ist eine Kanzlei angebunden oder fragt Lexware etwas nach, hält er an.
  */
-export async function exportForAdvisor(page: Page, month: string, { start = () => {}, mayContinue = () => {}, waitMs = 300_000, pauseMs = 5000 }: { start?: () => void; mayContinue?: () => void; waitMs?: number; pauseMs?: number } = {}): Promise<Download[]> {
+export async function exportForAdvisor(page: Page, month: string, { start = () => {}, mayContinue = () => {}, waitMs = 300_000, pauseMs = 5000, settleMs = 1000 }: { start?: () => void; mayContinue?: () => void; waitMs?: number; pauseMs?: number; /** In diesem Abstand sieht er nach, ob sich die Liste noch ändert. */ settleMs?: number } = {}): Promise<Download[]> {
   const lists = exportLists(page);
   // Wer vorher anhält, wartet auf keine Liste mehr.
   lists.catch(() => {});
@@ -86,9 +86,6 @@ export async function exportForAdvisor(page: Page, month: string, { start = () =
     mayContinue();
   }
 }
-
-/** In diesem Abstand sieht er nach, ob sich die Liste noch ändert. */
-const settleMs = 1000;
 
 /** Eine klare Absage: Es ist kein Export entstanden. */
 export class NothingToExport extends Error {}

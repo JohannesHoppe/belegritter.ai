@@ -13,7 +13,7 @@ import { explain } from '../core/words.ts';
 export interface AdvisorExport { month: string; /** Meist eine. Viele Belege verteilt Lexware auf mehrere. */ files: string[]; /** Belege in allen Dateien zusammen. */ count: number; /** So viele gebuchte Belege führt Lexware in diesem Monat. */ expected: number }
 
 /** Holt die Dateien für die Steuerkanzlei in den Ordner `folder` und zählt nach, ob alle Belege darin sind. */
-export async function exportMonth(page: Page, logbook: Logbook, { month, expected, folder, trigger, ...how }: { month: string; expected: number; folder: string; trigger: Trigger; mayContinue?: () => void; waitMs?: number; pauseMs?: number }): Promise<AdvisorExport> {
+export async function exportMonth(page: Page, logbook: Logbook, { month, expected, folder, trigger, ...how }: { month: string; expected: number; folder: string; trigger: Trigger; mayContinue?: () => void; waitMs?: number; pauseMs?: number; settleMs?: number }): Promise<AdvisorExport> {
   let entry: number | undefined;
   const part = join(tmpdir(), `belegritter-${randomUUID()}.zip`);
   try {
