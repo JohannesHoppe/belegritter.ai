@@ -2125,7 +2125,11 @@ export class Workbench {
     try {
       const { outcome, detail } = await this.#safely(() => live.step('local', `Ich buche den Eigenbeleg über ${euro(plan.own.cents)}.`, () => bookOwn(api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' } })), { after: () => this.#refresh() });
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gebucht: ${detail}` : `Unklar, ob der Eigenbeleg fertig ist: ${detail} Sag es mir bitte noch einmal, dann sehe ich nach.`);
-      return (await this.#safely(() => voucherByNumber(api, plan.number)))!.id;
+      // Gebucht ist er schon. Scheitert nur das Nachsehen, darf es nicht klingen, als fehlte er.
+      const booked = `Der Eigenbeleg ${plan.number} ist gebucht, aber Lexware zeigt ihn mir gerade nicht. Sag mir bitte gleich noch, wie du bezahlt hast, zum Beispiel: ${plan.number} habe ich privat bezahlt.`;
+      const found = await this.#safely(() => voucherByNumber(api, plan.number)).catch((error: unknown) => { throw new Refused('notShown', `${booked} ${explain(error)}`); });
+      if (!found) throw new Refused('notShown', booked);
+      return found.id;
     } finally {
       live.send({ type: 'changed', what: ['overview', 'receipts', 'log'] });
     }

@@ -892,6 +892,19 @@ test('ein selbst geschriebener Eigenbeleg steht danach unter den gebuchten Beleg
   assert.match(booked[0]!.reason, /^Eigenbeleg \S+ gebucht: 60 Eier, Porto\.$/);
 });
 
+test('ist der Eigenbeleg gebucht und scheitert nur das Nachsehen, sagt er das auch so', async (t) => {
+  const { workbench, close } = await openPractice({ business: electrician, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });
+  t.after(close);
+  await workbench.start();
+  const plan = await workbench.planOwn({ date: '2026-12-23', cents: 350, what: 'Parkschein', payee: 'Parkhaus', why: 'es gab keinen Beleg' }, 'Porto');
+  const { attach, get } = PracticeLexware.prototype;
+  let attached = false;
+  t.mock.method(PracticeLexware.prototype, 'attach', function (this: PracticeLexware, ...args: Parameters<typeof attach>) { attached = true; return attach.apply(this, args); });
+  t.mock.method(PracticeLexware.prototype, 'get', function (this: PracticeLexware, path: string) { return attached && path.includes('voucherNumber=') ? Promise.reject(new Error('Keine Verbindung')) : get.call(this, path); });
+  await assert.rejects(workbench.bookOwn(plan), new RegExp(`Der Eigenbeleg ${plan.number} ist gebucht, .*${plan.number} habe ich privat bezahlt\\.`));
+  assert.equal(workbench.receipts().filter((r) => r.state === 'booked' && r.supplier === 'Parkhaus').length, 1);
+});
+
 test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen warten auf die Auszahlung', async (t) => {
   const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, takings = { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: { ...none, at7: 10000 }, provider: 'Kartenritter' };
   const { workbench, close } = await openPractice({ business: { ...electrician, cash: { openingCents: 1000, entries: [] }, transactions: [{ daysAgo: 0, name: 'Kartenritter', purpose: 'Auszahlung', cents: 9800 }] }, live: new Live(), visible: false, models: 'ohne-modelle', today: () => today, pauseMs: 0 });

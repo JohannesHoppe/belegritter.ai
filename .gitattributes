@@ -3,3 +3,5 @@ testdaten/fremd/e-rechnung/** -text
 docs/werkzeuge.md text eol=lf
 docs/wissen.md text eol=lf
 .github/handy-app.txt text eol=lf
+# Die Bash unter Windows liest Skripte nur mit einfachem Zeilenende.
+*.sh text eol=lf

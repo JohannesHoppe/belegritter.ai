@@ -128,7 +128,7 @@ Für fremde Rechner:
 Jeder Pull Request und jeder Stand auf `main` läuft durch `.github/workflows/ci.yml`. Rot heißt: nicht mergen, nicht ausliefern.
 
 - **Linux und Windows:** Typprüfung, Prüfskripte und `npm test`. Die Oberfläche prüft Linux allein.
-- **Installer:** Setup-EXE, das Paket für Ubuntu und AppImage werden gebaut, das Paket wird unter Ubuntu installiert, und die verpackte Anwendung wird mit `test:start` geöffnet und mit `test:koppeln` mit einem Handy gekoppelt.
+- **Installer:** Setup-EXE, das Paket für Ubuntu und AppImage werden gebaut. Setup-EXE und Paket werden wie beim Nutzer installiert, aber ohne Fragen. Die installierte Anwendung wird mit `test:start` geöffnet, mit `test:koppeln` mit einem Handy gekoppelt und am Ende wieder entfernt (`scripts/tryInstaller.sh`).
 - **macOS** läuft erst vor einer Veröffentlichung (`.github/workflows/release.yml`): `npm test` und Bau des DMG.
 - Den Browser für die nachgebauten Seiten bringt `ubuntu-latest` mit ([Liste der Programme](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)).
 - Jobs haben nur Leserechte und keine Schlüssel. Ein Pull Request führt fremden Code aus.

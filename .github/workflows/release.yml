@@ -147,12 +147,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            program: /opt/Belegritter/belegritter
             file: |
               dist/Belegritter.deb
               dist/Belegritter.AppImage
           - os: windows-latest
-            program: dist/win-unpacked/Belegritter.exe
             file: dist/Belegritter-Setup.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -179,21 +177,16 @@ jobs:
           printf '%s' "$GOOGLE_APP" > src/mail/google.json
           node -e "import('./src/mail/googleApp.ts').then(({ readGoogleApp }) => readGoogleApp()).then((app) => { if (!app) process.exit(1); })"
       - run: npm run installer
-      # As a user does: the package also allows the sandbox that Ubuntu denies other programs
-      # (124: it ran until the time was up). The tests after it start a copy in another place,
-      # which this permission doesn't cover
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y ./dist/Belegritter.deb
-          timeout 20 xvfb-run -a belegritter || [ $? = 124 ]
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Start the packaged app
+      # As a user does
+      - name: Install the app and start it
+        run: bash scripts/tryInstaller.sh install
+      - name: Try the installed app
         run: |
           run=(); [ "$RUNNER_OS" != Linux ] || run=(xvfb-run -a)
           "${run[@]}" npm run test:start
           "${run[@]}" npm run test:koppeln
-        env:
-          BELEGRITTER_PROGRAMM: ${{ matrix.program }}
+      - name: Remove the app
+        run: bash scripts/tryInstaller.sh remove
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-${{ runner.os }}
@@ -205,7 +198,8 @@ jobs:
   # Neither the app nor any package runs here, next to the certificate
   sign:
     name: Sign & submit
-    needs: build
+    # Also the installers: without them there is no release, so nobody is asked to approve one
+    needs: [build, installer]
     if: github.ref_type == 'tag' || inputs.signed
     runs-on: macos-15
     # The one approval of a release

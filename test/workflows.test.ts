@@ -25,7 +25,8 @@ test('neben dem Zertifikat laufen weder Pakete noch die Anwendung', () => {
   assert.doesNotMatch(sign, /check_start|npm/);
 });
 
-test('von Hand gestartet wird nur auf Wunsch signiert', () => {
+test('von Hand gestartet wird nur auf Wunsch signiert, und erst wenn alle Dateien da sind', () => {
+  assert.match(job('release/sign'), /^    needs: \[build, installer\]$/m);
   assert.match(job('release/sign'), /^    if: github\.ref_type == 'tag' \|\| inputs\.signed$/m);
   assert.match(job('release/release'), /^    if: github\.ref_type == 'tag'$/m);
 });

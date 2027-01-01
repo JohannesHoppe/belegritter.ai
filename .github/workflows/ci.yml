@@ -71,12 +71,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            programm: /opt/Belegritter/belegritter
             datei: |
               dist/Belegritter.deb
               dist/Belegritter.AppImage
           - os: windows-latest
-            programm: dist/win-unpacked/Belegritter.exe
             datei: dist/Belegritter-Setup.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -97,19 +95,11 @@ jobs:
         working-directory: app
       - run: npm run app:bauen
       - run: npm run installer
-      # Installiert und gestartet wie beim Nutzer: Das Paket erlaubt auch die Abschottung, die Ubuntu anderen Programmen verbietet. 124 heißt, das Programm lief, bis die Zeit um war.
-      # Die Tests danach starten eine Kopie an einem anderen Ort, und für die gilt diese Erlaubnis nicht.
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y ./dist/Belegritter.deb
-          timeout 20 xvfb-run -a belegritter || [ $? = 124 ]
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Die Tests laufen mit der installierten Anwendung.
+      - run: bash scripts/tryInstaller.sh install
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm run test:start
-        env:
-          BELEGRITTER_PROGRAMM: ${{ matrix.programm }}
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm run test:koppeln
-        env:
-          BELEGRITTER_PROGRAMM: ${{ matrix.programm }}
+      - run: bash scripts/tryInstaller.sh remove
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: installer-${{ runner.os }}

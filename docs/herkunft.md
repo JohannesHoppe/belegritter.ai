@@ -1,8 +1,12 @@
 # Herkunft prüfen
 
-Wer einem Programm seine Buchhaltung anvertraut, soll prüfen können, woher es kommt. Jede veröffentlichte Version für den Mac bauen deshalb die Rechner von GitHub, mit einem [Ablauf](../.github/workflows/release.yml), den jeder lesen kann. GitHub unterschreibt dazu einen Herkunftsnachweis (*Build Attestation*). Er hält fest, aus welchem Commit und in welchem Baulauf eine Datei entstanden ist. Auf einem privaten Rechner, auch dem des Autors, lässt sich so ein Nachweis nicht ausstellen.
+Wer einem Programm seine Buchhaltung anvertraut, soll prüfen können, woher es kommt. Jede veröffentlichte Version bauen deshalb die Rechner von GitHub, mit einem [Ablauf](../.github/workflows/release.yml), den jeder lesen kann. GitHub unterschreibt dazu einen Herkunftsnachweis (*Build Attestation*). Er hält fest, aus welchem Commit und in welchem Baulauf eine Datei entstanden ist. Auf einem privaten Rechner, auch dem des Autors, lässt sich so ein Nachweis nicht ausstellen.
 
-So prüfst du die installierte Anwendung mit der [GitHub-CLI](https://cli.github.com):
+Prüfen lässt sich das mit der [GitHub-CLI](https://cli.github.com).
+
+## Mac
+
+So prüfst du die installierte Anwendung:
 
 ```sh
 codesign --verify --deep --strict /Applications/Belegritter.app
@@ -19,11 +23,23 @@ gh attestation verify ~/Downloads/Belegritter.dmg --repo JohannesHoppe/belegritt
 
 Dieser Nachweis stammt aus dem [Ablauf](../.github/workflows/mac-release.yml), der Apples Bestätigung an das fertige DMG heftet. Den Commit, aus dem die Anwendung gebaut wurde, nennt der Nachweis des Programms.
 
+## Windows und Linux
+
+Diese Dateien tragen keine Signatur. Ob sie von uns kommen und unverändert sind, sagt deshalb nur der Herkunftsnachweis. Prüfe sie vor dem Installieren, in dem Ordner, in dem sie liegen. Es reicht die Zeile zu deiner Datei:
+
+```sh
+gh attestation verify Belegritter-Setup.exe --repo JohannesHoppe/belegritter.ai --signer-workflow JohannesHoppe/belegritter.ai/.github/workflows/release.yml
+gh attestation verify Belegritter.deb --repo JohannesHoppe/belegritter.ai --signer-workflow JohannesHoppe/belegritter.ai/.github/workflows/release.yml
+gh attestation verify Belegritter.AppImage --repo JohannesHoppe/belegritter.ai --signer-workflow JohannesHoppe/belegritter.ai/.github/workflows/release.yml
+```
+
+Lade sie nur von belegritter.ai oder von [GitHub](https://github.com/JohannesHoppe/belegritter.ai/releases).
+
 **Was der Nachweis nicht sagt:** Er belegt die Herkunft, nicht, dass der Quellcode fehlerfrei ist.
 
 ## Selbst nachbauen
 
-Wer sich auch auf GitHub nicht verlassen will, baut die Anwendung auf einem Mac mit Node.js 24 aus demselben Commit nach und vergleicht sie Datei für Datei:
+Wer sich auch auf GitHub nicht verlassen will, baut die Anwendung für den Mac auf einem Mac mit Node.js 24 aus demselben Commit nach und vergleicht sie Datei für Datei:
 
 ```sh
 npm ci --ignore-scripts && npm --prefix app ci --ignore-scripts
