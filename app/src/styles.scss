@@ -1,99 +1,13 @@
-/* Globale Basis: selbst gehostete Schriften, ein knapper Reset und die Farb-Variablen. Material-Farben,
+/* Globale Basis: selbst gehostete Schriften, die Grundregeln und die Farb-Variablen. Material-Farben,
    Schriftgrade und Bausteine kommen aus styles/theme.scss. Kein Aufruf nach außen. */
 @import '@fontsource/inter/400.css';
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
-/* Farben, Schrift, Rundungen und Markerzüge: dieselbe Datei wie auf Webseite und im Design-Handbuch. */
+/* Farben, Schrift, Rundungen, Markerzüge und Grundregeln der Elemente: dieselbe Datei wie auf Webseite und im Design-Handbuch. */
 @import '../../landing/ds/marke.css';
-
-/* ============================================================
-   Basis: Box-Modell, Seitengrund, Schrift, Links, Text-Elemente. Das Theme liefert die Farben.
-   ============================================================ */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html {
-  -webkit-text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-  font-family: var(--schrift);
-  font-size: 1rem;
-  line-height: 1.5;
-  color: var(--mat-sys-on-surface);
-  background-color: var(--mat-sys-surface);
-  -webkit-font-smoothing: antialiased;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  margin: 1rem 0 0.5rem;
-  font-weight: var(--schrift-titel-gewicht);
-  letter-spacing: var(--schrift-titel-abstand);
-  line-height: 1.1;
-}
-
-p,
-ul,
-ol {
-  margin: 0 0 1rem;
-}
-
-a {
-  color: var(--mat-sys-primary);
-}
-
-a:hover {
-  color: var(--farbe-violett-tief);
-}
 
 /* Der Knopf zu einer anderen Seite der Anwendung wird auch in einem Raster nur so breit wie sein Text. */
 .way {
   justify-self: start;
-}
-
-img,
-svg {
-  vertical-align: middle;
-}
-
-img {
-  max-width: 100%;
-  height: auto;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-small {
-  font-size: 0.875em;
-}
-
-b,
-strong {
-  font-weight: 700;
-}
-
-hr {
-  margin: 1rem 0;
-  border: 0;
-  border-top: 1px solid var(--mat-sys-outline-variant);
-}
-
-table {
-  border-collapse: collapse;
 }

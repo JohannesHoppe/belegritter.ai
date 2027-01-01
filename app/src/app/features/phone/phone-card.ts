@@ -9,14 +9,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { firstValueFrom } from 'rxjs';
-import type { PhoneRow, PhoneSetup } from '@protocol';
-import { Api, errorMessage } from '../../data/api';
+import type { PhoneRow } from '@protocol';
+import { Api } from '../../data/api';
 import { Books } from '../../data/books';
 import { day } from '../../shared/format';
 import { scrollToView } from '../../shared/scroll';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
-import { UiToast } from '../../ui/toast/ui-toast';
+import { sender } from '../shared/sender';
 
 /** Der Zugang vom Handy: koppeln, sehen, wer dabei ist, und wieder entfernen. Nur am Rechner. */
 @Component({
@@ -28,11 +27,11 @@ import { UiToast } from '../../ui/toast/ui-toast';
 export class PhoneCard implements OnDestroy {
   private readonly books = inject(Books);
   private readonly api = inject(Api);
-  private readonly toast = inject(UiToast);
   private readonly confirm = inject(UiConfirm);
 
   readonly day = day;
-  readonly pending = signal(false);
+  private readonly sender = sender(this.books.phones);
+  readonly pending = this.sender.pending;
   readonly setup = computed(() => {
     const setup = this.books.phones.value();
     return setup && setup.state !== 'unavailable' ? setup : undefined;
@@ -67,7 +66,7 @@ export class PhoneCard implements OnDestroy {
   }
 
   async pair(): Promise<void> {
-    const setup = await this.send(() => firstValueFrom(this.api.pairPhone()));
+    const setup = await this.sender.send(this.api.pairPhone());
     if (setup && 'code' in setup && setup.code)
       this.shown.set({ rows: setup.code.rows, phones: setup.phones.length });
   }
@@ -80,12 +79,12 @@ export class PhoneCard implements OnDestroy {
   /** `number` ist die Zahl, die der Nutzer gerade sieht. */
   async accept(number: string): Promise<void> {
     this.shown.set(undefined);
-    await this.send(() => firstValueFrom(this.api.confirmPhone(number)));
+    await this.sender.send(this.api.confirmPhone(number));
   }
 
   async cancel(): Promise<void> {
     this.shown.set(undefined);
-    await this.send(() => firstValueFrom(this.api.cancelPhone()));
+    await this.sender.send(this.api.cancelPhone());
   }
 
   async remove(phone: PhoneRow): Promise<void> {
@@ -98,20 +97,6 @@ export class PhoneCard implements OnDestroy {
     });
     if (!sure) return;
     this.shown.set(undefined);
-    await this.send(() => firstValueFrom(this.api.removePhone(phone.id)));
-  }
-
-  private async send(request: () => Promise<PhoneSetup>): Promise<PhoneSetup | undefined> {
-    if (this.pending()) return undefined;
-    this.pending.set(true);
-    try {
-      return await request();
-    } catch (error) {
-      this.toast.error(errorMessage(error));
-      return undefined;
-    } finally {
-      this.pending.set(false);
-      this.books.phones.reload();
-    }
+    await this.sender.send(this.api.removePhone(phone.id));
   }
 }

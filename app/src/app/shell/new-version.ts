@@ -38,7 +38,8 @@ import type { Overview } from '@protocol';
   styleUrl: './new-version.scss',
   host: {
     'data-testid': 'new-version',
-    '[class.bar]': 'bar()',
+    '[class.notice-bar]': 'bar()',
+    '[class.notice-bar-error]': 'bar()',
     '[attr.role]': "bar() ? 'alert' : null",
   },
 })

@@ -20,8 +20,7 @@ import { JobButton } from '../features/shared/job-button';
     /></a>
     <app-job-button job="checkTariff" />
   `,
-  styleUrl: './tariff-bar.scss',
-  host: { role: 'alert', 'data-testid': 'tariff' },
+  host: { class: 'notice-bar notice-bar-error', role: 'alert', 'data-testid': 'tariff' },
 })
 export class TariffBar {
   readonly text = input.required<string>();

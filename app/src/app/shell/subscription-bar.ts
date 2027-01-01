@@ -27,8 +27,7 @@ import { JobButton } from '../features/shared/job-button';
       <app-job-button job="checkSubscription" />
     }
   `,
-  styleUrl: './subscription-bar.scss',
-  host: { role: 'status', 'data-testid': 'subscription' },
+  host: { class: 'notice-bar notice-bar-info', role: 'status', 'data-testid': 'subscription' },
 })
 export class SubscriptionBar {
   readonly #api = inject(Api);

@@ -197,6 +197,23 @@ mat-form-field.sheet-field {
   margin-bottom: 8px;
 }
 
+// Ein Band über jeder Seite, etwa für ein Sicherheitsupdate. Die Klasse sitzt am Element der Komponente.
+.notice-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  font: var(--mat-sys-body-medium);
+}
+
+.notice-bar-info {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
 // Banner: Fehler (mit Wiederholen-Knopf) und Warnung, im Slot `[page-banner]` oder im
 // Inhalt.
 .banner-error,
@@ -278,7 +295,8 @@ mat-form-field.sheet-field {
 
 /* Etwas ist schiefgegangen. */
 .banner-error,
-.chip-error {
+.chip-error,
+.notice-bar-error {
   background: var(--mat-sys-error-container);
   color: var(--mat-sys-on-error-container);
 }

@@ -40,6 +40,90 @@
   --rundung-karte: 14px;
 }
 
+/* Grundregeln: Box-Modell, Seitengrund, Schrift, Links, Text-Elemente. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--schrift);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--farbe-tinte);
+  background-color: var(--farbe-papier);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 1rem 0 0.5rem;
+  font-weight: var(--schrift-titel-gewicht);
+  letter-spacing: var(--schrift-titel-abstand);
+  line-height: 1.1;
+}
+
+p,
+ul,
+ol {
+  margin: 0 0 1rem;
+}
+
+a {
+  color: var(--farbe-tinte);
+}
+
+a:hover {
+  color: var(--farbe-violett-tief);
+}
+
+img,
+svg {
+  vertical-align: middle;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+small {
+  font-size: 0.875em;
+}
+
+b,
+strong {
+  font-weight: 700;
+}
+
+hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--farbe-linie);
+}
+
+table {
+  border-collapse: collapse;
+}
+
 /* ---------- Markerzüge ----------
    Gemalte Züge mit demselben breiten Filzstift wie in den Zeichnungen, je Form und Farbe ein Bild in
    `landing/assets/marker/`. Der Marker liegt hinter dem Inhalt; trägt der Inhalt selbst eine Fläche, steht die Klasse

@@ -1,28 +1,19 @@
-import {
-  afterRenderEffect,
-  Component,
-  type ElementRef,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { afterRenderEffect, Component, type ElementRef, inject, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { Router } from '@angular/router';
-import { firstValueFrom, type Observable } from 'rxjs';
-import type { AssistantSetup } from '@protocol';
-import { Api, errorMessage } from '../../data/api';
+import { Api } from '../../data/api';
 import { Books } from '../../data/books';
 import { dollars } from '../../shared/format';
 import { scrollToView } from '../../shared/scroll';
 import { UiConfirm } from '../../ui/confirm/ui-confirm';
 import { UiSheet } from '../../ui/sheet/ui-sheet';
-import { UiToast } from '../../ui/toast/ui-toast';
 import { BusinessSheet } from '../business/business-sheet';
 import { LoadError } from '../shared/load-error';
 import { AssistantSheet } from './assistant-sheet';
 import { ContractHint } from './contract-hint';
 import { PromptSheet } from './prompt-sheet';
 import { SentSheet } from './sent-sheet';
+import { sender } from '../shared/sender';
 
 /** Der Assistent: einrichten, Kosten im Blick behalten, nachlesen und wieder trennen. */
 @Component({
@@ -38,7 +29,6 @@ import { SentSheet } from './sent-sheet';
 export class AssistantCard {
   readonly books = inject(Books);
   private readonly api = inject(Api);
-  private readonly toast = inject(UiToast);
   private readonly sheet = inject(UiSheet);
   private readonly confirm = inject(UiConfirm);
 
@@ -47,7 +37,8 @@ export class AssistantCard {
   private readonly card = viewChild<ElementRef<HTMLElement>>('card');
 
   readonly setup = this.books.assistant.value;
-  readonly pending = signal(false);
+  private readonly sender = sender(this.books.assistant);
+  readonly pending = this.sender.pending;
   readonly dollars = dollars;
   constructor() {
     afterRenderEffect(() => {
@@ -83,19 +74,6 @@ export class AssistantCard {
       confirmText: 'Assistenten trennen',
       type: 'warning',
     });
-    if (sure) await this.send(this.api.disconnectAssistant());
-  }
-
-  private async send(request: Observable<AssistantSetup>): Promise<void> {
-    if (this.pending()) return;
-    this.pending.set(true);
-    try {
-      await firstValueFrom(request);
-    } catch (error) {
-      this.toast.error(errorMessage(error));
-    } finally {
-      this.pending.set(false);
-      this.books.assistant.reload();
-    }
+    if (sure) await this.sender.send(this.api.disconnectAssistant());
   }
 }

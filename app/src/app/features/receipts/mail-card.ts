@@ -1,14 +1,13 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { firstValueFrom, type Observable } from 'rxjs';
 import type { MailSetup } from '@protocol';
-import { Api, errorMessage } from '../../data/api';
+import { Api } from '../../data/api';
 import { Books } from '../../data/books';
 import { ON_PHONE } from '../../phone/on-phone';
-import { UiToast } from '../../ui/toast/ui-toast';
 import { JobButton } from '../shared/job-button';
 import { LoadError } from '../shared/load-error';
+import { sender } from '../shared/sender';
 
 /** Das Postfach, in dem Belegritter nach fehlenden Belegen sucht. */
 @Component({
@@ -20,7 +19,6 @@ import { LoadError } from '../shared/load-error';
 export class MailCard {
   readonly books = inject(Books);
   private readonly api = inject(Api);
-  private readonly toast = inject(UiToast);
   readonly onPhone = inject(ON_PHONE);
 
   /** Im Übungsbetrieb gibt es kein Postfach, und ohne Zugang bei Google auch nicht. */
@@ -30,29 +28,16 @@ export class MailCard {
     const usable = mail?.state !== 'unavailable' && (!this.onPhone || mail?.state === 'on');
     return usable ? mail : null;
   });
-  readonly pending = signal(false);
+  private readonly sender = sender(this.books.mail);
+  readonly pending = this.sender.pending;
 
   /** Ein Klick genügt: Die Seite von Google geht gleich im Browser auf. */
   async connect(): Promise<void> {
-    const setup = await this.send(this.api.connectMail());
+    const setup = await this.sender.send(this.api.connectMail());
     if (setup?.state === 'waiting') window.open(setup.url, '_blank', 'noopener,noreferrer');
   }
 
   disconnect(): Promise<MailSetup | undefined> {
-    return this.send(this.api.disconnectMail());
-  }
-
-  private async send(request: Observable<MailSetup>): Promise<MailSetup | undefined> {
-    if (this.pending()) return undefined;
-    this.pending.set(true);
-    try {
-      return await firstValueFrom(request);
-    } catch (error) {
-      this.toast.error(errorMessage(error));
-      return undefined;
-    } finally {
-      this.pending.set(false);
-      this.books.mail.reload();
-    }
+    return this.sender.send(this.api.disconnectMail());
   }
 }
