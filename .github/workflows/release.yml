@@ -285,6 +285,11 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # Only the text of this version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: docs/versionen
+          persist-credentials: false
       - name: Fetch the installers built above
         env:
           GH_TOKEN: ${{ github.token }}
@@ -302,12 +307,24 @@ jobs:
           SIGNED: ${{ needs.sign.outputs.signed }}
         run: |
           [ "$SIGNED" = true ] || { echo "::error::not signed: no release"; exit 1; }
-          notes="Die von Apple geprüfte Datei Belegritter.dmg erscheint hier, sobald Apple fertig ist, meist nach wenigen Minuten."
           # Not "Latest" until the DMG is attached (Finish Mac release marks
           # it), so releases/latest/download/Belegritter.dmg keeps working
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Belegritter ${GITHUB_REF_NAME#v}" \
-              --generate-notes --notes "$notes" --latest=false
+              --notes-file "docs/versionen/$GITHUB_REF_NAME.md" --latest=false
           fi
           # Before the DMG: whoever finds this release as "Latest" finds every file
-          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber dist/release-Windows/Belegritter-Setup.exe dist/release-Linux/Belegritter.deb dist/release-Linux/Belegritter.AppImage
+          # A published file is never replaced: a job run again adds only what is
+          # missing, and a file that differs from the published one ends it red
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" -q '.assets[] | "\(.name) \(.digest)"')
+          for file in dist/release-Windows/Belegritter-Setup.exe dist/release-Linux/Belegritter.deb dist/release-Linux/Belegritter.AppImage; do
+            name=$(basename "$file")
+            there=$(printf '%s\n' "$published" | awk -v n="$name" '$1 == n { print $2 }')
+            if [ -z "$there" ]; then
+              gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "$file"
+            elif [ "$there" = "sha256:$(sha256sum "$file" | cut -d' ' -f1)" ]; then
+              echo "$name is already published"
+            else
+              echo "::error::$name is published with other content: ship a patch version"; exit 1
+            fi
+          done

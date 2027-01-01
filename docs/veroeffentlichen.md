@@ -1,17 +1,21 @@
 # Eine Version veröffentlichen
 
-Stand: 2027-01-01. Eine Version enthält `Belegritter.dmg`, `Belegritter-Setup.exe`, `Belegritter.deb` und `Belegritter.AppImage`. Die Namen bleiben bei jeder Version gleich, damit die Links der Seite [Herunterladen](../landing/download.html) immer zur neuesten führen. Signiert und von Apple geprüft ist das DMG. Die Dateien für Windows und Linux tragen keine Signatur; Windows fragt deshalb vor dem ersten Start nach.
+Stand: 2027-01-01. Eine Version enthält `Belegritter.dmg`, `Belegritter-Setup.exe`, `Belegritter.deb` und `Belegritter.AppImage`. Die Namen bleiben bei jeder Version gleich, damit die Links der Seite zum Herunterladen (belegritter.ai/download.html) immer zur neuesten führen. Signiert und von Apple geprüft ist das DMG. Die Dateien für Windows und Linux tragen keine Signatur; Windows fragt deshalb vor dem ersten Start nach.
 
 Die Bilder für die Installation, also das Fenster auf dem Mac, das Seitenbild des Assistenten und das Symbol für Windows, zeichnet `npm run installer:bilder` aus [`desktop/installer/bilder.html`](../desktop/installer/bilder.html) und dem Programmsymbol.
 
 ## Eine neue Version
 
-Auf einem sauberen `main`, dessen Prüfungen auf GitHub grün sind:
+1. `npm version 0.1.0 --no-git-tag-version` setzt die Nummer. Was die Version bringt, steht in `docs/versionen/v0.1.0.md`; dieser Text erscheint auf GitHub. Beides kommt zusammen auf `main`.
+2. Probelauf mit Signatur (siehe unten), solange noch nichts öffentlich ist.
+3. Sind die Prüfungen des Commits auf `main` grün, bekommt genau er den Tag:
 
 ```sh
-npm version 0.1.0 -m "Version %s"
-git push --follow-tags
+git tag -a v0.1.0 -m "Version 0.1.0"
+git push origin v0.1.0
 ```
+
+**Sicherheitsupdate:** Steht dieses Wort im Text der Version, zeigt der Belegritter bei allen älteren Versionen ein Band über jeder Seite. Sonst steht nur ein Knopf unter der Navigation (`src/server/newVersion.ts`).
 
 Den Rest erledigen zwei Abläufe:
 
@@ -20,7 +24,7 @@ Den Rest erledigen zwei Abläufe:
 
 **Kein Mac frei?** GitHub hat oft zu wenige Macs und bricht einen Bau ab, der 15 Minuten lang keinen bekommt. `release-rerun.yml` startet ihn dann selbst neu, auch den Vergleichsbau und die Tests auf dem iPhone, bis zu 50-mal innerhalb von drei Tagen. Endet ein Bau aus einem anderen Grund, bleibt er rot und will angesehen werden.
 
-Ein veröffentlichter Tag wird nie verschoben oder neu gebaut. Stimmt etwas nicht, kommt eine neue Version.
+Ein veröffentlichter Tag wird nie verschoben oder neu gebaut, und eine veröffentlichte Datei wird nie ersetzt. Läuft ein Auftrag noch einmal, ergänzt er nur, was fehlt. Stimmt etwas nicht, kommt eine neue Version mit neuer Nummer.
 
 **Probelauf:** `gh workflow run release.yml` baut `main`, ohne etwas zu veröffentlichen und ohne Freigabe. Das DMG startet auf anderen Macs nur mit einem Umweg. Mit `-f signed=true` wird es nach der Freigabe auch signiert und von Apple geprüft.
 

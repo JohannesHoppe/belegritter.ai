@@ -31,6 +31,19 @@ test('von Hand gestartet wird nur auf Wunsch signiert, und erst wenn alle Dateie
   assert.match(job('release/release'), /^    if: github\.ref_type == 'tag'$/m);
 });
 
+test('eine veröffentlichte Datei wird nie ersetzt', () => {
+  for (const { name, text } of workflows) assert.doesNotMatch(text.replace(/^\s*#.*$/gm, ''), /--clobber|release delete|delete-asset/, name);
+  assert.match(job('release/release'), /is published with other content/);
+});
+
+test('zu jeder Version gehört ihr Text', () => {
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+  const texts = readdirSync('docs/versionen');
+  for (const name of texts) assert.match(name, /^v\d+\.\d+\.\d+\.md$/);
+  if (version !== '0.0.0') assert.ok(texts.includes(`v${version}.md`), `docs/versionen/v${version}.md fehlt`);
+  assert.match(job('release/release'), /--notes-file "docs\/versionen\/\$GITHUB_REF_NAME\.md"/);
+});
+
 test('nur die Landingpage behält das Zugriffstoken, denn sie schiebt ihren Stand auf gh-pages', () => {
   const steps = jobs.filter((j) => j.name !== 'website/website').flatMap((j) => j.body.split(/\n(?=\s*- )/)).filter((step) => step.includes('uses: actions/checkout@'));
   assert.ok(steps.length > 10);

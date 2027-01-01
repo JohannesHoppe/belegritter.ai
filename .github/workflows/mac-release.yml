@@ -222,7 +222,8 @@ jobs:
         if: steps.pkg.outputs.result == 'accepted' && env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber dist/Belegritter.dmg
+        # Without --clobber: a published file is never replaced
+        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" dist/Belegritter.dmg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.pkg.outputs.result == 'accepted' && env.TAG == ''
         with:
