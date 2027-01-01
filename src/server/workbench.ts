@@ -2118,12 +2118,14 @@ export class Workbench {
     this.#mustMayWrite();
     return planOwn(this.#tools.api, own, category, this.#tools.today());
   }
-  async bookOwn(plan: OwnPlan): Promise<void> {
+  /** Gibt die Kennung des Belegs zurück. */
+  async bookOwn(plan: OwnPlan): Promise<string> {
     this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
     try {
       const { outcome, detail } = await this.#safely(() => live.step('local', `Ich buche den Eigenbeleg über ${euro(plan.own.cents)}.`, () => bookOwn(api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' } })), { after: () => this.#refresh() });
       if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gebucht: ${detail}` : `Unklar, ob der Eigenbeleg fertig ist: ${detail} Sag es mir bitte noch einmal, dann sehe ich nach.`);
+      return (await this.#safely(() => voucherByNumber(api, plan.number)))!.id;
     } finally {
       live.send({ type: 'changed', what: ['overview', 'receipts', 'log'] });
     }

@@ -1,4 +1,5 @@
 import { euro, fits, type Booked } from './decide.ts';
+import { mealCategory } from './mealAllowance.ts';
 import { tripCategory } from './trip.ts';
 import { plain, type BookRule, type Rule } from './rules.ts';
 
@@ -28,8 +29,8 @@ export function suggestRules(booked: Booked[], rules: Rule[]): Suggestion[] {
 
   const groups = new Map<string, Booked[]>(), known = new Set<string>();
   for (const b of booked) {
-    // Eigenbelege über Fahrten schreibt Belegritter selbst, dafür braucht es keine Regel.
-    if (b.categories.includes(tripCategory)) continue;
+    // Eigenbelege über Fahrten und Verpflegung schreibt Belegritter selbst, dafür braucht es keine Regel.
+    if (b.categories.includes(tripCategory) || b.categories.includes(mealCategory)) continue;
     if (b.supplier && taxOffice.test(b.supplier)) continue;
     if (!b.supplier || b.kind !== 'invoice' || b.grossCents === undefined || b.categories.length === 0) continue;
     if (covered(b)) known.add(b.id);

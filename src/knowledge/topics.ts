@@ -324,7 +324,7 @@ export const topics = {
   },
   verpflegung: {
     title: 'Verpflegung unterwegs',
-    text: 'Statt der Essensbelege zählen Pauschalen: 14 € bei mehr als 8 Stunden Abwesenheit, 14 € je An- und Abreisetag mit Übernachtung, 28 € je vollem Tag. Erfasst wird das als Eigenbeleg mit der Kategorie Verpflegungsmehraufwendungen, und als privat bezahlt, wenn sich der Nutzer das Geld nicht auszahlt.',
+    text: 'Statt der Essensbelege zählen Pauschalen: 14 € bei mehr als 8 Stunden Abwesenheit, 14 € je An- und Abreisetag mit Übernachtung, 28 € je vollem Tag. Erfasst wird das als Eigenbeleg mit der Kategorie Verpflegungsmehraufwendungen, und als privat bezahlt, wenn sich der Nutzer das Geld nicht auszahlt. Für Reisen im Inland trägt der Belegritter das ein. Im Ausland gelten andere Beträge, und am selben Ort endet die Pauschale nach drei Monaten.',
     sources: ['548402-verpflegungsmehraufwand', 'estg/__9'],
   },
   provision: {

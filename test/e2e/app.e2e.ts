@@ -226,7 +226,9 @@ step('F1 und F2: im Gespräch nach dem Logbuch fragen', async () => {
   says(await ask('Was hast du heute gemacht?'), /Turmfunk/, /hochgeladen/, 'Telekommunikation', '39,90', 'Kino', '18,50', /privat/i, withdrawnText.replace(/ €$/, ''));
   says(await ask(`Warum ist die Rechnung ${receipt.number} Telekommunikation?`), 'Telekommunikation', /bestätigt/);
   // Auch die Zahlung stand mit Namen in der Frage, zu der er Ja gesagt hat.
-  says(await ask('Was hast du heute allein gebucht?'), /nichts/i);
+  const alone = await ask('Was hast du heute allein gebucht?');
+  says(alone, /nichts/i);
+  for (const confirmed of [receipt.number, 'Kino']) assert.ok(!alone.includes(confirmed), `„${confirmed}“ hat der Nutzer bestätigt:\n${alone}`);
 });
 
 step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async () => {

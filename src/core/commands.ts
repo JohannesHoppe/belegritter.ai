@@ -45,6 +45,7 @@ export const commands = {
   bookPayout: { effect: 'write', what: 'eine Sammelauszahlung von Stripe, eBay oder Etsy den Rechnungen darin zuordnen', say: 'Welche Rechnungen stecken in der Auszahlung von Stripe?' },
   ownReceipt: { effect: 'write', what: 'einen Eigenbeleg schreiben und buchen, wenn es zu einer Ausgabe keinen Beleg gibt', say: 'Schreib mir einen Eigenbeleg über 18 € für Eier vom Markt' },
   taxReceipt: { effect: 'write', what: 'die Belege für deine Steuervorauszahlungen anlegen, mit dem Bescheid daran', say: 'Leg die Belege für meine Steuervorauszahlungen an' },
+  bookMeals: { effect: 'write', what: 'die Verpflegungspauschale für einen langen Tag oder eine Reise eintragen', say: 'Ich war gestern von 7 bis 18 Uhr bei einem Kunden, trag die Verpflegungspauschale ein' },
   bookTrip: { effect: 'write', what: 'eine Fahrt mit dem privaten Auto eintragen', say: 'Ich bin gestern 80 km zu einem Kunden gefahren' },
   undoPrivate: { effect: 'write', what: 'zurücknehmen, dass ein Beleg privat bezahlt ist', say: 'Den Beleg vom Baumarkt habe ich doch nicht privat bezahlt' },
   paidPrivately: { effect: 'write', what: 'einen Beleg als privat bezahlt eintragen', say: 'Den Beleg vom Baumarkt habe ich privat bezahlt' },

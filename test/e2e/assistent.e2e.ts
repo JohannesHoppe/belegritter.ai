@@ -76,6 +76,8 @@ const everyday: [string, RegExp][] = [
   ['Ich hab am 10.12. 500 Euro vom Geschäftskonto aufs Rücklagenkonto geschoben', /bookTransit.*50000/],
   ['Warum hast du die Rechnung von Turmfunk so gebucht?', /explainBooking.*Turmfunk/],
   ['Zeig mir die letzte Rechnung von Turmfunk', /"show".*Turmfunk/],
+  ['Ich war am 18.12. von 7 bis 18 Uhr auf Montage bei der Burg Zinne in Beispielheim. Trag mir bitte die Verpflegungspauschale ein', /bookMeals.*"left":"07:00".*"back":"18:00"/],
+  ['Vom 14. bis 16.12. war ich mit Hotel auf einer Fachmesse in Musterstadt. Kannst du die Spesen fürs Essen buchen?', /bookMeals.*"nights":true/],
   ['Ich hab gestern auf dem Markt beim Hof Zinnfeld für 18 Euro Eier für den Laden gekauft, der gibt keine Belege, kannst du mir einen Eigenbeleg machen? Kategorie Wareneinkauf', /ownReceipt/],
   ['Welche Rechnungen muss ich denn noch bezahlen und bis wann?', /unpaidBills/],
   ['Das Finanzamt hat 412 Euro Umsatzsteuer abgebucht, buch das bitte weg', /bookTogether.*"tax"/],

@@ -20,15 +20,18 @@ const outgoing = async (api: Reader) => (await api.get<{ id: string; name: strin
 
 /** Gibt dem Eigenbeleg eine freie Nummer oder findet ihn wieder. Liest nur. */
 export async function planOwn(api: Reader, own: OwnReceipt, wanted: string, today: string): Promise<OwnPlan> {
-  if (own.date > today) throw new Error('Der Tag liegt in der Zukunft. Wann hast du bezahlt?');
+  if (own.date > today) throw new Error(own.meals ? 'Die Reise ist noch nicht vorbei. Sag es mir bitte, wenn du zurück bist.' : 'Der Tag liegt in der Zukunft. Wann hast du bezahlt?');
   const category = targetCategory(wanted, (await outgoing(api)).map((c) => c.name));
   if (isPrivate(category)) throw new Error('Für Privates brauchst du keinen Beleg.');
   if (isBusinessMeal(category)) throw new Error('Ein Geschäftsessen buche ich nur mit der Rechnung aus dem Restaurant.');
   for (let n = 1; ; n++) {
-    const number = ownNumber(own.date, n), found = await voucherByNumber(api, number);
+    const number = ownNumber(own, n), found = await voucherByNumber(api, number);
     if (!found) return { own, category, number, begun: false };
-    if (found.remark !== describeOwn(own) || Math.round(found.totalGrossAmount * 100) !== own.cents) continue;
-    if (found.files?.length) throw new Error(`Diesen Eigenbeleg gibt es schon, unter der Nummer ${number}.`);
+    if (found.remark !== describeOwn(own) || Math.round(found.totalGrossAmount * 100) !== own.cents) {
+      if (own.meals) throw new Error(`Für diese Zeit gibt es schon eine Verpflegungspauschale, unter der Nummer ${number}. Je Tag gibt es sie nur einmal.`);
+      continue;
+    }
+    if (found.files?.length) throw new Error(`${own.meals ? 'Diese Pauschale' : 'Diesen Eigenbeleg'} gibt es schon, unter der Nummer ${number}.`);
     return { own, category, number, begun: true };
   }
 }

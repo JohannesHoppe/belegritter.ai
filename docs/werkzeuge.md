@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 91 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 92 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -868,6 +868,25 @@ Bucht eine betriebliche Fahrt mit dem privaten Auto, 0,30 € je Kilometer. Nich
 | `uhrzeit` | Text | Etwa „8:00 bis 10:30 Uhr“. Leer, wenn der Nutzer es nicht mehr weiß |
 | `anlass` | Text, nicht leer, höchstens 120 Zeichen |  |
 | `einlage` | `wie üblich`, `mit`, `ohne` | Ob dazu eine Privateinlage gebucht wird. Bei Bilanz ohne |
+
+## verpflegung_eintragen
+
+Bucht für den Nutzer selbst die Verpflegungspauschale, wenn er beruflich unterwegs war. Den Betrag rechnet der Belegritter aus. Essensbelege dieser Tage zählen dann nicht noch einmal. Einen Tag oder eine zusammenhängende Reise je Aufruf. Mit Übernachtung zählen nur die Tage: Frag dann nie nach Uhrzeiten. Sonst frag nach, was fehlt.
+
+**Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `von` | Tag, `JJJJ-MM-TT` | Erster Tag |
+| `bis` | Tag, `JJJJ-MM-TT` | Letzter Tag, bei einem einzelnen Tag derselbe |
+| `uebernachtet` | ja oder nein | Auswärts übernachtet |
+| `losUm` | Text oder `null` | Wann er Wohnung oder Betrieb verließ. null: nicht genannt oder mit Übernachtung |
+| `zurueckUm` | Text oder `null` | Wann er zurück war. null: nicht genannt oder mit Übernachtung |
+| `stundenWeg` | Zahl, über 0, bis 24 oder `null` | Nur, wenn der Nutzer statt Uhrzeiten die Stunden nennt. Nie selbst ausgerechnet |
+| `ort` | Text, nicht leer, höchstens 80 Zeichen | Wo er war |
+| `anlass` | Text, nicht leer, höchstens 100 Zeichen |  |
+| `imAusland` | ja oder nein |  |
+| `fuerMitarbeiter` | ja oder nein | true: Nicht der Nutzer selbst war unterwegs |
 
 ## dauerbeleg_anlegen
 

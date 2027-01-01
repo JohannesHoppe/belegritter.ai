@@ -54,6 +54,7 @@ import { rhythm, type RunningSeries, type SeriesPlan } from '../lexware/series.t
 import type { TakingsPlan } from '../lexware/takings.ts';
 import type { TripPlan } from '../lexware/trip.ts';
 import { describeItem, partCents, takingsName, tipsCategory } from '../core/takings.ts';
+import { awayText, coversDays, mealCategory, mealCents, mealDays, mealSpan, mealSums, noMeals } from '../core/mealAllowance.ts';
 import { tripCents, type Trip } from '../core/trip.ts';
 import { isDeposit, shortDay, privateCash } from '../core/cash.ts';
 import { cashSideOf, transitAccount } from '../core/transit.ts';
@@ -905,6 +906,7 @@ export class Chat {
       case 'settleReturn': return this.#settleReturn(order);
       case 'bookPayout': return this.#payout(order);
       case 'bookTrip': return this.#trip(order);
+      case 'bookMeals': return this.#meals(order);
       case 'ownReceipt': return this.#own(order);
       case 'taxReceipt': return this.#taxReceipt();
       case 'bookTakings': return this.#takings(order);
@@ -2020,6 +2022,25 @@ export class Chat {
     }, { kind: 'own', plan });
   }
 
+  async #meals({ facts, no }: OrderOf<'bookMeals'>): Promise<void> {
+    const { workbench } = this.#tools;
+    if (no || isCorporation(workbench.companyName)) return this.#say({ text: no ?? noMeals.company });
+    const found = mealDays(facts);
+    if ('lack' in found) return this.#lack('missing', { text: found.lack });
+    if ('no' in found) return this.#say({ text: found.no });
+    const { days } = found, cents = mealCents(days);
+    await workbench.freshen();
+    const [twin] = workbench.receiptsLike((e) => coversDays(e.number, days));
+    const plan = await workbench.planOwn({ date: days.at(-1)!.date, cents, what: facts.place, payee: workbench.companyName, why: facts.why, meals: { days, away: awayText(facts) } }, mealCategory);
+    // Dieselbe Reise darf er nach einer Panne zu Ende buchen.
+    if (twin && twin.number !== plan.number) return this.#say({ text: `Für einen dieser Tage gibt es schon eine Verpflegungspauschale, unter der Nummer ${twin.number}. Je Tag gibt es sie nur einmal.` });
+    this.#ask({
+      text: `Soll ich ${euro(cents)} Verpflegungspauschale buchen? Ich schreibe den Eigenbeleg und trage ihn als privat bezahlt ein.`,
+      items: [`${mealSpan(days)}, ${awayText(facts)}: ${facts.place}`, `Anlass: ${facts.why}`, ...mealSums(days), 'Die Pauschale ersetzt deine Essensbelege von unterwegs. Hat dir jemand Mahlzeiten gestellt, frag bitte deinen Steuerberater, ob sie niedriger ist.'],
+      yes: 'Pauschale buchen',
+    }, { kind: 'own', plan });
+  }
+
   async #taxReceipt(): Promise<void> {
     const { workbench } = this.#tools;
     await workbench.freshen();
@@ -2538,9 +2559,17 @@ export class Chat {
         if (tips > 0) await this.#cash({ command: 'cashEntry', move: 'tips', cents: [tips], on: takings.date, said: '' });
         return;
       }
-      case 'own':
-        await workbench.bookOwn(task.plan);
-        return this.#say({ text: `Der Eigenbeleg ${task.plan.number} ist gebucht und hängt als PDF daran. Wie hast du bezahlt: aus der Kasse, vom Geschäftskonto oder aus eigener Tasche?`, page: 'log' });
+      case 'own': {
+        const { own, number } = task.plan, id = await workbench.bookOwn(task.plan);
+        if (own.meals) {
+          try { await workbench.payPrivately(id, own.cents, own.date); } catch (error) {
+            this.#say({ text: `Der Eigenbeleg ${number} ist gebucht. Als privat bezahlt konnte ich ihn noch nicht eintragen. Sag mir dafür bitte: ${number} habe ich privat bezahlt.`, page: 'log' });
+            throw error;
+          }
+          return this.#say({ text: `Die Verpflegungspauschale ist gebucht: ${euro(own.cents)}. Der Eigenbeleg hängt daran.`, page: 'log' });
+        }
+        return this.#say({ text: `Der Eigenbeleg ${number} ist gebucht und hängt als PDF daran. Wie hast du bezahlt: aus der Kasse, vom Geschäftskonto oder aus eigener Tasche?`, page: 'log' });
+      }
       case 'taxReceipt': {
         const done: string[] = [], { company } = workbench.taxes();
         let left = false;

@@ -59,7 +59,7 @@ export function nextSteps(s: Situation, last?: CommandName): NextStep[] {
 /** Alles, was sich sagen lässt, nach Themen geordnet. */
 export const topics: Record<string, CommandName[]> = {
   'Ansehen': ['show', 'openQuestions', 'status', 'recallWork', 'explainBooking'],
-  'Belege': ['uploadReceipts', 'previewReceipts', 'bookReceipts', 'rebook', 'deleteReceipt', 'complain', 'searchMail', 'searchAmazon', 'draftStanding', 'paidPrivately', 'undoPrivate', 'bookTakings', 'cashEntry', 'cancelCash', 'ownReceipt', 'taxReceipt', 'bookTrip', 'collectBinder'],
+  'Belege': ['uploadReceipts', 'previewReceipts', 'bookReceipts', 'rebook', 'deleteReceipt', 'complain', 'searchMail', 'searchAmazon', 'draftStanding', 'paidPrivately', 'undoPrivate', 'bookTakings', 'cashEntry', 'cancelCash', 'ownReceipt', 'taxReceipt', 'bookTrip', 'bookMeals', 'collectBinder'],
   'Konto': ['fetchFromBank', 'readTransactions', 'linkTransactions', 'confirmPayments', 'splitPrivate', 'splitLoan', 'bookTogether', 'bookTransit', 'bookPayout', 'settleReturn', 'linkPayment', 'release', 'hideTransaction', 'unpaidBills', 'prepareTransfers'],
   'Kunden': ['openInvoices', 'draftSales', 'draftLikeLast', 'markQuote', 'invoiceFromQuote', 'furtherDocument', 'changeDraft', 'finishDraft', 'deleteDraft', 'downPayment', 'closingInvoice', 'seriesInvoice', 'changeSeries', 'sendDocument', 'remind', 'writeOff', 'cancelInvoice', 'creditInvoice'],
   'Kontakte': ['addContact', 'editContact', 'archiveContact'],

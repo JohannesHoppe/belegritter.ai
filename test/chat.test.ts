@@ -16,6 +16,7 @@ import type { Order } from '../src/core/orders.ts';
 import type { ReturnKind } from '../src/core/returned.ts';
 import type { Rule } from '../src/core/rules.ts';
 import type { StandingWish } from '../src/core/standing.ts';
+import { noMeals } from '../src/core/mealAllowance.ts';
 import { noTrip } from '../src/core/trip.ts';
 import type { Entry } from '../src/core/books.ts';
 import type { Target } from '../src/core/carryForward.ts';
@@ -137,7 +138,7 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     planTaxReceipts: async () => [{ rate: { tax: 'income', day: '2026-12-10', cents: 50000 }, number: 'Einkommensteuer-2026-12-10', name: 'Einkommensteuer', payee: 'Finanzamt', begun: false }],
     bookTaxReceipt: async ({ number }: { number: string }) => { did.push(`tax ${number}`); return 'b9'; },
     planOwn: async (own: object, category: string) => ({ own, category, number: 'EIGEN-1', begun: false }),
-    bookOwn: async ({ own, category }: { own: { cents: number }; category: string }) => { did.push(`own ${own.cents} ${category}`); },
+    bookOwn: async ({ own, category }: { own: { cents: number }; category: string }) => { did.push(`own ${own.cents} ${category}`); return 'b9'; },
     planTrip: async (trip: object) => ({ trip, number: 'FAHRT-1', begun: did.includes('trip kaputt'), others: [] }),
     bookTrip: async ({ trip, begun }: { trip: { km: number; why: string; deposit: boolean }; begun: boolean }) => {
       if (trip.why === 'Panne' && !begun) { did.push('trip kaputt'); throw new Error('Die Verbindung brach ab.'); }
@@ -281,6 +282,7 @@ const consent: Partial<Record<CommandName, { order: Wanted; does: string[] }>> =
   [{ command: 'cancelCash', name: 'Marken', why: 'Doppelt' }, 'cancelCash k1 Doppelt'],
   [{ command: 'undoPrivate', name: 'Kerzenladen' }, 'undo b5 700'],
   [{ command: 'ownReceipt', own: { date: '2026-12-23', cents: 1800, what: '60 Eier', payee: 'Hof Zinnfeld', why: 'der Hof gibt keine Belege' }, category: 'Wareneinkauf' }, 'own 1800 Wareneinkauf'],
+  [{ command: 'bookMeals', facts: { from: '2026-12-21', to: '2026-12-23', nights: true, place: 'Grabenstadt', why: 'Montage' } }, 'own 5600 Verpflegungsmehraufwendungen', 'privately b9 5600 2026-12-23'],
   [{ command: 'taxReceipt' }, 'tax Einkommensteuer-2026-12-10'],
   [{ command: 'bookTrip', facts: { km: 80, date: '2026-12-23', route: 'vom Büro nach Grabenstadt', hours: '8:00 bis 10:00 Uhr', why: 'Aufmaß' } }, 'trip 80 true'],
   [{ command: 'bookTakings', takings: { date: '2026-12-23', cash: { at19: 0, at7: 23100, untaxed: 0, tips: 0 }, card: { at19: 0, at7: 0, untaxed: 0, tips: 0 }, provider: '' } }, 'takings 23100'],
@@ -2241,6 +2243,23 @@ test('Fahrt mit dem privaten Auto: Er zeigt Betrag und Einlage, und was keine so
   await order({ command: 'bookTrip', facts, no: noTrip.commute });
   assert.match(last().text, /Jahresabschluss/);
   assert.equal(last().state, undefined);
+});
+
+test('Verpflegungspauschale: Er rechnet sie aus, fragt nach, was fehlt, und erfasst sie nach dem Ja als privat bezahlt', async (t) => {
+  const { order, last, did, chat } = setUp(t), facts = { from: '2026-12-21', to: '2026-12-21', nights: false, place: 'Grabenstadt', why: 'Montage' };
+  await order({ command: 'bookMeals', facts });
+  assert.match(last().text, /Wie lange warst du/);
+  await order({ command: 'bookMeals', facts: { ...facts, hours: 7 } });
+  assert.match(last().text, /mehr als 8 Stunden/);
+  await order({ command: 'bookMeals', facts: { ...facts, left: '07:00', back: '18:00' }, no: noMeals.abroad });
+  assert.match(last().text, /Im Ausland/);
+  await order({ command: 'bookMeals', facts: { ...facts, left: '07:00', back: '18:00' } });
+  assert.match(last().text, /Soll ich 14,00.€ Verpflegungspauschale buchen/);
+  assert.match(last().items!.join(' '), /21\.12\.2026, 07:00 bis 18:00 Uhr: Grabenstadt.*Anlass: Montage.*Steuerberater/);
+  assert.deepEqual(did, []);
+  await chat.answer(last().id, true);
+  assert.deepEqual(did, ['own 1400 Verpflegungsmehraufwendungen', 'privately b9 1400 2026-12-21']);
+  assert.match(last().text, /Die Verpflegungspauschale ist gebucht/);
 });
 
 test('Fahrt: Bleibt das Buchen stecken, bietet er an, den Rest nachzuholen', async (t) => {

@@ -1,3 +1,4 @@
+import type { MealFacts } from './mealAllowance.ts';
 import type { OwnReceipt } from './ownReceipt.ts';
 import type { Tax } from './withoutReceipt.ts';
 import type { ItemsWish, NamedItemsWish } from './applyItems.ts';
@@ -55,6 +56,7 @@ interface Fields {
   bookTransit: Which & { private?: true; withdrawn?: true; cash?: { direction?: 'out' | 'in' } };
   bookPayout: { /** Belegnummern aus der Auszahlung. */ numbers: string[]; /** Der Nutzer hat die Abrechnung eingefügt. Sie bleibt auf diesem Rechner, denn darin stehen fremde Kunden. */ pasted?: true; day?: string; cents?: number; provider?: string; tax?: FeeTax };
   bookTrip: { facts: TripFacts; /** Warum es keine solche Fahrt ist. */ no?: string };
+  bookMeals: { facts: MealFacts; /** Warum es dafür keine Pauschale gibt. */ no?: string };
   ownReceipt: { own: OwnReceipt; category: string };
   taxReceipt: Nothing;
   reviewTaxes: { period: Period }; showOutlook: Nothing;

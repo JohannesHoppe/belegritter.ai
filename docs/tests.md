@@ -51,6 +51,7 @@ Stand: 2026-12-25. Ein Fehler in Belegritter steht am Ende in einer Buchhaltung.
 | `npm run test:kontostand` | Im Testkonto die Salden von Bank und Kasse mit Umsätzen und Kassenbuch vergleichen und einen Beleg als privat bezahlt erfassen und das zurücknehmen. Legt je Lauf einen Beleg an. |
 | `npm run test:steuerbeleg` | Im Testkonto Belege für Vorauszahlungen anlegen, eine Abbuchung zuordnen, eine Rate als privat bezahlt erfassen und eine Umsatzsteuer-Voranmeldung buchen. Legt je Lauf drei Belege und einen Umsatz an. |
 | `npm run test:eigenbeleg` | Im Testkonto eine Ausgabe ohne Beleg mit einem Eigenbeleg buchen. Legt je Lauf einen Beleg an. |
+| `npm run test:verpflegung` | Im Testkonto eine Verpflegungspauschale als Eigenbeleg buchen und als privat bezahlt erfassen. Legt je Lauf einen Beleg an. |
 | `npm run test:fahrt` | Im Testkonto eine Fahrt mit dem privaten Auto buchen, als Ausgabe und Privateinlage, mit Eigenbeleg. Legt je Lauf zwei Belege an. |
 | `npm run test:mahnung` | Im Testkonto eine Rechnung erinnern, mit Gebühr mahnen, die E-Mail ansehen, ohne sie zu senden, und die Zahlung samt Gebühr verknüpfen. Legt je Lauf eine Rechnung, zwei Schreiben und einen Umsatz an. |
 | `npm run test:auszahlung` | Im Testkonto zwei Sammelauszahlungen zuordnen, eine mit Gebühr, eine mit Gutschrift und Gebührenbeleg, durch denselben Arbeitsplatz wie in der Anwendung. Legt je Lauf drei Rechnungen, eine Gutschrift, einen Beleg und zwei Umsätze an. |

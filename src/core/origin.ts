@@ -12,6 +12,7 @@ const watched: Record<string, [label: string, show: (value: number | string) => 
   prozent: ['Anteil', percent], rabattProzent: ['Rabatt', percent], steuerProzent: ['Steuersatz', percent], wert: ['Rabatt', german],
   zahlungsziel: ['Zahlungsziel', days],
   tage: ['Frist für Skonto', days],
+  stundenWeg: ['Abwesenheit', (v) => count(Number(v), 'Stunde', 'Stunden')],
   kilometer: ['Strecke', (v) => `${german(v)} km`], menge: ['Menge', german],
   email: ['E-Mail-Adresse', String], telefon: ['Telefon', String], iban: ['IBAN', String], plz: ['Postleitzahl', String],
 };
