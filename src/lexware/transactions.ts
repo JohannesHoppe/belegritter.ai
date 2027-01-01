@@ -41,9 +41,11 @@ export class NotSignedIn extends Error {}
 
 export async function openLexware(page: Page, path: string): Promise<void> {
   // Beim allerersten Start richtet Chrome sein Profil ein und öffnet Seiten so lange nicht. Auf einem langsamen Rechner dauert das.
-  const go = () => page.goto(`${app}${path}`, { timeout: 60_000 });
+  const address = `${app}${path}`, go = () => page.goto(address, { timeout: 60_000 });
+  const again = (when: (message: string) => boolean, next: () => ReturnType<typeof go>) => (error: unknown) => (error instanceof Error && when(error.message) ? next() : Promise.reject(error));
   // Lädt sich die offene Seite gerade selbst neu oder leitet sie noch weiter, etwa nach einem Klick, bricht das den Aufruf ab. Ein Aufruf ändert nichts, deshalb folgt genau ein zweiter.
-  const response = await go().catch((error: unknown) => (error instanceof Error && /net::ERR_ABORTED|interrupted by another navigation/.test(error.message) ? go() : Promise.reject(error)));
+  // Der abgebrochene Aufruf kann dabei noch unterwegs sein und dem zweiten zuvorkommen. Dann ist er danach erledigt, und der dritte gilt.
+  const response = await go().catch(again((m) => /net::ERR_ABORTED|interrupted by another navigation/.test(m), () => go().catch(again((m) => m.includes(`interrupted by another navigation to "${address}"`), go))));
   if (response?.status() === 403) throw new Error('Lexware hat den Zugriff abgelehnt (403), deshalb höre ich hier auf. Öffne Lexware bitte in deinem Browser und sieh nach, ob du dort hineinkommst.');
   const login = page.locator('input[name=password]');
   // Verlangt Lexware einen zweiten Schritt, etwa einen Code, steht dort weder ein Passwortfeld noch eine Überschrift.
