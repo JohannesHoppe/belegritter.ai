@@ -54,8 +54,6 @@ dmg:
   background: dmg.png
   iconSize: 128
   iconTextSize: 13
-  # 28 Punkte mehr als das Bild: So hoch ist die Titelleiste.
-  window: { width: 640, height: 448 }
   contents:
     - { x: 160, y: 215, type: file }
     - { x: 480, y: 215, type: link, path: /Applications, name: Programme }
