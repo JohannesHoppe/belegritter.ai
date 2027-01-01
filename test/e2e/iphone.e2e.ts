@@ -122,7 +122,7 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
     write: ({ text }) => stage.say(text!),
     picture: ({ text }) => picture(text!),
     /** Ab jetzt zählt, welche Berührungen ankommen. */
-    touching: async () => { stage.fingers.length = 0; },
+    touching: async () => { for (const one of stage.fingers.splice(0)) console.log(`FINGER ${one}`); },
     touched: async () => { for (const one of stage.fingers) console.log(`FINGER ${one}`); },
     /** Der letzte Fingertipp blieb ohne Wirkung. Danach zählt die Mitschrift neu. */
     lost: async () => { const came = stage.fingers.splice(0); for (const one of came) console.log(`FINGER ${one}`); checkLostTap(came); },

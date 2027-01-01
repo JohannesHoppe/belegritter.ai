@@ -7,7 +7,9 @@
   const numberOf = (one) => { if (!numbers.has(one)) numbers.set(one, ++last); return numbers.get(one); };
   const at = (event) => {
     const found = document.querySelector('[data-testid="pair-accept"]'), button = found?.getBoundingClientRect();
-    return `${event.type} bei ${Math.round(event.clientX)},${Math.round(event.clientY)} auf ${event.target?.closest?.('button')?.textContent?.trim() ?? event.target?.nodeName}${button ? `, Knopf Nr. ${numberOf(found)} ${Math.round(button.left)},${Math.round(button.top)} bis ${Math.round(button.right)},${Math.round(button.bottom)}` : ''}, Fenster ${innerWidth}x${innerHeight}, sichtbar ab ${Math.round(visualViewport?.offsetTop ?? 0)}`;
+    // Ein Knopf, der nur ein Zeichen zeigt, hat keinen Text. Dann steht sein Name im Protokoll.
+    const touched = event.target?.closest?.('button'), name = touched?.textContent?.trim() || touched?.getAttribute('aria-label') || event.target?.nodeName;
+    return `${event.type} bei ${Math.round(event.clientX)},${Math.round(event.clientY)} auf ${name}${button ? `, Knopf Nr. ${numberOf(found)} ${Math.round(button.left)},${Math.round(button.top)} bis ${Math.round(button.right)},${Math.round(button.bottom)}` : ''}, Fenster ${innerWidth}x${innerHeight}, sichtbar ab ${Math.round(visualViewport?.offsetTop ?? 0)}`;
   };
   // Ohne `touchstart` und `touchend`: Hört eine Seite darauf, behandelt Safari Berührungen womöglich anders als bei der ausgelieferten App.
   for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) addEventListener(type, (event) => { tell(at(event)); }, { capture: true, passive: true });

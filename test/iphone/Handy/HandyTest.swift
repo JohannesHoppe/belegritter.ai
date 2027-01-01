@@ -57,18 +57,24 @@ final class HandyTest: XCTestCase {
     button.tap()
   }
 
-  /// Tippt auf „Handy koppeln“, bis die nächste Ansicht da ist. Dass der Knopf fehlt, genügt nicht: Auf einem ausgelasteten Mac ist er manchmal nur kurz nicht zu finden. Bricht Safari einen Fingertipp ab, tippt auch ein Mensch noch einmal, und das Protokoll nennt es. Kam er an und nichts geschah, ist der Test rot.
-  private func pairInSafari() {
-    let next = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Ich verbinde dich", "Vergleiche die Zahl")).firstMatch
+  /// Tippt auf den Knopf, bis die nächste Ansicht da ist. Dass der Knopf fehlt, genügt nicht: Auf einem ausgelasteten Mac ist er manchmal nur kurz nicht zu finden. Bricht iOS einen Fingertipp ab, tippt auch ein Mensch noch einmal, und das Protokoll nennt es. Kam er an und nichts geschah, oder kam gar nichts an, ist der Test rot.
+  private func tap(_ app: XCUIApplication, _ name: String, until next: XCUIElement, within timeout: TimeInterval) -> Bool {
     for _ in 1...3 {
       // Das Protokoll nennt nur Punkte auf dem Bildschirm. Weicht der Knopf dort von der Seite ab, hat Safari sie gerade verschoben.
-      let button = safari.buttons["Handy koppeln"].firstMatch
-      tap(safari, "Handy koppeln")
-      if next.waitForExistence(timeout: 30) { computer("touched"); return }
+      let button = app.buttons[name].firstMatch
+      computer("touching")
+      tap(app, name)
+      if next.waitForExistence(timeout: timeout) { computer("touched"); return true }
       computer("picture", "tipp-ohne-wirkung")
-      step("ein Fingertipp auf „Handy koppeln“ blieb ohne Wirkung, Knopf \(button.frame), Seite \(safari.webViews.firstMatch.frame)")
+      step("ein Fingertipp auf „\(name)“ blieb ohne Wirkung, Knopf \(button.frame), Seite \(app.webViews.firstMatch.frame)")
       computer("lost")
     }
+    return false
+  }
+
+  private func pairInSafari() {
+    let next = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Ich verbinde dich", "Vergleiche die Zahl")).firstMatch
+    if tap(safari, "Handy koppeln", until: next, within: 30) { return }
     // Reagiert die Seite auf „Abbrechen“, lebt sie, und nur das Koppeln ging nicht.
     let cancel = safari.buttons["Abbrechen"].firstMatch
     if cancel.exists { cancel.tap() }
@@ -143,9 +149,8 @@ final class HandyTest: XCTestCase {
 
   /// Nur eine App auf dem Startbildschirm darf danach fragen. Ob sie es darf, entscheidet das iPhone auch anhand der Angaben, mit denen sie abgelegt wurde.
   private func allowNotifications() {
-    tap(home, "Navigation öffnen")
     let overview = home.links.matching(NSPredicate(format: "label CONTAINS %@", "Übersicht")).firstMatch
-    must(home, overview.waitForExistence(timeout: Self.patience), "Die Übersicht fehlt im Menü")
+    must(home, tap(home, "Navigation öffnen", until: overview, within: Self.patience), "Die Übersicht fehlt im Menü")
     sleep(1)
     overview.tap()
     let yes = home.buttons["Ja, bitte"].firstMatch
