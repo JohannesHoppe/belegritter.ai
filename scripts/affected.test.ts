@@ -23,5 +23,7 @@ test('findet jeden Test, den eine Änderung betrifft, auch über andere Dateien,
   assert.deepEqual(hit('docs/text.md'), ['ordner', 'text']);
   assert.deepEqual(hit('test/fremd.test.ts'), ['fremd', 'ordner'], 'ein geänderter Test läuft selbst');
   assert.deepEqual(hit('src/geloescht.ts'), ['ordner']);
+  rmSync(join(root, 'src/tief.ts'));
+  assert.deepEqual(hit('src/tief.ts'), ['direkt', 'ordner', 'programm'], 'wer Gelöschtes noch nennt, läuft');
   assert.equal(hit('package.json').length, tests.length, 'eine neue Paketversion betrifft alles');
 });

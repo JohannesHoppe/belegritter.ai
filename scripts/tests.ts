@@ -18,14 +18,15 @@ const parts: Record<string, number> = { 'test/transactions.test.ts': 6, 'test/pr
 /** So öffnen Tests einen Browser, manche erst über den Übungsbetrieb. */
 const usesBrowser = /chromium|_electron|openBrowser|LexwareWindow|realWorkbench|openPractice\(|practise\(|openTestBrowser/;
 
-const [first, since] = process.argv.slice(2), git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+const [first, since] = process.argv.slice(2), git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 const all = globSync('{test,scripts}/**/*.test.ts', { cwd: root }).map((file) => file.replaceAll('\\', '/')).sort();
 let files = all;
 if (first === '--betroffen') {
-  const changed = [...new Set([...git('diff', '--name-only', since ?? 'HEAD'), ...git('ls-files', '--others', '--exclude-standard')])];
+  const changed = [...new Set([...git('diff', '--name-only', '--no-renames', '-z', since ?? 'HEAD'), ...git('ls-files', '--others', '--exclude-standard', '-z')])];
   files = affected(changed, all, root);
   console.log(`${changed.length} geänderte Dateien betreffen ${files.length} von ${all.length} Testdateien. Vor dem Commit läuft alles: npm test`);
-  if (changed.some((file) => file.startsWith('app/'))) console.log('Die Tests der Oberfläche laufen für sich: npm --prefix app test');
+  // Diese Dateien benutzt auch die Oberfläche.
+  if (changed.some((file) => file.startsWith('app/') || /^src\/(?:remote\/(?:phone|channel|wire)|server\/protocol)\.ts$/.test(file))) console.log('Die Tests der Oberfläche laufen für sich: npm --prefix app test');
 } else if (first && first !== '--teil') files = process.argv.slice(2);
 
 const escaped = (name: string) => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
@@ -66,10 +67,12 @@ const turn = waiting.some((task) => task.browser) ? await myTurn() : undefined;
 const load = loadavg()[0]!, cores = availableParallelism();
 if (load > 1.5 * cores) console.log(`Achtung: Der Rechner ist stark ausgelastet (Last ${load.toFixed(0)} bei ${cores} Kernen). Was jetzt rot wird, bitte später noch einmal prüfen.`);
 
+/** Mit Farben fände er die Zählung in der Ausgabe nicht. */
+const env = { ...process.env, FORCE_COLOR: '0' };
 const total = { pass: 0, fail: 0, skipped: 0 }, red: string[] = [], started = Date.now();
 function run({ name, file, filter }: Task): Promise<void> {
   const begun = Date.now();
-  const child = spawn(process.execPath, ['--import', './test/noInternet.ts', '--import', './test/shortWaits.ts', '--test', '--test-reporter=spec', ...filter, file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], timeout: longestMs });
+  const child = spawn(process.execPath, ['--import', './test/noInternet.ts', '--import', './test/shortWaits.ts', '--test', '--test-reporter=spec', ...filter, file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], timeout: longestMs, env });
   const said: Buffer[] = [];
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => said.push(chunk));
   return new Promise((resolve, reject) => {
