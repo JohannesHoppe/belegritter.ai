@@ -51,7 +51,7 @@ type Wanted = Order extends infer O ? O extends Order ? Frozen<Omit<O, 'said'>> 
 
 /** Ein Gespräch vor einem gespielten Arbeitsplatz. Der merkt sich nur, was er tun sollte. */
 const textOf = (past: Past) => ('steps' in past ? JSON.stringify(past.steps) : past.text);
-function setUp(t: TestContext, { period = false, overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, trusted = true, doubts = [] as object[], receipts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined, goOn = undefined as (() => void) | undefined } = {}) {
+function setUp(t: TestContext, { period = false, overYear = false, smallBusiness = false, noPrivate = '', twice = false, inbox = 0, trusted = true, perhapsBooked = undefined as string | undefined, doubts = [] as object[], receipts = [] as object[], lines = undefined as object[] | undefined, mailState = 'on' as MailSetup['state'], stage = 'work' as Stage, patienceMs = 1, path = ':memory:', outcome = { ok: true, stopped: false, text: 'Fertig. 2 Belege angesehen.', problems: [] } as Outcome, drafts = new Set<string>(), namelessQuote = false, openQuote = false, log = [] as Partial<LogRow>[], payees = ['Tankstelle am Burgtor', 'Tankstelle am Burgtor', 'Kistenwerk'], reports = undefined as (() => never) | undefined, price = (): number => 9000, mailTo = ['kunde@beispiel.invalid'], no = '', choices = false, transactionsRead = false, onlyBack = false, inCash = undefined as { date: string; cents: number } | undefined, noEInvoice = false, forRules = [] as string[], drafted = [] as boolean[], lacking = undefined as Lack | undefined, assistant = undefined as Assistant | undefined, hints = undefined as Hints | undefined, goOn = undefined as (() => void) | undefined } = {}) {
   const did: string[] = [], adapted: string[] = [];
   const live = new Live();
   let finish = () => {}, facts: CompanyFacts | undefined;
@@ -193,7 +193,7 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
     viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ totals: ['Netto 100,00 €, dazu 19 % Umsatzsteuer: 19,00 €'], said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
     carryForward: async ({ id }: Source, target: Target, cents: number, { serviceDay }: Differs = {}) => { did.push(`${target} ${id} ${cents}`); adapted.push(`${target} ${serviceDay}`); return { id: 'neu', number: 'NR-1' }; },
-    mayBookAlone: () => trusted,
+    mayBookAlone: () => trusted, perhapsBooked: () => perhapsBooked, remarkPayments: (ids: string[], remark?: { text: string; settled: boolean }) => { did.push(`remark ${ids.join()} ${remark ? `${remark.settled} ${remark.text}` : 'weg'}`); },
     inbox: async () => ({ folder: '/Belege', waiting: Array.from({ length: inbox }, (_, n) => `Turmfunk-${n + 1}.pdf`) }),
     proposeSales: async (wish: { customer: string; items: { name: string }[] }) => { if (wish.customer === 'Seilbahn Muster AG') throw new CustomerAbroad({ customer: wish.customer, country: 'CH', kind: 'quotation', text: wish.items.map((i) => i.name).join() }); drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
@@ -508,6 +508,42 @@ test('darf zu den neuen Belegen keine Regel allein buchen, sieht er die Belege o
   const reading = setUp(t, { trusted: false, stage: 'read' });
   await reading.order({ command: 'bookReceipts' });
   assert.deepEqual(reading.did, []);
+});
+
+test('kann jemand anders die alten Belege schon gebucht haben, fragt er vor dem ersten Buchen nach dem Tag', async (t) => {
+  for (const [settings, state] of [[{ trusted: false }, 'running'], [{}, 'waiting'], [{ inbox: 1 }, 'waiting']] as const) {
+    const { chat, order, finish } = setUp(t, { ...settings, perhapsBooked: '2026-07-03' });
+    await order({ command: 'bookReceipts' });
+    const asked = chat.page().messages.find((m) => /Der älteste Beleg ist vom 03\.07\.2026\. Hat bis zu einem Tag schon jemand anders gebucht/.test(m.text));
+    assert.ok(asked, JSON.stringify(settings));
+    if (state === 'waiting') assert.equal(asked.state, state);
+    else await finish();
+  }
+});
+
+test('eine Zahlung bekommt eine Notiz oder ist abgehakt, ohne Ja, denn in Lexware ändert sich nichts', async (t) => {
+  const line = { date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open' }, lines = [{ ...line, id: 'u9', name: 'Mühle Grünwald' }, { ...line, id: 'u8', name: 'Kistenwerk', cents: -4711 }, { ...line, id: 'u7', name: 'Zinne', date: '2027-01-02' }];
+  for (const [wanted, does, answer] of [
+    [{ command: 'remarkPayment', name: 'Mühle', text: 'Wartet auf die Gebührenrechnung' }, ['remark u9 false Wartet auf die Gebührenrechnung'], /steht jetzt an dieser Zahlung: Wartet/],
+    [{ command: 'remarkPayment', name: 'Mühle', text: '', settled: true }, ['remark u9 true '], /Abgehakt: Diese Zahlung zählt nicht mehr als offen/],
+    [{ command: 'remarkPayment', name: 'Gibt es nicht', text: '', settled: true }, [], /keine offene Zahlung/],
+    [{ command: 'remarkPayment', name: 'Mühle', text: '', back: true }, [], /keine Zahlung mit einer Notiz/],
+    [{ command: 'remarkPayment', text: '', settled: true }, [], /Welche Zahlung meinst du/],
+    [{ command: 'remarkPayment', name: 'Mühle', text: '' }, [], /Was soll ich mir/],
+  ] as const) {
+    const { order, last, did } = setUp(t, { lines });
+    await order(wanted);
+    assert.match(last().text, answer, JSON.stringify(wanted));
+    assert.deepEqual([last().state, did.filter((d) => d.startsWith('remark'))], [undefined, does], JSON.stringify(wanted));
+  }
+  const kept = setUp(t, { lines: [{ ...lines[0]!, settled: true, remark: 'Hat die Kanzlei gebucht' }, { ...lines[1]!, remark: 'Miete' }] });
+  await kept.order({ command: 'remarkPayment', name: 'Mühle', text: 'Im Juni' });
+  await kept.order({ command: 'remarkPayment', name: 'Kistenwerk', text: '', settled: true });
+  assert.deepEqual(kept.did, ['remark u9 true Im Juni', 'remark u8 true Miete'], 'Notiz und Haken verdrängen einander nicht');
+  const all = setUp(t, { lines });
+  await all.order({ command: 'remarkPayment', text: 'Hat die Kanzlei gebucht', settled: true, until: '2026-12-31' });
+  assert.deepEqual(all.did, ['remark u9 true Hat die Kanzlei gebucht', 'remark u8 true Hat die Kanzlei gebucht']);
+  assert.match(all.last().text, /Abgehakt: Diese 2 Zahlungen zählen nicht mehr/);
 });
 
 test('liegen Belege im Ordner, lädt er sie nach einem Ja erst hoch und bucht dann', async (t) => {

@@ -2,7 +2,7 @@
 
 # Werkzeuge des Assistenten
 
-Diese 92 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
+Diese 93 Werkzeuge kann die KI im Gespräch benutzen. Dieselben Beschreibungen und Felder bekommt sie als JSON-Schema mit jeder Anfrage. Was etwas ändert, zeigt der Belegritter vorher und wartet auf das Ja des Nutzers, gleich was die KI will.
 
 ## Anleitungen
 
@@ -12,7 +12,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn der Nutzer ein neues Angebot oder eine neue Rechnung will:** Nimm „entwurf“. Dort haben auch Agenda, Beschreibung, Einleitung und Schlusstext Platz. Mach einen brauchbaren Vorschlag, statt nach jeder Kleinigkeit zu fragen.
 - **Wenn ein Kunde etwas zugesagt, angenommen oder beauftragt hat und der Nutzer jetzt die Rechnung will:** Nimm „beleg_weiterfuehren“ aus dem Angebot, auch wenn sich Menge oder Preis geändert hat. Mit „entwurf_wie_letztes_mal“ bliebe das Angebot offen stehen.
 - **Wenn es wie beim letzten Mal sein soll:** Nimm „entwurf_wie_letztes_mal“ und trag dort nur ein, was anders wird.
-- **Wenn ein Beleg an Kunden noch Entwurf ist und anders werden soll:** Sieh ihn dir mit „entwuerfe“ an und ändere alles auf einmal mit „entwurf_aendern“.
+- **Wenn ein Beleg an Kunden noch Entwurf ist und anders werden soll:** Sieh ihn dir mit „entwuerfe“ an und ändere alles auf einmal mit „entwurf_aendern“. Sind Leistungstag, Kunde oder ein Text falsch, leg den Entwurf mit allen Angaben und der Berichtigung neu an. Ist das geschehen, schlag mit „entwurf_loeschen“ vor, den alten zu löschen.
 - **Wenn eine fertige Rechnung falsch ist:** Nimm gleich „rechnung_stornieren“ und leg sie danach neu an, denn fertige Rechnungen änderst du nicht. Fehlt noch der richtige Betrag, leg das Storno trotzdem vor und frag in derselben Antwort danach. Bekommt der Kunde nur Geld zurück, nimm „gutschrift“.
 - **Wenn der Kunde ein Angebot angenommen oder einen Auftrag zugesagt hat, auch wenn der Nutzer das Angebot nicht erwähnt:** Mach mit „beleg_weiterfuehren“ eine Rechnung daraus. Was der Kunde jetzt anders will, etwa eine andere Menge, trägst du dort gleich mit ein. Will der Nutzer vorab einen Teil, nimm „abschlag_berechnen“ und am Ende „schlussrechnung“.
 - **Wenn ein Angebot oder eine Rechnung hinausgehen soll:** Nimm „beleg_verschicken“, das schließt einen Entwurf gleich mit ab. Schlag danach eine „wiedervorlage“ vor: beim Angebot in zwei Wochen, bei der Rechnung am Tag nach dem Zahlungsziel.
@@ -33,7 +33,7 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn es um den Jahreswechsel geht:** Such in „nachschlagen“ nach Jahreswechsel und sag zuerst, was du davon übernimmst: Rückfragen klären, Umsätze zuordnen, mit „kontostand_vergleichen“ das Konto abgleichen und mit „umsatzsteuer_vorbereiten“ den Dezember prüfen. Danach nenn alle drei Dinge, die der Nutzer in Lexware selbst macht: Nummernkreis, Saldenvorträge und Festschreiben.
 - **Wenn ein einzelner gebuchter Beleg falsch ist:** Nimm „beleg_kategorie_aendern“. Kennst du die Kategorie nicht genau, sieh vorher in „kategorien“ nach.
 - **Wenn etwas künftig immer gleich laufen soll oder der Nutzer immer gleich antwortet:** Nimm oder schlag „regel_anlegen“ vor. Meldet das Werkzeug einen Widerspruch zu einer anderen Regel oder dass gemeinte Posten nicht passen, sag das und schlag gleich die bessere Fassung vor. Gibt es die Regel schon und ist sie falsch, nimm „regel_berichtigen“.
-- **Wenn bis zu einem Tag jemand anders gebucht hat, etwa die Kanzlei:** Schlag eine „regel_anlegen“ mit art vorlegen und vorTag vor, damit nichts davon ein zweites Mal gebucht wird. Weiß der Nutzer den Tag nicht genau, frag danach. Ältere Belege, nach denen du schon gefragt hast, legst du mit „rueckfrage_lassen“ als erledigt beiseite, sobald er sagt, dass sie gebucht sind. Welche älteren Belege der Belegritter selbst schon gebucht hat, zeigt das Programm nach dem Ja von allein.
+- **Wenn bis zu einem Tag jemand anders gebucht hat, etwa die Kanzlei:** Schlag eine „regel_anlegen“ mit art vorlegen und vorTag vor, damit nichts davon ein zweites Mal gebucht wird. Weiß der Nutzer den Tag nicht genau, frag danach. Ältere Belege, nach denen du schon gefragt hast, legst du mit „rueckfrage_lassen“ als erledigt beiseite, sobald er sagt, dass sie gebucht sind. Die Zahlungen aus dieser Zeit hakst du mit „umsatz_notieren“ und alleBis zusammen ab. Welche älteren Belege der Belegritter selbst schon gebucht hat, zeigt das Programm nach dem Ja von allein.
 - **Wenn der Nutzer fragt, warum etwas so gebucht ist:** Nimm „buchung_erklaeren“. Ist es falsch, biete „beleg_kategorie_aendern“ für den einen Beleg oder „regel_berichtigen“ für alle an.
 - **Wenn der Nutzer eine Buchung ganz zurücknehmen will:** Frag, was daran falsch ist, wenn er es nicht sagt. Bei der Kategorie nimm „beleg_kategorie_aendern“, bei der Zahlung „zuordnung_loesen“, bei einem doppelten Beleg „beleg_doppelt_loeschen“. Soll ein Eingangsbeleg ganz weg, kannst du das nicht selbst: Schlag in „nachschlagen“ beleg_berichtigen nach und sag ihm den Weg in Lexware.
 - **Wenn der Nutzer einen Beleg oder Zettel hat, der noch nicht in Lexware ist, auch einen handgeschriebenen:** Sag ihm, er soll ihn mit der Büroklammer unten am Eingabefeld anhängen, am Handy gleich als Foto. Einen Ordner muss er dafür nicht suchen.
@@ -73,7 +73,6 @@ So nimmt die KI die Werkzeuge in der richtigen Reihenfolge. Auch das bekommt sie
 - **Wenn ein Kunde insolvent ist:** Schlag in „nachschlagen“ nach. Sag ihm immer, dass er die Forderung schriftlich beim Insolvenzverwalter anmelden muss und die Frist im Beschluss steht, denn das kann nur er. Leg das Ausbuchen mit „forderung_ausbuchen“ vor, bei Soll-Versteuerung auch dann, wenn noch eine Quote kommen kann. Mit Ist-Versteuerung sag dazu, dass es Zeit hat.
 - **Wenn der Nutzer wissen will, was du gemacht, gebucht oder geändert hast, heute oder früher:** Nimm immer „logbuch_zeigen“, auch wenn ihr eben darüber gesprochen habt. Erzähl es nie aus dem Gespräch nach, denn was er über Knöpfe erledigt hat, steht nur im Logbuch.
 - **Wenn der Nutzer nur die Umsatzsteuer vorbereiten will:** Nimm gleich „umsatzsteuer_vorbereiten“. Dort steht auch, was noch fehlt, und das bietest du danach an. Abgeben muss er sie selbst.
-- **Wenn der Nutzer einen ganzen Monat fertig haben will:** Geh der Reihe nach vor: Umsätze von der Bank holen, Belege buchen, Rückfragen klären, Zahlungen zuordnen, zuletzt „umsatzsteuer_vorbereiten“.
 
 ## zeigen
 
@@ -371,7 +370,7 @@ Zeigt dir Angebote und Rechnungen, die noch Entwurf sind, mit allen Positionen. 
 
 ## entwurf_aendern
 
-Ändert Positionen, Preise oder Rabatt eines Entwurfs, alles auf einmal. Sieh ihn dir zuerst mit „entwuerfe“ an.
+Ändert Positionen, Preise oder Rabatt eines Entwurfs, alles auf einmal. Leistungstag, Kunde und Texte kann es nicht ändern. Sieh ihn dir zuerst mit „entwuerfe“ an.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 
@@ -996,6 +995,21 @@ Löscht einen Eingangsbeleg endgültig, der ein zweites Mal in Lexware liegt. Da
 | `nummer` | Text | Belegnummer, etwa RE-1007. Leer: egal |
 | `betrag` | Zahl oder `null` | In Euro. null: egal |
 
+## umsatz_notieren
+
+Merkt sich an einer offenen Zahlung, was der Nutzer dazu gesagt hat, oder hakt sie ab, weil jemand anders sie gebucht hat, etwa die Kanzlei. Ändert nichts in Lexware.
+
+**Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
+
+| Feld | Art | Bedeutung |
+|---|---|---|
+| `aktion` | `notieren`, `abhaken`, `wieder_oeffnen` | abhaken: nur wenn sie schon woanders gebucht ist. Sie gilt dann nicht mehr als offen |
+| `name` | Text | Name, wie er in Lexware steht. Leer: egal |
+| `tag` | Tag, `JJJJ-MM-TT` oder `null` | null: egal |
+| `betrag` | Zahl oder `null` | In Euro. null: egal |
+| `alleBis` | Tag, `JJJJ-MM-TT` oder `null` | Alle passenden bis zu diesem Tag auf einmal. null: eine einzelne |
+| `notiz` | Text, höchstens 200 Zeichen | Ein kurzer Satz, den der Nutzer an der Zahlung liest, etwa: Hat die Kanzlei gebucht. Leer: keine |
+
 ## umsatz_ausblenden
 
 Blendet einen doppelt eingelesenen Umsatz aus oder einen ausgeblendeten wieder ein. Nichts für private Zahlungen.
@@ -1174,7 +1188,7 @@ Merkt sich, wer die Umsatzsteuer-Voranmeldung abgibt. Nimm es, sobald der Nutzer
 
 ## merken
 
-Merkt sich etwas Allgemeines, das keine Regel zum Buchen ist. Auch dann, wenn der Nutzer sagt, du sollst dir etwas merken, und keinen Tag nennt. Schreib es so auf, wie du es dem Nutzer sagen würdest, mit du.
+Merkt sich etwas Allgemeines, das keine Regel zum Buchen ist. Geht es um eine bestimmte Zahlung, nimm „umsatz_notieren“. Sonst auch dann, wenn der Nutzer sagt, du sollst dir etwas merken, und keinen Tag nennt. Schreib es so auf, wie du es dem Nutzer sagen würdest, mit du.
 
 **Wirkung:** Fragt den Nutzer, bevor sich etwas ändert.
 

@@ -69,6 +69,10 @@ export class LogPage {
     this.sheet.open(SentenceSheet, topic, { width: '560px' });
   }
 
+  release(transaction: string): Promise<void> {
+    return this.live.askInChat({ press: 'release', transaction });
+  }
+
   cancelCash({ id }: LogRow): Promise<void> {
     return this.live.askInChat({ press: 'cancelCash', entry: id });
   }

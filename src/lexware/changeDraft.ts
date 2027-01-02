@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Locator, Page } from 'playwright-core';
 import { applyItems, type ItemsWish } from '../core/applyItems.ts';
 import { positionsTotal, type Position } from '../core/changeItems.ts';
+import { dayOf } from '../core/day.ts';
 import { euro } from '../core/decide.ts';
 import { brokenOff } from '../core/neverPress.ts';
 import { itemCents, type Discount } from '../core/salesDraft.ts';
@@ -52,10 +53,10 @@ export async function planDraftChange(api: Api, order: Order, seen?: number): Pr
 }
 
 /** Ein Entwurf mit seinen Positionen, so wie er jetzt in Lexware steht. */
-export interface DraftItems { id: string; kind: DraftChange['kind']; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount }
+export interface DraftItems { id: string; kind: DraftChange['kind']; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount; /** Wann geleistet wurde, `JJJJ-MM-TT`. */ service?: { from: string; to?: string }; /** Der Text über und unter den Positionen. */ introduction?: string; remark?: string }
 export async function readDraftItems(api: Api, order: Pick<DraftChange, 'id' | 'kind'>): Promise<DraftItems> {
-  const draft = await read(api, order), { before, old, net } = positionsIn(draft);
-  return { ...order, version: draft.version, customer: draft.address.name ?? '', net, ...(draft.taxConditions.taxType === 'vatfree' ? { vatfree: true as const } : {}), grossCents: Math.round(draft.totalPrice.totalGrossAmount * 100), items: before, discount: old };
+  const draft = await read(api, order), { before, old, net } = positionsIn(draft), { introduction, remark, shippingConditions: { shippingDate: from, shippingEndDate: to } = {} } = draft;
+  return { ...order, version: draft.version, customer: draft.address.name ?? '', net, ...(draft.taxConditions.taxType === 'vatfree' ? { vatfree: true as const } : {}), grossCents: Math.round(draft.totalPrice.totalGrossAmount * 100), items: before, discount: old, ...(from && order.kind === 'invoice' ? { service: { from: dayOf(from), ...(to ? { to: dayOf(to) } : {}) } } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
 }
 
 const german = (value: number, digits = 2) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: 4, useGrouping: false }).format(value);

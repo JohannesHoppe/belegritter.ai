@@ -76,6 +76,18 @@ describe('Logbuch', () => {
     );
   });
 
+  it('eine falsch zugeordnete Zahlung lässt sich vom Logbuch aus lösen', async () => {
+    const { http, serve } = connect('work');
+    serve('log', [row(2, { payment: 'u1' }), row(1, {})]);
+    await mount(LogPage);
+    expect(document.querySelectorAll('[data-testid="log-release"]').length).toBe(1);
+    get('log-release').click();
+    expect(http.expectOne('/api/chat').request.body).toEqual({
+      press: 'release',
+      transaction: 'u1',
+    });
+  });
+
   it('ein Kasseneintrag lässt sich vom Logbuch aus stornieren', async () => {
     const { http, serve } = connect('work');
     serve('log', [row(2, { cash: true }), row(1, {})]);

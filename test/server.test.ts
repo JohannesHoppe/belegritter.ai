@@ -374,7 +374,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
   'pitfalls', 'look', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'limitNotice', 'taxFree', 'spent', 'reviewTaxes', 'outlook', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
-  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'mayBookAlone', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'mayBookAlone', 'perhapsBooked', 'remarkPayments', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'taxes', 'setTaxes', 'readTaxNotice', 'missingTaxReceipts', 'setFiler', 'taxNotices', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',
@@ -629,6 +629,15 @@ test('vor dem Buchen fragt er nur, wenn eine Regel einen der Belege allein buche
   assert.deepEqual([['Turmfunk Deutschland GmbH'], ['Zinne', 'Turmfunk'], ['Zinne'], []].map((names) => workbench.mayBookAlone(names)), [true, true, false, true]);
   stores.rules.add({ ...rule, name: 'Porto', when: { words: ['Briefmarken'] } });
   assert.equal(workbench.mayBookAlone(['Zinne']), true, 'eine Regel ohne Namen passt auf jeden');
+});
+
+test('ob jemand anders alte Belege gebucht haben kann, fragt er nur, solange er selbst nie gebucht hat und kein Stichtag gilt', async (t) => {
+  const { stores, workbench } = await setUp(t);
+  assert.equal(workbench.perhapsBooked(['2026-11-02', '2026-12-04']), undefined, 'der Vormonat ist gewöhnlicher Rückstand');
+  assert.equal(workbench.perhapsBooked([]), undefined);
+  assert.equal(workbench.perhapsBooked(['2026-12-04', '2026-07-03']), '2026-07-03');
+  stores.rules.add({ type: 'ask', name: 'Kanzlei', text: 'Bis Juni hat die Kanzlei gebucht', when: { before: '2026-07-01' } });
+  assert.equal(workbench.perhapsBooked(['2026-07-03']), undefined);
 });
 
 test('das Gespräch: ein Knopf, eine Antwort, ein Ja nur einmal', async (t) => {

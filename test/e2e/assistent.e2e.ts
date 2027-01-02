@@ -383,6 +383,19 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     assert.match(await ordersFor('Bei der Tankstellenquittung ist der Diesel Kraftstoff, die Brötchen und der Kaffee sind privat. Buch das so.', { categories, doubts: mixed('Tankhof Wegkreuz', 'Diesel', 'Kaffee, belegte Brötchen') }), /book 4 .*(?:"position":2,"category":"Privat|"position":1,"category":"Kraftstoff.*"category":"Privat)/i);
     assert.match(await ordersFor('Die Rechnung der Mühle: Rosinen sind Wareneinkauf, die Silo-Leihgebühr ist Miete für Maschinen', { categories, doubts: mixed('Mühle Windflügel', 'Rosinen und Mandeln', 'Leihgebühr Mehlsilo') }), /book 4 .*(?:"position":2,"category":"Miete|"category":"Miete.*"position":1,"category":"Wareneinkauf)/);
   });
+  test('sagt der Nutzer, dass jemand anders eine Zahlung gebucht hat, hakt er sie ab, und eine Notiz bleibt eine Notiz', async () => {
+    assert.match(await ordersFor('Die Abbuchung vom Kerzenladen über 23,80 € hat die Kanzlei schon gebucht', {}), /remarkPayment.*"settled":true/);
+    assert.match(await ordersFor('Die Zahlungen bis Ende November hat alle noch die Kanzlei gebucht, die kannst du abhaken', {}), /remarkPayment.*(?:"settled":true.*"until":"2026-11-30"|"until":"2026-11-30".*"settled":true)/);
+    const noted = await ordersFor('Merk dir bei der Abbuchung vom Finanzamt über 412 €, dass der Bescheid noch fehlt. Buch da nichts', {});
+    assert.match(noted, /remarkPayment/);
+    assert.doesNotMatch(noted, /"settled":true/);
+  });
+
+  test('sagt der Nutzer Ja zu einer Frage, an der keine Karte hängt, legt er los und fragt nicht zurück', async () => {
+    const ran = await ordersFor('ja', { talked: [{ by: 'user', text: 'Was ist noch offen?' }, { by: 'ritter', text: 'Die Rechnung RE-1007 an Burg Zinne über 2.380,00 € ist seit sechs Tagen überfällig. Der Beleg von Turmfunk ist schon bezahlt. Soll ich Burg Zinne an die Rechnung erinnern?' }] });
+    assert.match(ran, /remind|dunning|followUp/i);
+  });
+
   test('hat bis zu einem Tag die Kanzlei gebucht, schlägt er dafür eine Regel vor', async () => {
     assert.match(await ordersFor('Übrigens, alles vor dem 1. Juli 2026 hat noch meine Kanzlei gebucht, das darf nicht noch mal rein', {}), /newRule.*"before":"2026-07-01"/);
   });

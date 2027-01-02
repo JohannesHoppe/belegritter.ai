@@ -67,9 +67,14 @@
         <h3 class="overline">Mein Vorschlag</h3>
         @if (q.proposal; as proposal) {
           <app-shares data-testid="proposal" [shares]="proposal" />
-        } @else {
+        } @else if (!inChat()) {
           <p class="no-proposal" data-testid="no-proposal">
             Noch keiner.{{ q.maySend ? '' : ' Worauf dieser Beleg gehört, weißt du besser.' }}
+          </p>
+        }
+        @if (inChat()) {
+          <p class="in-chat" data-testid="in-chat">
+            Im Gespräch wartet schon ein Vorschlag zu diesem Beleg auf dein Ja.
           </p>
         }
         @if (reader()) {

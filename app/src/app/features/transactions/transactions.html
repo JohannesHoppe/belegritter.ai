@@ -63,8 +63,15 @@
     <ng-template uiCol="match" label="Passt zu" role="secondary" let-t>
       {{
         t.match?.message ??
-          (t.state === 'assigned' ? 'Schon zugeordnet.' : 'Noch kein passender Beleg gefunden.')
+          (t.state === 'assigned'
+            ? 'Schon zugeordnet.'
+            : t.settled
+              ? 'Schon woanders gebucht.'
+              : 'Noch kein passender Beleg gefunden.')
       }}
+      @if (t.remark) {
+        <span class="line" data-testid="transaction-remark">Notiz: {{ t.remark }}</span>
+      }
       @if (t.mail) {
         <span class="muted small line" data-testid="transaction-mail">{{ t.mail }}</span>
       }
@@ -110,7 +117,20 @@
           Kam aus der Kasse
         </button>
       }
-      @if (t.state === 'assigned' || t.state === 'partial') {
+      @if (t.settled) {
+        <button
+          type="button"
+          matButton
+          class="flush"
+          data-testid="transaction-reopen"
+          [attr.aria-label]="'Ist doch noch offen: ' + t.name + ', ' + euro(t.cents)"
+          [disabled]="asking()"
+          (click)="askInChat('reopen', t)"
+        >
+          Ist doch noch offen
+        </button>
+      }
+      @if (!t.settled && (t.state === 'assigned' || t.state === 'partial')) {
         <button
           type="button"
           matButton

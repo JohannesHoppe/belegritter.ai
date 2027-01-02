@@ -29,6 +29,7 @@ import { readTariff } from '../lexware/tariff.ts';
 import type { NewVersion } from './newVersion.ts';
 import type { Subscription } from './subscription.ts';
 import type { OwnStore } from '../storage/ownStore.ts';
+import { RemarkStore, type Remark } from '../storage/remarkStore.ts';
 import { ShareStore } from '../storage/shareStore.ts';
 import { apartFromCompanies, privateNames } from '../core/privateNames.ts';
 import { hasNoPrivate, isCorporation, noPrivateText } from '../core/legalForm.ts';
@@ -170,6 +171,8 @@ export interface Tools {
   tariff?: Pick<OwnStore, 'own'>;
   /** Die Kategorien schon gelesener Belege. Fehlt es, merkt er sie sich nur bis zum Beenden. */
   shares?: ShareStore;
+  /** Was der Nutzer zu einzelnen Zahlungen gesagt hat. Fehlt es, merkt er es sich nur bis zum Beenden. */
+  remarks?: RemarkStore;
   /** Testzeit und Abo. Fehlt es, etwa im Übungsbetrieb, ist nichts begrenzt. */
   subscription?: Subscription;
   /** Ob es eine neuere Version gibt. Fehlt es, sieht er nicht nach. */
@@ -435,7 +438,7 @@ export class Workbench {
     const [rests, whole] = [true, false].map((rest) => bills.filter((e) => (e.openCents ?? 0) < Math.abs(e.grossCents) === rest)) as [Entry[], Entry[]], owed = (e: Entry) => `${[e.name, e.number].filter(Boolean).join(', ')}: ${euro(e.openCents ?? 0)}`;
     return {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}), ...(this.#tools.subscription?.notice ? { subscription: this.#tools.subscription.notice } : {}), ...(this.#tools.newVersion?.found ? { newVersion: this.#tools.newVersion.found } : {}),
-      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: asks.length, ...(fraud > 0 ? { fraud } : {}), transactions: this.#transactions.filter((t) => t.transaction.state !== 'assigned').length }, transactionsRead: this.#transactionsRead,
+      open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: asks.length, ...(fraud > 0 ? { fraud } : {}), transactions: this.#openPayments().length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
       toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, late: this.#late(whole), missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
     };
@@ -624,7 +627,7 @@ export class Workbench {
       const numbered = (number: string, income: boolean) => this.#entries.find((x) => x.number === number && (income ? isIncome(x.type) : isExpense(x.type)));
       if ('own' in e) return row(numbered(e.own.number, false), e.id, [{ category: e.own.category, grossCents: e.own.cents, taxPercent: 0 }], `${showChange(e)}.`);
       if ('trip' in e) return row(numbered(e.trip.number, false), e.id, [], `Gebucht: ${showChange(e)}.`);
-      return 'takings' in e ? e.takings.vouchers.flatMap((v) => row(numbered(v.number, true), e.id, [], 'Tageseinnahme nach deinem Kassenbericht.')) : [];
+      return 'takings' in e ? e.takings.vouchers.flatMap((v) => row(numbered(v.number, true), e.id, [], `Gebucht: ${e.subject}.`)) : [];
     });
     return [...here, ...[...earlier, ...written].sort((a, b) => b.at - a.at).map((r) => r.row)];
   }
@@ -652,7 +655,7 @@ export class Workbench {
     const { open } = this.overview(), rows = this.transactions();
     return {
       ...(this.#taxFree || this.#taxPlan.filer === 'none' ? { taxFree: true as const } : {}),
-      mayWrite: this.stage !== 'read', practice: this.stage === 'practice', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && t.match?.sure).length,
+      mayWrite: this.stage !== 'read', practice: this.stage === 'practice', questions: open.questions, receipts: open.receipts, inbox: this.#inInbox, transactionsRead: this.#transactionsRead, toLink: rows.filter((t) => t.state !== 'assigned' && !t.settled && t.match?.sure).length,
       withoutReceipt: rows.filter((t) => t.missing).length, amazon: rows.some((t) => t.missing && isAmazon(t)), mailbox: this.#tools.mail?.postbox.mailbox !== undefined, overdue: openInvoices(this.#entries, this.#tools.today()).flatMap((d) => d.invoices).filter((i) => i.daysOverdue > 0).length, today: this.#tools.today(),
     };
   }
@@ -814,7 +817,20 @@ export class Workbench {
     return new Map(findPaidTwice(this.#transactions.map((r) => r.transaction)).flatMap((p) => p.ids.map((id) => [id, p.message] as const)));
   }
 
+  /** Ohne Zuordnung in Lexware und auch nicht von jemand anderem gebucht. */
+  #openPayments(): Payment[] {
+    const remarks = this.#remarks.all();
+    return this.#transactions.filter(({ transaction: { id, state } }) => state !== 'assigned' && !remarks.get(id)?.settled);
+  }
+
+  /** Merkt sich, was der Nutzer zu diesen Zahlungen sagt. In Lexware ändert sich nichts. Ohne `remark` ist die Notiz weg und die Zahlung wieder offen. */
+  remarkPayments(ids: string[], remark?: Remark): void {
+    for (const id of ids) if (remark) this.#remarks.put(id, remark); else this.#remarks.remove(id);
+    this.#tools.live.send({ type: 'changed', what: ['transactions', 'overview'] });
+  }
+
   transactions(): TransactionRow[] {
+    const remarks = this.#remarks.all();
     const twice = this.#paidTwice();
     const searched = this.#tools.mail?.searches.all();
     // Woran eine Zahlung hängt, sagt die Liste von Lexware nicht. Was Belegritter selbst zugeordnet hat, steht im Logbuch.
@@ -825,9 +841,12 @@ export class Workbench {
       const vouchers = state === 'assigned' ? linked.get(id) : undefined, category = state === 'assigned' ? categorized.get(id) : undefined;
       if (vouchers) return { id, account, date, name, purpose, cents, state, match: { sure: true, message: `Von mir zugeordnet: ${vouchers.map((e) => e.subject).join(' und ')}.${this.#stillOpen(vouchers.map((e) => e.voucherId))}`, ...this.#toShow(vouchers.map((e) => e.voucherId)) } };
       if (category) return { id, account, date, name, purpose, cents, state, match: { sure: true, message: `Ohne Beleg gebucht als ${category}.` } };
+      const remark = remarks.get(id), noted = remark?.text ? { remark: remark.text } : {};
+      // Wie sie zu buchen wäre, ist hier keine Frage mehr.
+      if (remark?.settled && state !== 'assigned') return { id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }), ...noted, settled: true };
       const confirm = this.#confirmable(transaction, match);
       return {
-        id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
+        ...noted, id, account, date, name, purpose, cents, state, ...(openCents === undefined ? {} : { openCents }),
         ...(match?.kind === 'none' && state === 'open' && twice.has(id) ? { match: { sure: false, message: `${match.message} ${twice.get(id)}` } }
           : match && !(match.kind === 'none' && state === 'suggested') ? { match: { sure: match.kind !== 'none' && match.sure, message: match.kind === 'vouchers' && match.ids.every((v) => this.#receipts.get(v)?.state === 'booked') ? match.message.replace(bookItFirst, 'Der Beleg ist jetzt gebucht. Zuordnen kann ich die Zahlung, sobald ich die Umsätze wieder abgleiche.') : match.message, ...(match.kind === 'vouchers' ? this.#toShow(match.ids) : {}) } }
           : state === 'suggested' ? { match: { sure: false, message: 'Lexware schlägt hier selbst etwas vor. Nimm es dort an oder lehne es ab.' } } : {}),
@@ -990,7 +1009,7 @@ export class Workbench {
 
   /** Offene Abbuchungen, zu denen kein Beleg passt, die älteste zuerst. Wo Lexware selbst etwas vorschlägt, entscheidet der Nutzer dort. */
   withoutReceipt(fits: (line: BankLine) => boolean, /** Eingänge nur für Privates. Alles andere, was hereinkommt, ist erst einmal eine Einnahme. */ incoming = false): (BankLine & { id: string })[] {
-    return this.#transactions.flatMap(({ transaction: t, match }) => (t.state === 'open' && (incoming || t.cents < 0) && match?.kind !== 'vouchers' && fits(t) ? [t] : [])).sort((a, b) => a.date.localeCompare(b.date));
+    return this.#openPayments().flatMap(({ transaction: t, match }) => (t.state === 'open' && (incoming || t.cents < 0) && match?.kind !== 'vouchers' && fits(t) ? [t] : [])).sort((a, b) => a.date.localeCompare(b.date));
   }
 
   /** Bucht die Zahlungen, die der Nutzer gesehen und bestätigt hat, eine nach der anderen. Privates Geld, das hereinkam, ist eine Einlage. Beim ersten Problem hört er auf und sagt, wie weit er kam. */
@@ -1040,9 +1059,9 @@ export class Workbench {
   /** Umbuchungen, die der Nutzer meinen kann. Ohne Betrag die erkannten, mit Betrag auch solche, denen man es nicht ansieht. `ids` sind die Seiten, die noch zu buchen sind. */
   transits(amounts: number[], fits: (line: BankLine) => boolean, cash?: { direction?: 'out' | 'in' }): Transfer[] {
     const all = this.#transactions.map((r) => r.transaction), seen = new Set<string>();
-    return this.#transactions.flatMap(({ transaction: t, match }): Transfer[] => {
+    return this.#openPayments().flatMap(({ transaction: t, match }): Transfer[] => {
       const known = match && 'partner' in match ? match : undefined;
-      if (seen.has(t.id) || t.state === 'assigned' || t.state === 'partial' || (amounts.length === 0 ? !known : !amounts.includes(Math.abs(t.cents)))) return [];
+      if (seen.has(t.id) || t.state === 'partial' || (amounts.length === 0 ? !known : !amounts.includes(Math.abs(t.cents)))) return [];
       if (cash) return known || !fits(t) || (cash.direction && (cash.direction === 'out') !== t.cents < 0) ? [] : [{ ids: [t.id], lines: [t], ...taken(match) }];
       const other = known ? all.find((o) => o.id === known.partner) : otherSide(all, t);
       const lines = (other ? [t, other] : [t]).sort((a, b) => a.cents - b.cents);
@@ -1453,7 +1472,7 @@ export class Workbench {
     if (transaction.state === 'partial') return { no: 'Von dieser Zahlung ist schon ein Teil zugeordnet. Den Rest ordne bitte in Lexware selbst zu.' };
     const usual = missing <= open * maxDiscount, returned = returnedFor(this.#entries.find((e) => e.id === voucherIds[0])!, [transaction]);
     if (!discount) return { leftCents: missing, discountCents: 0, ...(usual && !returned ? { maybeDiscount: true as const } : {}) };
-    if (!usual) return { no: `Es fehlen ${euro(missing)} von ${euro(open)}. Das ist mehr, als bei Skonto üblich ist. Steckt noch ein Guthaben oder eine Gutschrift darin? Ich kann die Zahlung als Teilzahlung zuordnen, dann bleibt der Rest offen.` };
+    if (!usual) return { no: `Es fehlen ${euro(missing)} von ${euro(open)}. Das ist mehr, als bei Skonto üblich ist. Steckt noch ein Guthaben oder eine Gutschrift darin? Ich kann die Zahlung als Teilzahlung zuordnen, dann bleibt der Rest offen. Skonto und Guthaben zusammen ordnest du bitte in Lexware selbst zu.` };
     return { leftCents: 0, discountCents: missing };
   }
 
@@ -1716,6 +1735,13 @@ export class Workbench {
   /** Ob eine Regel einen Beleg dieser Lieferanten ohne weitere Frage buchen könnte. Ohne Namen zählt jede, die allein buchen darf. */
   mayBookAlone(suppliers: readonly string[]): boolean {
     return this.#tools.rules.list().some(({ rule }) => rule.type === 'book' && rule.autonomous && (suppliers.length === 0 || !rule.when.suppliers || rule.when.suppliers.some((name) => suppliers.some((s) => containsName(s, name)))));
+  }
+
+  /** Der Tag des ältesten dieser Belege, wenn ihn schon jemand anders gebucht haben kann: Er selbst hat noch nie gebucht, und der Beleg ist älter als der Vormonat. Gibt es eine Regel mit Stichtag, ist das geklärt. */
+  perhapsBooked(days: readonly string[]): string | undefined {
+    const [oldest] = [...days].sort(), known = this.#tools.rules.list().some(({ rule }) => rule.type === 'ask' && rule.when.before !== undefined);
+    if (!oldest || this.#tools.practice || known || this.#log().some((e) => 'voucherId' in e && e.outcome === 'done')) return undefined;
+    return oldest.slice(0, 7) < shiftMonth(this.#tools.today().slice(0, 7), -1) ? oldest : undefined;
   }
 
   /** Sagt in einem Satz, was die Regel tut. Gespeichert ist damit noch nichts. */
@@ -2361,14 +2387,18 @@ export class Workbench {
   }
 
   log(): LogRow[] {
-    const cash = this.cashEntered();
+    const cash = this.cashEntered(), released = this.#tools.logbook.released();
+    const payment = (e: AnyEntry) => {
+      const id = 'paidBy' in e ? e.paidBy : 'transaction' in e ? e.transaction.id : undefined;
+      return id !== undefined && e.outcome === 'done' && e.id > (released.get(id) ?? 0) ? { payment: id } : {};
+    };
     const current = new Set<number>(), seen = new Set<string>();
     for (const e of this.#log().reverse()) {
       if (!('voucherId' in e) || e.outcome !== 'done' || kinds(e.before.items) === kinds(e.after.items) || seen.has(e.voucherId)) continue;
       seen.add(e.voucherId);
       current.add(e.id);
     }
-    return this.#log().reverse().map((e) => ({ ...logRow(e), ...(current.has(e.id) ? { current: true as const } : {}), ...(cash.has(e.id) ? { cash: true as const } : {}) }));
+    return this.#log().reverse().map((e) => ({ ...logRow(e), ...(current.has(e.id) ? { current: true as const } : {}), ...(cash.has(e.id) ? { cash: true as const } : {}), ...payment(e) }));
   }
 
   /** Der Nutzer hat in Lexware nachgesehen, wie eine unklare Änderung ausging. Ohne das bliebe alles Weitere gesperrt, wenn sich der Beleg seither verändert hat. */
@@ -2558,6 +2588,8 @@ export class Workbench {
   }
 
   #ownShares: ShareStore | undefined;
+  get #remarks(): RemarkStore { return this.#tools.remarks ?? (this.#ownRemarks ??= new RemarkStore(':memory:')); }
+  #ownRemarks: RemarkStore | undefined;
   get #shares(): ShareStore { return this.#tools.shares ?? (this.#ownShares ??= new ShareStore(':memory:')); }
 
   /** Was in einem Zeitraum für eine Kategorie ausgegeben wurde, etwa für Miete. `unbooked` hat noch keine Kategorie und fehlt darin. */
@@ -2639,7 +2671,7 @@ export class Workbench {
   async #hunt({ portal, alone = false, fits = () => true, start }: { portal?: string; alone?: boolean; fits?: (t: Transaction) => boolean; start: () => Promise<Pick<Parameters<typeof searchMail>[0], 'mailbox' | 'queries' | 'ownSender'>> }): Promise<void> {
     const { live, inbox: folder, readFile, today } = this.#tools, { searches } = this.#tools.mail!;
     if (!this.#transactionsRead) await this.#readTransactions();
-    const missing = this.#transactions.filter((t) => isMissing({ transaction: t.transaction, match: t.match }) && fits(t.transaction)).map((t) => t.transaction);
+    const missing = this.#openPayments().filter((t) => isMissing({ transaction: t.transaction, match: t.match }) && fits(t.transaction)).map((t) => t.transaction);
     const { now, left } = dueForSearch(missing, searches.all(), await waitingFiles(folder), today(), alone);
     if (now.length === 0) {
       if (!alone) live.note('local', `Es gibt keine Abbuchung${portal ? ` von ${portal}` : ''}, zu der ich noch einen Beleg suchen müsste.`);
@@ -2828,7 +2860,7 @@ export class Workbench {
     for (const account of accounts) if (account.count === undefined) live.note('local', describeFetched(account), 'failed');
     await this.#readTransactions();
     const count = accounts.reduce((sum, a) => sum + (a.count ?? 0), 0);
-    const open = this.#transactions.filter((t) => t.transaction.state !== 'assigned').length;
+    const open = this.#openPayments().length;
     live.note('local', `${count === 0 ? 'Es gibt keine neuen Umsätze.' : count === 1 ? 'Ein neuer Umsatz ist da.' : `${count} neue Umsätze sind da.`} ${open === 0 ? 'Alle sind zugeordnet.' : `Insgesamt ${open === 1 ? 'ist einer' : `sind ${open}`} noch nicht zugeordnet.`}`);
   }
 
@@ -2962,7 +2994,7 @@ export class Workbench {
     await this.#openToWrite(given);
     const page = await this.#readTransactions(given);
     let linked = 0, unclear = 0;
-    for (const row of this.#transactions) {
+    for (const row of this.#openPayments()) {
       const { match } = row;
       if (!match || match.kind === 'none' || !match.sure) continue;
       live.mayContinue();
@@ -2981,7 +3013,7 @@ export class Workbench {
         live.note('local', `${row.transaction.name}, ${euro(row.transaction.cents)}: ${explain(error)}`, 'failed');
       }
     }
-    const left = this.overview().open.transactions, rows = this.transactions().filter((t) => t.state !== 'assigned');
+    const left = this.overview().open.transactions, rows = this.transactions().filter((t) => t.state !== 'assigned' && !t.settled);
     // Wenige nennt er beim Namen, sonst müsste der Nutzer erst nachsehen, worum es geht.
     const named = rows.length === left && left <= 4 ? `: ${rows.map((t) => `${t.name}, ${euro(Math.abs(t.openCents ?? t.cents))}`).join('; ')}` : '';
     live.note('local', `Fertig. ${linked === 0 ? 'Keine Zahlung war' : linked === 1 ? 'Eine Zahlung habe ich zugeordnet, sie war' : `${linked} Zahlungen habe ich zugeordnet, sie waren`} eindeutig.${left > 0 ? ` ${left === 1 ? 'Eine ist' : `${left} sind`} noch offen${named}.` : ''}`);

@@ -32,6 +32,7 @@ import type {
   Press,
   PressCash,
   PressDeposit,
+  PressReopen,
   PressRelease,
   ReadAgain,
   SendReceipt,
@@ -152,7 +153,7 @@ export class Api {
     this.http.get<ChatPage>('/api/chat', { params: { ...filter } });
   readonly say = (text: string) => this.http.post<void>('/api/chat', { text } satisfies Sentence);
   /** Ein Knopf nennt das Kommando selbst, dafür braucht es keinen Assistenten. */
-  readonly press = (press: Press | PressRelease | PressDeposit | PressCash) =>
+  readonly press = (press: Press | PressRelease | PressDeposit | PressReopen | PressCash) =>
     this.http.post<void>('/api/chat', press);
   readonly answerChat = (id: number, yes: boolean, also = false) =>
     this.http.post<void>(`/api/chat/${id}`, { yes, ...(also ? { also } : {}) });

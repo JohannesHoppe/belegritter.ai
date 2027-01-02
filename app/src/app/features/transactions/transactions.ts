@@ -75,7 +75,8 @@ export class TransactionsPage {
     const all = this.books.transactions.value() ?? [];
     const view = this.view();
     return all.filter(
-      (t) => view === 'all' || (view === 'missing' ? t.missing : t.state !== 'assigned'),
+      (t) =>
+        view === 'all' || (view === 'missing' ? t.missing : t.state !== 'assigned' && !t.settled),
     );
   });
   readonly subtitle = computed(() => {
@@ -96,7 +97,7 @@ export class TransactionsPage {
 
   readonly track = (t: TransactionRow) => t.id;
   readonly searchText = (t: TransactionRow) =>
-    [t.name, t.purpose, t.account, day(t.date), euro(t.cents)].join(' ');
+    [t.name, t.purpose, t.remark, t.account, day(t.date), euro(t.cents)].join(' ');
 
   readonly confirmLabel = (t: TransactionRow) => CONFIRM[t.confirm ?? 'link'];
 
@@ -118,12 +119,12 @@ export class TransactionsPage {
       .subscribe(() => void this.askInChat('release', t));
   }
 
-  askInChat(press: 'release' | 'fromCash', { id }: TransactionRow): Promise<void> {
+  askInChat(press: 'release' | 'fromCash' | 'reopen', { id }: TransactionRow): Promise<void> {
     return this.live.askInChat({ press, transaction: id });
   }
 
   chip(t: TransactionRow): { label: string; tone: string } {
-    if (t.state === 'assigned') return { label: 'Erledigt', tone: 'chip-done' };
+    if (t.state === 'assigned' || t.settled) return { label: 'Erledigt', tone: 'chip-done' };
     if (t.missing) return { label: 'Beleg fehlt', tone: 'chip-warn' };
     if (t.confirm === 'partial') return { label: 'Teilzahlung?', tone: 'chip-warn' };
     if (t.confirm === 'private') return { label: 'Privat?', tone: 'chip-warn' };

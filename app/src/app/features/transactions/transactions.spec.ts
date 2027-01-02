@@ -99,6 +99,28 @@ describe('Umsätze', () => {
     call.flush(null);
   });
 
+  it('eine abgehakte Zahlung steht nicht unter den offenen und lässt sich wieder öffnen', async () => {
+    const { http, serve } = connect('work');
+    serve('transactions', [
+      row('Werkbank', { settled: true, remark: 'Hat die Kanzlei gebucht' }),
+      row('Kino', { remark: 'Wartet auf die Rechnung' }),
+    ]);
+    const fixture = TestBed.createComponent(TransactionsPage);
+    document.body.append(fixture.nativeElement);
+    await settle(fixture);
+    expect(fixture.componentInstance.items().map((t) => t.name)).toEqual(['Kino']);
+    expect(get('transaction-remark').textContent).toContain('Notiz: Wartet auf die Rechnung');
+    expect(find('transaction-reopen')).toBeNull();
+    fixture.componentInstance.view.set('all');
+    await settle(fixture);
+    expect(get('transactions').textContent).toContain('Schon woanders gebucht.');
+    get('transaction-reopen').click();
+    await settle(fixture);
+    const call = http.expectOne({ method: 'POST', url: '/api/chat' });
+    expect(call.request.body).toEqual({ press: 'reopen', transaction: 'Werkbank' });
+    call.flush(null);
+  });
+
   it('selbst eingezahltes Bargeld hat einen Knopf für die Umbuchung aus der Kasse', async () => {
     const { http, serve } = connect('work');
     serve('transactions', [

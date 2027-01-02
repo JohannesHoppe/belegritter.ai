@@ -32,6 +32,7 @@ export const commands = {
   explainBooking: { effect: 'answer', what: 'begründen, warum ein Beleg oder eine Zahlung so gebucht ist und nach welcher Regel', say: 'Warum ist die Rechnung von Mustertel Telekommunikation?' },
   splitPrivate: { effect: 'write', what: 'sagen, dass ein Teil einer Zahlung privat war, mit Betrag', say: 'Von der Zahlung an die Tankstelle sind 15 € privat' },
   splitLoan: { effect: 'write', what: 'eine Kreditrate in Zinsen und Tilgung aufteilen, mit dem Betrag der Zinsen', say: 'Von der Kreditrate vom 14.12. sind 45,20 € Zinsen' },
+  remarkPayment: { effect: 'answer', what: 'sich zu einer Zahlung eine Notiz merken oder sie abhaken, weil jemand anders sie gebucht hat', say: 'Die Miete vom Januar hat die Kanzlei schon gebucht' },
   hideTransaction: { effect: 'write', what: 'einen doppelten Umsatz ausblenden oder wieder einblenden', say: 'Der Umsatz ist doppelt, blende ihn aus' },
   addContact: { effect: 'write', what: 'einen neuen Kunden oder Lieferanten anlegen', say: 'Leg die Druckerei Muster als neuen Kunden an' },
   editContact: { effect: 'write', what: 'E-Mail-Adresse, Telefon oder Anschrift eines Kontakts ändern', say: 'Die neue E-Mail-Adresse der Autowerkstatt Beispiel ist post@autowerkstatt.example' },

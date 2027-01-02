@@ -3,6 +3,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import type { QuestionRow, Stage } from '@protocol';
 import { connect, find, get, RUNNING, settle, type } from '../../testing';
+import { Talk } from '../../data/talk';
 import { QuestionsPage } from './questions';
 
 const QUESTIONS: QuestionRow[] = [
@@ -41,6 +42,22 @@ describe('Rückfragen', () => {
     expect(document.querySelectorAll('[data-testid="question"]')).toHaveLength(1);
     expect(shown()).toContain('Der Betrag ist viel höher als sonst.');
     expect(get('proposal').textContent).toContain('Buchführungskosten');
+  });
+
+  it('sagt, wenn im Gespräch schon ein Vorschlag zu diesem Beleg wartet', async () => {
+    const { settle } = await render();
+    expect(find('in-chat')).toBeNull();
+    TestBed.inject(Talk).waiting.set([
+      {
+        id: 7,
+        at: '2026-03-12T18:00:00Z',
+        by: 'ritter',
+        text: 'Soll ich diesen Beleg so buchen?',
+        show: [{ kind: 'document', id: 'b1', label: 'Steuerbüro Federkiel' }],
+      },
+    ]);
+    await settle();
+    expect(get('in-chat').textContent).toContain('Im Gespräch wartet schon ein Vorschlag');
   });
 
   it('zeigt die Posten nur, wenn es mehrere sind', async () => {

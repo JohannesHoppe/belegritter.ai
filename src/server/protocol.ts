@@ -52,7 +52,7 @@
  * POST /api/resume                   → 204. Der unterbrochene Auftrag beginnt von vorn, danach geht es mit dem Rest weiter. Fertiges bleibt fertig.
  * POST /api/stop?work=…              → 204. Beendet den laufenden Schritt noch, fängt aber keinen neuen an. Ohne `work` gilt es für alles, auch für das, was ansteht.
  * GET  /api/chat?before=…&search=… → ChatPage. Die letzten Nachrichten, mit `before` die vor dieser Nummer, mit `search` nur Treffer.
- * POST /api/chat    Sentence | Press | PressRelease | PressDeposit | PressCash → 201. Einen Satz versteht der Assistent, ein Knopf nennt das Kommando selbst. Die Antwort steht danach im Gespräch.
+ * POST /api/chat    Sentence | Press | PressRelease | PressReopen | PressDeposit | PressCash → 201. Einen Satz versteht der Assistent, ein Knopf nennt das Kommando selbst. Die Antwort steht danach im Gespräch.
  * POST /api/chat/:id        ChatAnswer → 204. Ja oder Nein zu etwas, das auf den Nutzer wartet. Jede Nachricht nimmt nur eine Antwort an.
  * GET  /api/notes                    → NoteRow[]. Der Merkzettel, der neueste Eintrag zuerst. Neues kommt nur über das Gespräch darauf.
  * DELETE /api/notes/:id              → 204
@@ -212,6 +212,10 @@ export interface TransactionRow {
   mayBePrivate?: true;
   /** Selbst eingezahltes Bargeld, noch nicht zugeordnet. Es kam vermutlich aus der Kasse. */
   fromCash?: true;
+  /** Was der Nutzer dazu gesagt hat. */
+  remark?: string;
+  /** Jemand anders hat sie gebucht, etwa die Kanzlei. Sie zählt nicht mehr als offen. */
+  settled?: true;
 }
 
 /** `shown` ist `match.message`, wie der Nutzer sie gelesen hat. */
@@ -228,6 +232,8 @@ export type PressName = 'openQuestions' | 'uploadReceipts' | 'bookReceipts' | 'p
 export interface Press { press: PressName; month?: string }
 /** Der Knopf an einer Zahlung, die falsch zugeordnet ist. Was daran hängt, zeigt das Gespräch, gelöst wird erst mit dem Ja. */
 export interface PressRelease { press: 'release'; transaction: string }
+/** Der Knopf an einer abgehakten Zahlung, die doch noch offen ist. */
+export interface PressReopen { press: 'reopen'; transaction: string }
 /** Der Knopf an einer Bareinzahlung, die aus der Kasse kam. Umgebucht wird erst mit dem Ja. */
 export interface PressDeposit { press: 'fromCash'; transaction: string }
 /** Der Knopf an einem Eintrag im Kassenbuch, der nicht stimmt. `entry` ist die Zeile im Logbuch. Storniert wird erst mit dem Ja. */
@@ -242,7 +248,7 @@ export interface SuggestionAnswer { accept: boolean }
 
 /** Ob eine unklare Änderung in Lexware angekommen ist. */
 export interface Settled { happened: boolean }
-export interface LogRow { id: number; at: string; subject: string; change: string; /** Dasselbe ohne Anlass und Gäste, Verwendungszweck und Mailadresse. Nur das erfährt der Assistent. */ told?: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; /** Eine Änderung an einem Beleg. */ receipt?: true; /** Diese Buchung gilt noch. Der Beleg lässt sich auf Zuruf umbuchen. */ current?: true; /** Ein Eintrag im Kassenbuch, der noch gilt. Er lässt sich stornieren. */ cash?: true; /** Eine Datei, die nach Lexware ging. */ uploaded?: true; /** Nur der Nutzer kann sagen, wie es ausging. Den Rest klärt Belegritter beim nächsten Nachsehen selbst. */ ask?: true; /** `match`: Belegritter allein, weil alles eindeutig passte. */ by: 'rule' | 'match' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
+export interface LogRow { id: number; at: string; subject: string; change: string; /** Dasselbe ohne Anlass und Gäste, Verwendungszweck und Mailadresse. Nur das erfährt der Assistent. */ told?: string; reason: string; outcome: 'done' | 'failed' | 'unclear'; /** Eine Änderung an einem Beleg. */ receipt?: true; /** Diese Buchung gilt noch. Der Beleg lässt sich auf Zuruf umbuchen. */ current?: true; /** Ein Eintrag im Kassenbuch, der noch gilt. Er lässt sich stornieren. */ cash?: true; /** Die Zahlung, deren Zuordnung noch gilt. Sie lässt sich lösen. */ payment?: string; /** Eine Datei, die nach Lexware ging. */ uploaded?: true; /** Nur der Nutzer kann sagen, wie es ausging. Den Rest klärt Belegritter beim nächsten Nachsehen selbst. */ ask?: true; /** `match`: Belegritter allein, weil alles eindeutig passte. */ by: 'rule' | 'match' | 'user'; /** Die Regeln dahinter im Wortlaut von damals. */ rules?: string[]; detail?: string }
 
 /** Auskünfte, die nur lesen. `month` und `findings` fehlen, bis der passende Auftrag gelaufen ist. */
 export interface Reports { invoices: InvoiceRow[]; /** Monate mit Belegen, der neueste zuerst. */ months: string[]; month?: MonthRow; findings?: FindingRow[]; binder?: BinderRow; export?: ExportRow; outlook: OutlookRow }

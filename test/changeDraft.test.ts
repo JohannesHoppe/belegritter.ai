@@ -4,7 +4,7 @@ import type { Page } from 'playwright-core';
 import type { ItemsWish } from '../src/core/applyItems.ts';
 import { positionsTotal } from '../src/core/changeItems.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
-import { changeDraft, planDraftChange, type DraftChange } from '../src/lexware/changeDraft.ts';
+import { changeDraft, planDraftChange, readDraftItems, type DraftChange } from '../src/lexware/changeDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 
@@ -134,4 +134,12 @@ test('fragt nach, statt zu raten, und spricht dabei vom Entwurf', async () => {
   const { view } = setUp();
   await assert.rejects(view({ ...none, change: [{ at: 5, quantity: 6 }] }), (error: Error) => !/Vorlage/.test(error.message));
   await assert.rejects(view({ ...none, remove: [0, 1] }), Error);
+});
+
+test('wer einen Entwurf neu anlegen muss, kennt vom alten auch Leistungszeit und Texte', async () => {
+  const draft = { version: 3, voucherStatus: 'draft', voucherDate: '2026-12-20', address: { name: 'Zinne' }, lineItems: [], taxConditions: { taxType: 'net' }, totalPrice: { currency: 'EUR', totalGrossAmount: 0 }, introduction: 'Unsere Arbeiten', remark: 'Danke!', shippingConditions: { shippingType: 'serviceperiod', shippingDate: '2026-12-01T00:00:00.000+01:00', shippingEndDate: '2026-12-04T00:00:00.000+01:00' } };
+  const api = { get: async <T>() => draft as T };
+  const invoice = await readDraftItems(api, { id: 'r1', kind: 'invoice' });
+  assert.deepEqual([invoice.service, invoice.introduction, invoice.remark], [{ from: '2026-12-01', to: '2026-12-04' }, 'Unsere Arbeiten', 'Danke!']);
+  assert.equal((await readDraftItems(api, { id: 'a1', kind: 'quotation' })).service, undefined, 'ein Angebot hat noch keine Leistungszeit');
 });

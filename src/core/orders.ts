@@ -45,6 +45,8 @@ interface Fields {
   recallWork: { days?: Days; /** Nur, was ohne Rückfrage geschah. */ alone: boolean };
   explainBooking: Which;
   splitPrivate: Which; /** `cents` sind die Zinsen, die Tilgung ist der Rest der Rate. */ splitLoan: Which; release: Which & { /** Die Zahlung, an der der Knopf steht. */ id?: string }; /** `numbers` sind die Nummern der Belege, alles andere meint die Zahlung. */ linkPayment: Omit<Which, 'number'> & { numbers: string[]; /** Was fehlt, ist Skonto, der Beleg ist damit ganz bezahlt. */ discount?: true }; paidPrivately: { receipts?: Which[] }; complain: Which;
+  /** Hält fest, was der Nutzer zu einer Zahlung sagt, nur auf diesem Rechner. `settled`: Jemand anders hat sie gebucht. `until`: alle bis zu diesem Tag. */
+  remarkPayment: Which & { text: string; settled?: true; until?: string; back?: true; /** Die Zahlung, an der der Knopf steht. */ id?: string };
   hideTransaction: Which & { back?: true; doubled?: true; private?: true };
   addContact: Contact & { name?: string; role?: 'customer' | 'vendor'; person?: { salutation?: string } };
   editContact: Which & Contact;

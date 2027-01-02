@@ -93,6 +93,28 @@ test('zu einem Angebot nennt er Menge und Einzelpreis, zu einem Eingangsbeleg ni
   assert.deepEqual(await workbench.soldItems(bill!.id), []);
 });
 
+test('eine Zahlung, die jemand anders gebucht hat, zählt nicht mehr als offen, und er bucht sie auch nicht', async (t) => {
+  const { workbench } = await practise(t);
+  await workbench.begin({ job: 'readTransactions' });
+  const open = workbench.overview().open.transactions, rows = () => workbench.transactions().filter((l) => l.state !== 'assigned');
+  const sure = rows().find((l) => l.match?.sure)!, other = rows().find((l) => l.cents < 0 && !l.match?.sure)!;
+  workbench.remarkPayments([sure.id, other.id], { text: 'Hat die Kanzlei gebucht', settled: true });
+  assert.equal(workbench.overview().open.transactions, open - 2);
+  const settled = rows().find((l) => l.id === other.id)!;
+  assert.deepEqual([settled.settled, settled.remark, settled.match, settled.mayBePrivate, settled.missing], [true, 'Hat die Kanzlei gebucht', undefined, undefined, undefined]);
+  assert.ok(!workbench.withoutReceipt(() => true).some((l) => l.id === other.id));
+  await workbench.begin({ job: 'linkTransactions' });
+  assert.equal(workbench.transactions().find((l) => l.id === sure.id)!.state, 'open');
+  workbench.remarkPayments([sure.id], undefined);
+  await workbench.begin({ job: 'linkTransactions' });
+  const linked = workbench.log().find((e) => e.payment === sure.id);
+  assert.ok(linked, 'im Logbuch steht die Zahlung, damit sie sich dort lösen lässt');
+  workbench.remarkPayments([other.id], { text: 'Wartet auf die Gebührenrechnung', settled: false });
+  const noted = rows().find((l) => l.id === other.id)!;
+  assert.deepEqual([noted.settled, noted.remark], [undefined, 'Wartet auf die Gebührenrechnung']);
+  assert.ok(noted.match, 'eine bloße Notiz ändert nichts daran, dass sie offen ist');
+});
+
 test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
   const live = new Live();
   const { workbench } = await practise(t, { live });

@@ -131,7 +131,7 @@ test('Protokoll: Werkzeuge und Ergebnisse sind lesbar, und Unbekanntes kostet eh
   assert.equal(legible('Benutzt „belege_suchen“: {}'), 'Benutzt „belege_suchen“: keine Angaben');
   assert.equal(newSince(['a', 'b'], ['b', 'c']), 'b\n\nc');
   assert.equal(gistOf('Du und der Belegritter: Hallo\n\nAssistent: Ja?\n\nDu und der Belegritter: Buch den Beleg\n\nvon Turmfunk'), 'Buch den Beleg von Turmfunk');
-  assert.equal(gistOf('Assistent: Benutzt „belege_suchen“: {}\n\nDu und der Belegritter: Ergebnis: {"zeilen":[]}'), 'Ergebnis von „belege_suchen“');
+  assert.equal(gistOf('Assistent: Benutzt „belege_suchen“: {}\n\nDu und der Belegritter: Ergebnis: {"zeilen":[]}'), 'Ergebnis: Belege suchen');
   assert.equal(gistOf(`Du und der Belegritter: ${'Wort '.repeat(40)}`).length <= 90, true);
   assert.equal(costOf(price, used(300)), 14_000);
   // Bei Haiku kostet eine lange Anfrage durchgehend das Fünffache, auch was aus dem Zwischenspeicher kommt.

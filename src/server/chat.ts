@@ -325,6 +325,12 @@ export class Chat {
     void this.order({ command: 'release', id, said: line ? `Die Zahlung ${line.name} vom ${german(line.date)} über ${euro(Math.abs(line.cents))} ist falsch zugeordnet.` : 'Diese Zahlung ist falsch zugeordnet.' });
   }
 
+  /** Der Knopf „Ist doch noch offen“ an einer abgehakten Zahlung. */
+  pressReopen(id: string): void {
+    const line = this.#tools.workbench.transactions().find((l) => l.id === id);
+    void this.order({ command: 'remarkPayment', id, text: '', back: true, said: line ? `Die Zahlung ${line.name} vom ${german(line.date)} über ${euro(Math.abs(line.cents))} ist doch noch offen.` : 'Diese Zahlung ist doch noch offen.' });
+  }
+
   /** Der Knopf „Kam aus der Kasse“ an einer Bareinzahlung. */
   pressDeposit(id: string): void {
     const line = this.#tools.workbench.transactions().find((l) => l.id === id && l.fromCash);
@@ -900,17 +906,18 @@ export class Chat {
       case 'bookReceipts': {
         const { waiting } = await workbench.inbox(), inbox = waiting.length, book: NewJob = { job: 'bookReceipts' };
         // Wer das Buchen schon verlangt hat, soll an der Frage etwas Neues sehen, nämlich welche Belege es sind.
-        const rows = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)), fresh = rows.map(named), how = 'Was ich schon sicher kenne, buche ich gleich. Den Rest zeige ich dir vorher mit der Kategorie.';
+        const rows = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)), fresh = rows.map(named), how = 'Was ich schon sicher kenne, buche ich gleich. Den Rest zeige ich dir vorher mit der Kategorie.', old = workbench.perhapsBooked(rows.flatMap((r) => r.date ?? []));
+        const elsewhere = old ? ` Der älteste Beleg ist vom ${german(old)}. Hat bis zu einem Tag schon jemand anders gebucht, etwa eine Kanzlei? Dann nenn mir zuerst diesen Tag, damit nichts doppelt gebucht wird.` : '';
         if (inbox > 0) {
-          return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. ${how}`, items: cut([...fresh, ...waiting.map((file) => `Im Ordner: ${file}`)]), yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
+          return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. ${how}${elsewhere}`, items: cut([...fresh, ...waiting.map((file) => `Im Ordner: ${file}`)]), yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
         }
         // Darf zu keinem dieser Belege eine Regel allein buchen, sieht er sie sich nur an. Gefragt wird danach, mit den Kategorien.
-        if (!workbench.mayBookAlone(rows.map((r) => r.supplier))) return this.#begin(book, 'Ich sehe mir die neuen Belege an. Bevor ich etwas buche, zeige ich dir die Kategorien.');
-        if (fresh.length === 0) return this.#ask({ text: `Soll ich die neuen Belege buchen? ${how}`, yes: 'Belege buchen' }, { kind: 'job', order: book });
-        return this.#ask({ text: `Soll ich ${fresh.length === 1 ? 'diesen Beleg' : `diese ${fresh.length} Belege`} buchen? ${how}`, items: cut(fresh), yes: 'Belege buchen' }, { kind: 'job', order: book });
+        if (!workbench.mayBookAlone(rows.map((r) => r.supplier))) return this.#begin(book, `Ich sehe mir die neuen Belege an. Bevor ich etwas buche, zeige ich dir die Kategorien.${elsewhere}`);
+        if (fresh.length === 0) return this.#ask({ text: `Soll ich die neuen Belege buchen? ${how}${elsewhere}`, yes: 'Belege buchen' }, { kind: 'job', order: book });
+        return this.#ask({ text: `Soll ich ${fresh.length === 1 ? 'diesen Beleg' : `diese ${fresh.length} Belege`} buchen? ${how}${elsewhere}`, items: cut(fresh), yes: 'Belege buchen' }, { kind: 'job', order: book });
       }
       case 'linkTransactions': {
-        const sure = workbench.transactions().filter((l) => l.state !== 'assigned' && l.match?.sure);
+        const sure = workbench.transactions().filter((l) => l.state !== 'assigned' && !l.settled && l.match?.sure);
         return this.#ask({ text: 'Soll ich die Zahlungen zuordnen? Ich erledige nur, was eindeutig ist, und buche Privates nach deinen Regeln.', yes: 'Zahlungen zuordnen', ...(sure.length > 0 ? { items: ['Nach dem Stand von eben sind das:', ...cut(sure.map((l) => `${describeLine(l)}: ${l.match!.message}`))] } : {}) }, { kind: 'job', order: { job: 'linkTransactions', seen: sure.slice(0, shown).map((l) => ({ id: l.id, message: l.match!.message })) } });
       }
       case 'reviewBookings': return this.#ask({ text: 'Soll ich frühere Buchungen mit deinen heutigen Regeln vergleichen? Was nicht mehr passt, lege ich dir als Rückfrage vor.', yes: 'Buchungen vergleichen' }, { kind: 'job', order: { job: 'reviewBookings' } });
@@ -929,6 +936,7 @@ export class Chat {
       case 'addContact': return this.#addContact(order);
       case 'editContact': return this.#editContact(order);
       case 'archiveContact': return this.#archive(order);
+      case 'remarkPayment': return this.#remark(order);
       case 'hideTransaction': return order.back ? this.#showAgain(order) : this.#hide(order);
       case 'rebook': return this.#rebook(order);
       case 'confirmPayments': return this.#confirmPayments(order);
@@ -1097,7 +1105,8 @@ export class Chat {
       const fits = meant(given({ day, name }));
       const lines = workbench.transactionsLike((line) => fits(line) && inTime(line.date) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents))));
       found = lines.map((t) => ({ kind: 'transaction', id: t.id, label: `${t.name || t.purpose}, ${german(t.date)}, ${euro(t.cents)}` }));
-      known = lines.map((t) => [t.name, german(t.date), euro(t.cents), t.purpose].filter(Boolean).join(', '));
+      const remarks = new Map(workbench.transactions().map((t) => [t.id, [t.settled && 'abgehakt, von jemand anderem gebucht', t.remark && `Notiz: ${t.remark}`]]));
+      known = lines.map((t) => [t.name, german(t.date), euro(t.cents), t.purpose, ...remarks.get(t.id) ?? []].filter(Boolean).join(', '));
       const [only] = lines;
       if (only && lines.length === 1 && this.#watched && isDeposit(only) && workbench.transactions().some((l) => l.id === only.id && l.state !== 'assigned')) known.push(await this.#fromTill(only));
     } else {
@@ -1170,10 +1179,10 @@ export class Chat {
     // Während er gefragt wird, kann etwas eingetroffen sein.
     await workbench.freshen();
     const paymentsKnown = await this.#knowPayments();
-    const { open, missing, paidTwice, toPay, transactionsRead } = workbench.overview(), { waiting: files } = await workbench.inbox(), rows = workbench.receipts(), lines = workbench.transactions().filter((l) => l.state !== 'assigned');
+    const { open, missing, paidTwice, toPay, transactionsRead } = workbench.overview(), { waiting: files } = await workbench.inbox(), rows = workbench.receipts(), lines = workbench.transactions().filter((l) => l.state !== 'assigned' && !l.settled);
     // Was schon im Verwendungszweck steht, soll niemand im Tilgungsplan suchen.
     const rate = (l: TransactionRow) => { const parts = loanParts(l); return parts ? ` (Kreditrate, laut Verwendungszweck ${euro(parts.interestCents)} Zinsen)` : ''; };
-    const paid = (l: TransactionRow) => `${l.name}, ${l.openCents === undefined ? '' : `noch ${euro(Math.abs(l.openCents))} von `}${euro(Math.abs(l.cents))} vom ${german(l.date)}${rate(l)}`;
+    const paid = (l: TransactionRow) => `${l.name}, ${l.openCents === undefined ? '' : `noch ${euro(Math.abs(l.openCents))} von `}${euro(Math.abs(l.cents))} vom ${german(l.date)}${rate(l)}${l.remark ? `. Notiz: ${l.remark}` : ''}`;
     // Beleg und Abbuchung sind dieselbe Sache. Zweimal genannt sähe es nach zwei Aufgaben aus.
     const told = (r: { supplier: string; grossCents?: number }) => lines.some((l) => l.cents < 0 && -l.cents === r.grossCents && sameCustomer({ customer: l.name }, r.supplier));
     const list = (what: string, all: string[]) => (all.length > 0 ? [`${what}: ${cut(all).join('; ')}`] : []);
@@ -1372,6 +1381,25 @@ export class Chat {
     if (found.length > 1) return this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(found.map((l) => `${l.name}, ${german(l.date)}: ${euro(l.cents)}`)) });
     const was = await workbench.viewAssigned(only.id);
     this.#ask({ text: `Soll ich bei der Zahlung ${only.name} vom ${german(only.date)} über ${euro(Math.abs(only.cents))} ${was.length === 1 ? 'diese Zuordnung' : `${allOf(was.length).toLowerCase()} Zuordnungen`} lösen? Danach ist sie wieder offen. An deinen Belegen selbst ändert sich nichts.`, items: was, yes: 'Zuordnung lösen' }, { kind: 'release', transaction: only.id, was });
+  }
+
+  /** Notiz an einer Zahlung, oder abgehakt, weil jemand anders sie gebucht hat. In Lexware ändert sich nichts, und es lässt sich zurücknehmen. Deshalb braucht es kein Ja. */
+  async #remark({ cents: amounts = [], id, text, settled, until, back, ...which }: OrderOf<'remarkPayment'>): Promise<void> {
+    const { workbench } = this.#tools, fits = meant(which);
+    if (!back && !settled && text === '') return this.#lack('missing', { text: 'Was soll ich mir zu der Zahlung merken?' });
+    if (workbench.transactions().length === 0 && !await this.#readPayments()) return;
+    const found = workbench.transactions().filter((l) => (id === undefined ? fits(l) && (until === undefined || l.date <= until) && (amounts.length === 0 || amounts.includes(Math.abs(l.cents))) : l.id === id) && (back ? l.settled ?? l.remark !== undefined : l.state !== 'assigned' && !(settled && l.settled)));
+    const rows = found.map((l) => `${l.name || l.purpose}, ${german(l.date)}: ${euro(l.cents)}`);
+    if (rows.length === 0) return this.#lack('none', { text: back ? 'Dazu finde ich keine Zahlung mit einer Notiz.' : 'Dazu finde ich keine offene Zahlung.', page: 'transactions' });
+    if (rows.length > 1 && until === undefined) return this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(rows) });
+    if (back) workbench.remarkPayments(found.map((l) => l.id));
+    // Eine Notiz macht Abgehaktes nicht wieder offen, und Abhaken löscht keine Notiz.
+    else for (const l of found) workbench.remarkPayments([l.id], { text: text || (l.remark ?? ''), settled: settled ?? l.settled ?? false });
+    const one = rows.length === 1, these = one ? 'Diese Zahlung' : `Diese ${rows.length} Zahlungen`;
+    this.#say({
+      text: back ? `${these} ${one ? 'ist' : 'sind'} wieder offen.` : settled ? `Abgehakt: ${these} ${one ? 'zählt' : 'zählen'} nicht mehr als offen, und ich buche dazu nichts. In Lexware ${one ? 'bleibt sie' : 'bleiben sie'}, wie ${one ? 'sie ist' : 'sie sind'}.` : `Das steht jetzt an ${one ? 'dieser Zahlung' : 'diesen Zahlungen'}: ${text}`,
+      items: cut(rows), page: 'transactions',
+    });
   }
 
   /** Ob zwei gleiche Zeilen eine Zahlung sind oder zwei, weiß nur der Nutzer. Deshalb sieht er beide und entscheidet. */
@@ -2466,7 +2494,7 @@ export class Chat {
       }
       case 'remind':
         await workbench.remind(task.plan.invoiceId, task.plan);
-        return this.#say({ text: `${task.plan.title} an ${task.plan.customer}: liegt als Entwurf in Lexware. Soll ich das Schreiben verschicken, sag: Verschick die ${task.plan.title} zu ${task.plan.number}.`, page: 'log' });
+        return this.#say({ text: `${task.plan.title} an ${task.plan.customer}: liegt als Entwurf in Lexware. Verschickt ist noch nichts. Wenn ich das tun soll, sag einfach: Verschick die ${task.plan.title} zu ${task.plan.number}.`, page: 'log' });
       case 'split':
         await workbench.splitPrivate(task.transaction, task.partCents, task.shownCents);
         return this.#say({ text: `${euro(task.partCents)} sind als privat gebucht. Was vom Umsatz noch offen ist, siehst du bei den Umsätzen.`, page: 'transactions' });
@@ -2861,7 +2889,7 @@ export class Chat {
     if (job === 'readTransactions') {
       const rows = workbench.transactions(), without = rows.filter((t) => t.missing);
       // Wofür es weder einen Beleg noch einen Vorschlag gibt, etwa eine Auszahlung, die nur zum Teil aufgeht.
-      const unclear = rows.filter((t) => t.state !== 'assigned' && !t.missing && !t.confirm && !t.match?.sure);
+      const unclear = rows.filter((t) => t.state !== 'assigned' && !t.settled && !t.missing && !t.confirm && !t.match?.sure);
       const line = (t: TransactionRow) => `${german(t.date)}, ${t.name || t.purpose}, ${euro(Math.abs(t.cents))}${t.cents > 0 ? ' Eingang' : ''}${t.openCents === undefined ? '' : `, davon ${euro(Math.abs(t.openCents))} offen`}`;
       const rest = unclear.length > 0 ? `${oneOrMany(unclear.length, 'Ein Umsatz ist', 'Umsätze sind')} noch ungeklärt` : '';
       if (without.length > 0) return { text: `Zu ${oneOrMany(without.length, 'einer Ausgabe', 'Ausgaben')} fehlt ein Beleg. War davon etwas privat, sag es mir einfach:`, items: [...cut(without.map(line)), ...unclear.filter((t) => t.state === 'open' && loanParts(t)).map((t) => `${line(t)}: ${t.match?.message ?? ''}`), ...(rest ? [`Außerdem: ${rest}.`] : [])], page: 'transactions' };

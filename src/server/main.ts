@@ -22,6 +22,7 @@ import { ChatStore } from '../storage/chatStore.ts';
 import { readGoogleApp } from '../mail/googleApp.ts';
 import { MailStore } from '../storage/mailStore.ts';
 import { OwnStore } from '../storage/ownStore.ts';
+import { RemarkStore } from '../storage/remarkStore.ts';
 import { ShareStore } from '../storage/shareStore.ts';
 import { PaperStore } from '../storage/paperStore.ts';
 import { createKey } from '../lexware/createKey.ts';
@@ -109,12 +110,12 @@ try {
     return adaptTexts(adaption, helper, aliases, signal);
   };
   const { readFile } = watch({ readFile: (file: Uint8Array) => readDocument(file, models, live.signal) }, 'local');
-  const searches = new MailStore(path), shares = new ShareStore(path), papers = new PaperStore(path);
+  const searches = new MailStore(path), shares = new ShareStore(path), remarks = new RemarkStore(path), papers = new PaperStore(path);
   const postbox = new Postbox({ app: await readGoogleApp(env.BELEGRITTER_GOOGLE), access, searches, signal: () => live.signal, changed: () => live.send({ type: 'changed', what: ['mail'] }) });
   // Ohne die Verschlüsselung des Betriebssystems gelten Kopplungen nur bis zum Beenden.
   const phones = new Phones({ addresses: phoneAddresses(env), store: shell && !env.BELEGRITTER_KEY_FILE ? shellPhones(shell) : memoryPhones(), changed: () => live.send({ type: 'changed', what: ['phones'] }) });
   const workbench = watch(new Workbench({
-    ...stores, company, taxes, papers, tariff, subscription, ...(newVersion ? { newVersion } : {}), shares, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
+    ...stores, company, taxes, papers, tariff, subscription, ...(newVersion ? { newVersion } : {}), shares, remarks, mail: { postbox, searches }, live, get inbox() { return inboxNow(); }, chooseInbox: shell && !env.BELEGRITTER_ORDNER ? async () => {
       const chosen = await askForFolder(shell, inboxNow());
       if (chosen) folders.own = await folderIn(chosen);
     } : undefined, api: watchedApi(watch(publicApi, 'lexware'), live), page: () => lexware.page(), aside: (work) => lexware.aside(work), checkReading: () => checkModels(models),

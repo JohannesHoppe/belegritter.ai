@@ -68,6 +68,7 @@ const pressed = z.strictObject({ press: z.enum(pressable), month: month.optional
 const cancelling = z.strictObject({ press: z.literal('cancelCash'), entry: z.int().positive() });
 const depositing = z.strictObject({ press: z.literal('fromCash'), transaction: z.string().min(1).max(200) });
 const releasing = z.strictObject({ press: z.literal('release'), transaction: z.string().min(1).max(200) });
+const reopening = z.strictObject({ press: z.literal('reopen'), transaction: z.string().min(1).max(200) });
 const ruleTrust = z.strictObject({ autonomous: z.boolean() });
 const paypalImport = z.strictObject({ draft: z.string(), account: z.string().min(1).max(200) });
 const settled = z.strictObject({ happened: z.boolean() });
@@ -219,8 +220,8 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
         return empty();
       case 'GET chat': return json(chat().page(chatFilter.parse(Object.fromEntries(url.searchParams))));
       case 'POST chat': {
-        const said = z.union([newSentence, pressed, releasing, depositing, cancelling]).parse(await body(req, 100_000));
-        if ('transaction' in said) { if (said.press === 'release') chat().pressRelease(said.transaction); else chat().pressDeposit(said.transaction); } else if ('entry' in said) chat().pressCash(said.entry); else if ('press' in said) chat().press(said); else chat().say(said.text);
+        const said = z.union([newSentence, pressed, releasing, reopening, depositing, cancelling]).parse(await body(req, 100_000));
+        if ('transaction' in said) { if (said.press === 'release') chat().pressRelease(said.transaction); else if (said.press === 'reopen') chat().pressReopen(said.transaction); else chat().pressDeposit(said.transaction); } else if ('entry' in said) chat().pressCash(said.entry); else if ('press' in said) chat().press(said); else chat().say(said.text);
         return empty(201);
       }
       // Bestätigt wird sofort. Hielte jedes Ja seine Verbindung offen, bis es erledigt ist, kämen nach fünf davon auch „Stopp“ und „Weiter“ nicht mehr an: Mehr öffnet der Browser nicht.

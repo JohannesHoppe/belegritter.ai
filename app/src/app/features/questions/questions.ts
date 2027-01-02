@@ -17,6 +17,7 @@ import { ActivatedRoute } from '@angular/router';
 import type { Answer, Meal, QuestionRow } from '@protocol';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
+import { Talk } from '../../data/talk';
 import { day, euro } from '../../shared/format';
 import { UiEmptyState } from '../../ui/empty-state/ui-empty-state';
 import { UiPage } from '../../ui/page/ui-page';
@@ -50,6 +51,7 @@ const NO_MEAL: Meal = { occasion: '', guests: '' };
 export class QuestionsPage {
   readonly books = inject(Books);
   readonly live = inject(Live);
+  private readonly talk = inject(Talk);
   private readonly toast = inject(UiToast);
   private readonly sheet = inject(UiSheet);
   private readonly injector = inject(Injector);
@@ -85,6 +87,10 @@ export class QuestionsPage {
       );
   });
   readonly current = computed(() => this.queue()[0]);
+  /** Im Gespräch wartet zu diesem Beleg schon ein Vorschlag auf ein Ja. */
+  readonly inChat = computed(() =>
+    this.talk.waiting().some((m) => m.show?.some((s) => s.id === this.current()?.receipt)),
+  );
   readonly counter = computed(() => {
     const queue = this.queue();
     if (queue.length === 1) return 'Die letzte offene Frage';
