@@ -1,6 +1,6 @@
 import { countedInMonth, isCredit, isExpense, type Entry } from '../core/books.ts';
 import { monthsIn } from '../core/period.ts';
-import { readShares, type Known } from '../lexware/readBooks.ts';
+import { readShares, settled, type Known } from '../lexware/readBooks.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 import { categoriesLike } from './binder.ts';
 
@@ -16,14 +16,14 @@ const perMinute = 90;
 export async function spentOn(api: Pick<PublicApi, 'get'>, known: Known, entries: Entry[], { from, to, category }: { from: string; to: string; category: string }, step: (text: string, work: () => Promise<void>) => Promise<void>, mayContinue: () => void = () => {}): Promise<Spent> {
   // Erst die Kategorie: Gibt es sie nicht, soll niemand minutenlang darauf warten.
   const { wanted, names } = await categoriesLike(api, category);
-  const counted = monthsIn({ from, to }).flatMap((m) => countedInMonth(entries, m)).filter((e) => isExpense(e.type)), sharesOf = new Map(counted.map((e) => [e.id, known.of(e.id, e.updated ?? '')]));
+  const counted = monthsIn({ from, to }).flatMap((m) => countedInMonth(entries, m)).filter((e) => isExpense(e.type)), sharesOf = new Map(counted.map((e) => [e.id, settled(e) ? known.of(e.id, e.updated ?? '') : undefined]));
   const unread = counted.filter((e) => !sharesOf.get(e.id));
   for (let at = 0; at < unread.length; at += portion) {
     const minutes = Math.ceil((unread.length - at) / perMinute);
     await step(`Ich lese, unter welcher Kategorie deine Ausgaben stehen${unread.length > portion ? `: ${at} von ${unread.length} fertig, noch etwa ${minutes === 1 ? 'eine Minute' : `${minutes} Minuten`}` : ''}.`, async () => {
       for (const entry of unread.slice(at, at + portion)) {
         mayContinue();
-        sharesOf.set(entry.id, await readShares(api, entry, known));
+        sharesOf.set(entry.id, await readShares(api, entry, settled(entry) ? known : undefined));
       }
     });
   }

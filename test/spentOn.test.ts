@@ -6,7 +6,7 @@ import { spentOn } from '../src/flow/spentOn.ts';
 import { ShareStore } from '../src/storage/shareStore.ts';
 import { testFolder } from './fixtures/testFolder.ts';
 
-const entry = (id: string, more: Partial<Entry> = {}): Entry => ({ id, type: 'purchaseinvoice', status: 'open', name: `Hof ${id}`, date: '2026-05-04', created: '2026-05-04', updated: '2026-05-05T10:00:00.000+02:00', grossCents: 11900, ...more });
+const entry = (id: string, more: Partial<Entry> = {}): Entry => ({ id, type: 'purchaseinvoice', status: 'paid', name: `Hof ${id}`, date: '2026-05-04', created: '2026-05-04', updated: '2026-05-05T10:00:00.000+02:00', grossCents: 11900, ...more });
 const year = { from: '2026-01', to: '2026-12' };
 
 test('liest jeden Beleg nur einmal, auch nach einem Neustart, und nach einer Änderung in Lexware noch einmal', async (t) => {
@@ -37,6 +37,8 @@ test('liest jeden Beleg nur einmal, auch nach einem Neustart, und nach einer Än
   known.forget('a');
   await ask('Miete', entries.slice(0, 3));
   assert.deepEqual(asked.splice(0), ['a'], 'nach dem eigenen Umbuchen');
+  await ask('Miete', [entry('a', { status: 'open' }), entry('b')]);
+  assert.deepEqual(asked.splice(0), ['a'], 'ein offener kann eben erst in Lexware berichtigt worden sein');
   await assert.rejects(ask('Drachenfutter', [entry('z')]), /gibt es in Lexware nicht/);
   assert.deepEqual(asked, [], 'eine unbekannte Kategorie fällt auf, bevor er liest');
 });

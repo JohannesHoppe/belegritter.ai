@@ -147,14 +147,16 @@ async function readRecorded(api: Reader, { id, updated }: Pick<Entry, 'id' | 'up
 export const readShares = async (api: Reader, entry: Pick<Entry, 'id' | 'updated'>, known?: Known): Promise<CategoryShare[]> =>
   (entry.updated ? known?.of(entry.id, entry.updated) : undefined) ?? (await readRecorded(api, entry, known)).shares;
 
+/** Einen offenen Beleg kann der Nutzer eben erst in Lexware berichtigt haben, und die Liste nennt dann noch bis zu einer Minute das alte Änderungsdatum. Gemerktes zählt für Summen deshalb erst danach. Eigene Rechnungen sind nach dem Fertigstellen fest. */
+export const settled = (entry: Pick<Entry, 'status'>): boolean => !['open', 'overdue'].includes(entry.status);
+
 /** Die Belegliste nennt keine Steuer. Jeder Beleg, den er noch nicht kennt, kostet deshalb eine Anfrage, rund zwei je Sekunde. */
 export async function readTaxCents(api: Reader, entries: Entry[], known?: Known): Promise<Map<string, Taxed>> {
   const result = new Map<string, Taxed>();
   const recorded = entries.some((e) => !documents[e.type]);
   const aside = new Set(recorded ? (await api.get<{ id: string; name: string }[]>('/posting-categories')).filter((c) => isAside(c.name)).map((c) => c.id) : []);
   for (const entry of entries) {
-    // Einen offenen Beleg kann der Nutzer eben erst in Lexware berichtigt haben, und die Liste nennt dann noch bis zu einer Minute das alte Änderungsdatum. Eigene Rechnungen sind nach dem Fertigstellen fest.
-    const { id, type, grossCents, updated } = entry, resource = documents[type], kept = updated && (resource || !['open', 'overdue'].includes(entry.status)) ? known?.taxOf(id, updated) : undefined;
+    const { id, type, grossCents, updated } = entry, resource = documents[type], kept = updated && (resource || settled(entry)) ? known?.taxOf(id, updated) : undefined;
     if (!resource) {
       const shares = kept === undefined || !updated ? undefined : known?.of(id, updated);
       const { taxCents, shares: items } = shares ? { taxCents: kept, shares } : await readRecorded(api, entry, known);
