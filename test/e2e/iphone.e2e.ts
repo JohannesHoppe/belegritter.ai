@@ -78,9 +78,9 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   const iPhone = await newPhone();
   t.after(() => simctl('delete', iPhone));
   console.log(`SCHRITT ${model} läuft`);
-  // Nach dem Hochfahren richtet iOS noch minutenlang im Hintergrund ein. Vorher zu tippen, prüfte nur die Geduld.
+  // Nach dem Hochfahren richtet iOS noch lange im Hintergrund ein. Ganz ruhig wird es auf GitHub nie, die ersten Minuten sind aber die schlimmsten.
   const busy = () => loadavg()[0]! / availableParallelism();
-  for (const until = Date.now() + 10 * 60_000; busy() > 3 && Date.now() < until;) await sleep(5000);
+  for (const until = Date.now() + 3 * 60_000; busy() > 3 && Date.now() < until;) await sleep(5000);
   console.log(`SCHRITT der Rechner ist zu ${Math.round(busy() * 100)} % ausgelastet`);
   if (busy() > 3) console.log((await run('ps', ['-Aro', 'pcpu,ucomm'])).stdout.split('\n').slice(0, 9).join('\n'));
   // Beim allerersten Mal braucht Safari auf einem neuen iPhone minutenlang. Das soll nicht als Fehler unserer Seite zählen.
