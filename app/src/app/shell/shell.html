@@ -160,11 +160,15 @@
         }
       </mat-toolbar>
 
-      <div #scroller class="shell-scroller">
+      <div
+        #scroller
+        class="shell-scroller"
+        [class.behind-knight]="talk.clip() && talk.area() !== 'gespraech'"
+      >
         <main class="shell-main"><ng-content /></main>
       </div>
       @if (talk.clip(); as clip) {
-        <app-knight-clip [clip]="clip" [class.above-input]="clip === 'gespraech'" />
+        <app-knight-clip [clip]="clip" [class.above-input]="talk.area() === 'gespraech'" />
       }
     </mat-sidenav-content>
   </mat-sidenav-container>

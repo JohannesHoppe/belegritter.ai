@@ -187,6 +187,11 @@
   height: 24px;
 }
 
+/* Was unten hinter dem Belegritter liegt, lässt sich über ihn hinaus hochschieben. */
+.behind-knight {
+  padding-bottom: 216px;
+}
+
 /* Das Eingabefeld im Gespräch bleibt frei. */
 .above-input {
   bottom: 136px;

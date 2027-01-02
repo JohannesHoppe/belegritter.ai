@@ -69,6 +69,14 @@ describe('Der Belegritter erklärt einen Bereich', () => {
     expect(document.querySelector('video')?.muted).toBe(false);
   });
 
+  it('erklärt die Rückfragen erst, wenn eine wartet', async () => {
+    const { serve, fixture } = await open('/rueckfragen');
+    expect(find('knight-line')).toBeNull();
+    serve('overview', overviewOf('work', 1));
+    await settle(fixture);
+    expect(find('knight-line')).not.toBeNull();
+  });
+
   it('beginnt mit Ton von vorn', async () => {
     const { click } = await open();
     const film = document.querySelector('video');

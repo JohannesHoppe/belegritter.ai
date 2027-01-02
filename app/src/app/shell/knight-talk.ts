@@ -21,7 +21,7 @@ import { ShellState } from './shell-state';
 /** Filme unter `public/clips/`. Die zu einem Bereich heißen wie seine Adresse, der zur Startseite heißt `gespraech`. Dazu kommen die Glücksmomente `erster-beleg` und `alles-erledigt`. */
 export const CLIPS = new InjectionToken<ReadonlySet<string>>('Filme des Belegritters', {
   providedIn: 'root',
-  factory: () => new Set(['gespraech']),
+  factory: () => new Set(['gespraech', 'uebersicht', 'rueckfragen', 'belege', 'regeln']),
 });
 type Moment = 'erster-beleg' | 'alles-erledigt';
 
@@ -93,6 +93,9 @@ export class KnightTalk {
       const area = this.area();
       const calm = this.calm();
       const moment = this.moment();
+      // Er erklärt dort den Beleg, der gerade fraglich ist.
+      const nothingToExplain =
+        area === 'rueckfragen' && !this.books.overview.value()?.open.questions;
       untracked(() => {
         const shown = this.shown();
         if (!calm || (shown !== area && !this.isMoment(shown))) this.shown.set(null);
@@ -100,7 +103,8 @@ export class KnightTalk {
         if (moment) {
           this.moment.set(null);
           if (!this.onPhone && this.clips.has(moment) && this.mayBegin(moment)) this.begin(moment);
-        } else if (area && !this.shown() && this.mayBegin(area)) this.begin(area);
+        } else if (area && !nothingToExplain && !this.shown() && this.mayBegin(area))
+          this.begin(area);
       });
     });
   }
