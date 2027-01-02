@@ -76,7 +76,7 @@ export interface Reach {
     /** Legt alle zusammen vor, bei denen nur eine Regel fehlt. */
     bookUsual: () => Promise<Shown[]>;
     /** Der Nutzer kümmert sich selbst darum, oder mit `finished` ist nichts mehr zu tun. Zurück kommt, wie viele noch offen sind. */
-    leave: (ids: number[], finished: boolean) => Promise<number>;
+    leave: (ids: number[], finished: boolean) => Promise<{ shown: Shown[]; open: number }>;
     askAgain: (id: number) => number;
     /** Stellt den Beleg neben die nächste Antwort. */
     show: (id: number) => void;
@@ -96,7 +96,7 @@ export interface Reach {
 /** `antwortet`: ändert nichts, der Nutzer sieht nichts. `zeigt`: der Nutzer sieht das Ergebnis. `fragt`: zeigt, was geschähe, und wartet auf ein Ja. `merkt`: hält etwas auf diesem Rechner fest. */
 export type Effect = 'antwortet' | 'zeigt' | 'fragt' | 'merkt';
 /** Was ein Werkzeug zurückgibt: gezeigte Nachrichten oder Daten nur für das Modell. */
-export type Result = { shown: Shown[] } | { data: object };
+export type Result = { shown: Shown[]; data?: object } | { data: object };
 export interface Tool { effect: Effect; description: string; fields: z.ZodObject; /** Trifft Kunden oder fertige Rechnungen. Die KI führt an, womit der Nutzer es verlangt hat, oder begründet ihren Vorschlag. */ justified?: true; /** Was sich daraus als Vorschlag anbietet: das Werkzeug dafür und ein Satz für die KI. Er steht am Ergebnis, denn dort hält sie sich am besten daran. */ next?: { tool: string; say: string }[]; /** Ein Fehler geht als Satz an das Modell zurück. */ run: (input: unknown, reach: Reach) => Promise<Result> }
 
 function define<F extends z.ZodObject>(effect: Effect, description: string, fields: F, run: (input: z.infer<F>, reach: Reach) => Result | Promise<Result>): Tool {
@@ -341,7 +341,7 @@ const catalog: Record<string, Tool> = {
   rueckfrage_lassen: define('merkt', 'Legt Belege beiseite, die der Belegritter nicht buchen soll. Er fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({
     nummern: z.array(z.int()).min(1).max(30).describe('alle zusammen, die der Nutzer meint'),
     erledigt: z.boolean().describe('true: Es ist nichts mehr zu tun, etwa weil die Kanzlei ihn schon gebucht hat oder er doppelt da ist. false: Er bleibt liegen, weil noch etwas fehlt oder der Nutzer ihn selbst bucht. Sag ihm dann, dass du ihn daran erinnern kannst, außer du legst die Wiedervorlage gerade schon an'),
-  }), async ({ nummern, erledigt }, { questions }) => ({ data: { nochOffen: await questions.leave([...new Set(nummern)], erledigt) } })),
+  }), async ({ nummern, erledigt }, { questions }) => { const { shown, open } = await questions.leave([...new Set(nummern)], erledigt); return { shown, data: { nochOffen: open } }; }),
   rueckfrage_zurueckholen: define('merkt', 'Holt eine Rückfrage zurück, die mit „rueckfrage_lassen“ beiseitegelegt wurde.', z.object({ nummer: z.int().describe('Dieselbe Nummer wie beim Beiseitelegen') }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: questions.askAgain(id) } })),
   beleg_ablesen: define('fragt', 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ shown: await questions.send(id) })),
   beleg_angaben: define('fragt', 'Nur bei „schlechtGelesen“ oder „euroBetragFehlt“: Übernimmt, was der Nutzer selbst von diesem Beleg abliest oder was in Euro dafür abgebucht wurde, und legt ihm die Buchung vor. Trag nur ein, was er gesagt hat.', z.object({

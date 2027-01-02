@@ -447,18 +447,21 @@ export class Chat {
             tell: async (id, told, category, unheard) => handOver(await this.#collect(async () => { this.#outdate(id); return this.#afterReading(await workbench.tellReceipt(id, told), category); }, 'Angaben übernehmen', unheard)),
             bookUsual: async () => handOver(await this.#collect(async () => this.#usualWaits() ? this.#lack('none', { text: 'Diese Sammelfrage steht dem Nutzer schon mit Knopf da, unverändert. Leg jetzt die erste der übrigen Rückfragen vor.' }) : this.#askAsUsual(), 'Wie bisher buchen')),
             leave: async (ids, finished) => {
-              const rows = [...workbench.questions(), ...workbench.leftOpen().map((r) => ({ ...r, id: r.question }))], names: string[] = [];
-              for (const id of ids) {
-                const row = rows.find((q) => q.id === id);
-                await workbench.answer(id, { answer: 'leave', ...(finished ? { finished } : {}) });
-                this.#outdate(id);
-                if (row) names.push([row.supplier, row.number && `Nr. ${row.number}`, amountOf(row)].filter(Boolean).join(', '));
-              }
-              if (names.length > 0) this.#say({
-                text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} lasse ich erst einmal liegen. ${names.length === 1 ? 'Er ist' : 'Sie sind'} noch nicht gebucht.`,
-                items: names,
-              });
-              return workbench.questions().length;
+              // Was schon beiseiteliegt, lässt sich nur noch für erledigt erklären.
+              const all = [...workbench.questions(), ...(finished ? workbench.leftOpen().map((r) => ({ ...r, id: r.question })) : [])], rows = all.filter((q) => ids.includes(q.id));
+              if (rows.length < ids.length) throw new Error('Diese Rückfrage gibt es nicht mehr. Hol die offenen neu.');
+              const names = rows.map((row) => [row.supplier, row.number && `Nr. ${row.number}`, amountOf(row)].filter(Boolean).join(', '));
+              const shown = handOver(await this.#collect(async () => {
+                for (const { id } of rows) {
+                  await workbench.answer(id, { answer: 'leave', ...(finished ? { finished } : {}) });
+                  this.#outdate(id);
+                }
+                this.#say({
+                  text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} lasse ich erst einmal liegen. ${names.length === 1 ? 'Er ist' : 'Sie sind'} noch nicht gebucht.`,
+                  items: names,
+                });
+              }, names.length === 1 ? 'Beleg beiseitelegen' : 'Belege beiseitelegen'));
+              return { shown, open: workbench.questions().length };
             },
             show: (id) => {
               if (!workbench.questions().some((q) => q.id === id)) throw new Error('Diese Rückfrage gibt es nicht mehr. Hol die offenen neu.');

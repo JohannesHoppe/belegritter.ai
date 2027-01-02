@@ -207,7 +207,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
         if (signal.aborted) throw error;
         return await relearned() ? { fehler: hide(explain(error)) } : unseen;
       }
-      const answer = 'shown' in result ? told(result.shown, offer) : result.data, off = reach.mutes?.list() ?? [];
+      const answer = 'shown' in result ? { ...told(result.shown, offer), ...result.data } : result.data, off = reach.mutes?.list() ?? [];
       const important = effect === 'merkt' ? undefined : reminder(), steps = waiting ? [] : (next ?? []).filter(({ tool }) => !mutesTool(off, tool)), vorschlag = steps.length > 0 ? [...steps.map(({ say }) => say), 'Frag nicht in Worten danach, denn nur das Werkzeug zeigt dem Nutzer den Knopf.'].join(' ') : '';
       suggested = steps.map(({ tool }) => tool);
       heard.add(JSON.stringify(answer));

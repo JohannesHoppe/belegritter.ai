@@ -1,5 +1,6 @@
 import { copyFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { german } from '../src/core/day.ts';
@@ -449,7 +450,7 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   const bookable = () => workbench.questions().filter((q) => q.proposal && !q.needsMeal), all = workbench.questions().length;
   let wish: { id: number; category?: string; parts?: { position: number; category: string }[] } | undefined, leave: number | undefined, finished = false, again: number | undefined;
   const chat = new Chat({
-    store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, mind: { model: 'Testmodell', company: 'Testanbieter' },
+    store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, today: () => today, mind: { model: 'Testmodell', company: 'Testanbieter' }, patienceMs: 50,
     assistant: async ({ questions }) => { const mine = wish; wish = undefined; if (again !== undefined) { questions.askAgain(again); again = undefined; return 'Gut.'; } if (leave !== undefined) { await questions.leave([leave], finished); leave = undefined; return 'Gut.'; } return mine && (await questions.book(mine.id, { ...(mine.category ? { category: mine.category } : {}), ...(mine.parts ? { parts: mine.parts } : {}) })).some((s) => !s.waiting) ? 'Das ging nicht.' : ''; },
   });
   const say = async (next: typeof wish) => { wish = next; chat.say('Den nächsten bitte'); await chat.settled(); return chat.page().messages.at(-1)!; };
@@ -497,6 +498,19 @@ test('Rückfragen im Gespräch: Er legt den Beleg vor, bucht nach dem Ja und sag
   const other = workbench.questions()[0]!;
   assert.equal((await say({ id: other.id, category: 'Tierbedarf' })).text, 'Das ging nicht.');
   assert.equal(workbench.questions().length, all - 2);
+  // Läuft gerade etwas anderes, stellt sich das Beiseitelegen an.
+  let free = () => {};
+  const running = live.exclusive('readMonth', () => new Promise<void>((resolve) => { free = resolve; }));
+  leave = other.id; finished = false;
+  await say(undefined);
+  const waits = () => chat.page().messages.some((m) => m.text === 'Beleg beiseitelegen: Das kommt dran, sobald der laufende Auftrag fertig ist.');
+  assert.ok(waits());
+  assert.equal(workbench.questions().length, all - 2);
+  free();
+  await running;
+  for (let i = 0; i < 200 && waits(); i++) await sleep(10);
+  await chat.settled();
+  assert.deepEqual([waits(), workbench.questions().length], [false, all - 3]);
 });
 
 test('Posten eines Belegs gehen auf verschiedene Kategorien, Privates ohne Vorsteuer', async (t) => {
