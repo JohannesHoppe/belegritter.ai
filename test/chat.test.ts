@@ -193,7 +193,7 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     createSeries: async ({ interval, first }: { interval: string; first: string }, without: boolean) => { did.push(`series ${interval} ${first} ${without}`); return noEInvoice && !without ? ['Steuernummer ergänzen'] : undefined; },
     viewSource: async ({ id }: Source, _target: Target, { changes }: Differs = {}) => ({ totals: ['Netto 100,00 €, dazu 19 % Umsatzsteuer: 19,00 €'], said: changes ? ['Schleifen: Menge 5 statt 1'] : [], ...{ a1: { number: 'AG-1', customer: 'Schmiede Amboss GmbH', grossCents: 11900, lines: ['1 Stunde Schleifen: 100,00 €'] }, a2: { number: 'AG-2', customer: 'Mühle Grünwald', grossCents: 5000, lines: [] }, o1: { number: 'AB-5', customer: 'Turmfunk', grossCents: 7000, lines: ['1 Stunde Funk'] } }[id]! }),
     carryForward: async ({ id }: Source, target: Target, cents: number, { serviceDay }: Differs = {}) => { did.push(`${target} ${id} ${cents}`); adapted.push(`${target} ${serviceDay}`); return { id: 'neu', number: 'NR-1' }; },
-    mayBookAlone: () => trusted, perhapsBooked: () => perhapsBooked, remarkPayments: (ids: string[], remark?: { text: string; settled: boolean }) => { did.push(`remark ${ids.join()} ${remark ? `${remark.settled} ${remark.text}` : 'weg'}`); },
+    mayBookAlone: () => trusted, perhapsBooked: () => perhapsBooked, remarkPayments: async (rows: { id: string; remark?: { text: string; settled: boolean } }[]) => { for (const { id, remark } of rows) did.push(`remark ${id} ${remark ? `${remark.settled} ${remark.text}` : 'weg'}`); },
     inbox: async () => ({ folder: '/Belege', waiting: Array.from({ length: inbox }, (_, n) => `Turmfunk-${n + 1}.pdf`) }),
     proposeSales: async (wish: { customer: string; items: { name: string }[] }) => { if (wish.customer === 'Seilbahn Muster AG') throw new CustomerAbroad({ customer: wish.customer, country: 'CH', kind: 'quotation', text: wish.items.map((i) => i.name).join() }); drafts.add('neu'); return { draft: 'neu', kind: 'invoice', customer: 'Schmiede Amboss', items: [], prices: 'net', taxes: [{ percent: 19, cents: 0 }], netCents: price(), taxCents: 0, grossCents: price(), date: '2026-12-24' }; },
     createSales: async (draft: string) => { if (!drafts.delete(draft)) throw new Refused('unknownDraft', 'weg'); did.push(`createSales ${price()}`); },
@@ -540,6 +540,12 @@ test('eine Zahlung bekommt eine Notiz oder ist abgehakt, ohne Ja, denn in Lexwar
   await kept.order({ command: 'remarkPayment', name: 'Mühle', text: 'Im Juni' });
   await kept.order({ command: 'remarkPayment', name: 'Kistenwerk', text: '', settled: true });
   assert.deepEqual(kept.did, ['remark u9 true Im Juni', 'remark u8 true Miete'], 'Notiz und Haken verdrängen einander nicht');
+  const back = setUp(t, { lines: [{ ...lines[0]!, settled: true, remark: 'Rechnung kommt im Januar' }, { ...lines[1]!, remark: 'Miete' }] });
+  await back.order({ command: 'remarkPayment', text: '', back: true, until: '2026-12-31' });
+  assert.deepEqual(back.did, ['remark u9 false Rechnung kommt im Januar'], 'offen ist danach nur, was abgehakt war, und jede Notiz bleibt');
+  assert.match(back.last().text, /ist wieder offen\. Was du dazu notiert hast, bleibt stehen\./);
+  await back.order({ command: 'remarkPayment', name: 'Kistenwerk', text: '', back: true });
+  assert.deepEqual([back.did.at(-1), back.last().text], ['remark u8 weg', 'Die Notiz an dieser Zahlung ist weg.']);
   const all = setUp(t, { lines });
   await all.order({ command: 'remarkPayment', text: 'Hat die Kanzlei gebucht', settled: true, until: '2026-12-31' });
   assert.deepEqual(all.did, ['remark u9 true Hat die Kanzlei gebucht', 'remark u8 true Hat die Kanzlei gebucht']);

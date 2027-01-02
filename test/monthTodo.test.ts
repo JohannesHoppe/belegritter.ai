@@ -21,6 +21,11 @@ test('Ungeprüftes, Belege ohne Datum, eigene Entwürfe und offene Umsätze steh
   ]);
 });
 
+test('was jemand anders gebucht hat, ist nicht offen, zählt aber für die Zeit, aus der er Umsätze kennt', () => {
+  const settled = { ...line('2026-12-01', 'open'), settled: true as const };
+  assert.deepEqual(run([], [line('2026-10-01', 'assigned'), { ...line('2026-11-12', 'open'), settled: true as const }, settled]), []);
+});
+
 test('unbekannte Umsätze gelten nicht als erledigt', () => {
   assert.deepEqual(run([], []), [['unread', []]]);
   assert.match(monthTodos([], [line('2026-11-10', 'assigned')], '2026-11', '2026-12-05')[0]!.message, /erst ab dem 10\.11\.2026/);

@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from 'playwright-core';
 import { german } from '../core/day.ts';
-import { assignPayments, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, creditTypes, type Assignment } from '../core/assignPayment.ts';
+import { assignAround, bookItFirst, careful, forRest, markManual, maxDiscount, sameParty, receivedFor, returnedFor, creditTypes, type Assignment } from '../core/assignPayment.ts';
 import { collectiveContact, countedInMonth, mayClose, monthReport, withoutAdvances, periodSums, type Taxed, openInvoices, reviewBooks, settledStates, unpaid, type Entry, type Finding, isExpense, isIncome } from '../core/books.ts';
 import { monthTodos, type MonthTodo } from '../core/monthTodo.ts';
 import { monthLabel, shiftDay, shiftMonth, type Period } from '../core/period.ts';
@@ -260,6 +260,9 @@ const inTransit = (entry: { name: string }) => entry.name.startsWith(transitAcco
 /** Was eine Zuordnung am Beleg hinterlässt. `maybeDiscount`: Der Rest ist so klein, dass er Skonto sein kann. */
 export interface LinkPlan { leftCents: number; discountCents: number; /** So viel mehr wurde gezahlt, das bleibt am Umsatz offen. */ overCents?: number; maybeDiscount?: true }
 
+/** Steht überall, wo er eine abgehakte Zahlung buchen soll. */
+const bookedElsewhere = 'Diese Zahlung hast du abgehakt, weil jemand anders sie schon gebucht hat. Ein zweites Mal buche ich sie nicht. Ist sie doch noch offen, sag mir das zuerst.';
+
 /** Der Arbeitsplatz hinter der Oberfläche. Er kennt den letzten Stand und führt Aufträge aus, immer nur einen. */
 export class Workbench {
   readonly #tools: Tools;
@@ -440,7 +443,7 @@ export class Workbench {
       stage: this.stage, companyName: this.#company, signedIn: this.#signedIn, canRead: this.#canRead(), ...(this.tariffWarning ? { tariff: this.tariffWarning } : {}), ...(this.#tools.subscription?.notice ? { subscription: this.#tools.subscription.notice } : {}), ...(this.#tools.newVersion?.found ? { newVersion: this.#tools.newVersion.found } : {}),
       open: { receipts: this.#waiting().filter((e) => !asked.has(e.id)).length, left: [...this.#left().values()].filter((r) => !r.finished).length, questions: asks.length, ...(fraud > 0 ? { fraud } : {}), transactions: this.#openPayments().length }, transactionsRead: this.#transactionsRead,
       done: { receipts: done.filter((e) => 'voucherId' in e).length - paid.length, transactions: settled.size - this.#transactions.filter((t) => t.transaction.state !== 'assigned' && settled.has(t.transaction.id)).length },
-      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, late: this.#late(whole), missing: this.#missing(), paidTwice: findPaidTwice(this.#transactions.map((r) => r.transaction)).map((p) => p.message),
+      toPay: { count: whole.length, cents: whole.reduce((sum, e) => sum + (e.openCents ?? 0), 0), names: whole.map(owed), rests: rests.map(owed), untraced: untraced.map(([name, all]) => `${name}${all.length > 1 ? `, ${all.length} Belege` : ''}: ${euro(all.reduce((sum, e) => sum + (e.openCents ?? 0), 0))}`) }, late: this.#late(whole), missing: this.#missing(), paidTwice: findPaidTwice(this.#marked()).map((p) => p.message),
     };
   }
 
@@ -814,7 +817,7 @@ export class Workbench {
 
   /** Zu jeder der beiden Zahlungen die Frage, ob eine zu viel ist. */
   #paidTwice(): Map<string, string> {
-    return new Map(findPaidTwice(this.#transactions.map((r) => r.transaction)).flatMap((p) => p.ids.map((id) => [id, p.message] as const)));
+    return new Map(findPaidTwice(this.#marked()).flatMap((p) => p.ids.map((id) => [id, p.message] as const)));
   }
 
   /** Ohne Zuordnung in Lexware und auch nicht von jemand anderem gebucht. */
@@ -823,10 +826,29 @@ export class Workbench {
     return this.#transactions.filter(({ transaction: { id, state } }) => state !== 'assigned' && !remarks.get(id)?.settled);
   }
 
+  /** Alle Umsätze, mit dem Vermerk, welche jemand anders gebucht hat. Weggelassen werden sie nicht, sonst stimmte die Zeitspanne nicht, aus der er Umsätze kennt. */
+  #marked(): (Transaction & { settled?: true })[] {
+    const remarks = this.#remarks.all();
+    return this.#transactions.map(({ transaction: t }) => (t.state !== 'assigned' && remarks.get(t.id)?.settled ? { ...t, settled: true as const } : t));
+  }
+
+  /** Der Umsatz, wenn er ihn buchen darf. Abgehaktes stünde sonst zweimal in den Büchern. */
+  #bookable(id: string): Payment {
+    const row = this.#payment(id);
+    if (row.transaction.state !== 'assigned' && this.#remarks.all().get(id)?.settled) throw new Refused('settled', bookedElsewhere);
+    return row;
+  }
+
   /** Merkt sich, was der Nutzer zu diesen Zahlungen sagt. In Lexware ändert sich nichts. Ohne `remark` ist die Notiz weg und die Zahlung wieder offen. */
-  remarkPayments(ids: string[], remark?: Remark): void {
-    for (const id of ids) if (remark) this.#remarks.put(id, remark); else this.#remarks.remove(id);
-    this.#tools.live.send({ type: 'changed', what: ['transactions', 'overview'] });
+  async remarkPayments(rows: { id: string; remark?: Remark }[]): Promise<void> {
+    const before = this.#openPayments().length;
+    for (const { id, remark } of rows) if (remark) this.#remarks.put(id, remark); else this.#remarks.remove(id);
+    const tell = () => { this.#tools.live.send({ type: 'changed', what: ['transactions', 'overview', 'reports'] }); };
+    tell();
+    // Welcher Beleg zu einer offenen Zahlung passt, hängt auch davon ab, was abgehakt ist.
+    if (this.#openPayments().length === before) return;
+    await this.#safely(() => this.#afterwards(() => this.#rematch()));
+    tell();
   }
 
   transactions(): TransactionRow[] {
@@ -876,9 +898,10 @@ export class Workbench {
       const row = this.#transactions.find((r) => r.transaction.id === id);
       if (!row || !this.#confirmable(row.transaction, row.match)) throw new Refused('settled', 'Hier gibt es nichts mehr zu bestätigen.');
       if (row.match?.message !== shown) throw new Refused('changed', 'Zu diesem Umsatz passt inzwischen etwas anderes. Sieh ihn dir bitte noch einmal an.');
+      this.#bookable(id);
       const page = await this.#openToWrite();
       // Eine Umbuchung geht erst auf, wenn beide Seiten gebucht sind. Ein Ja gilt für beide.
-      if ('partner' in row.match) return await this.#bookSides(page, [id, row.match.partner], unasked(row.match.message));
+      if ('partner' in row.match) return await this.#bookSides(page, this.#toBook([id, row.match.partner]), unasked(row.match.message));
       const { outcome, detail } = await this.#link(page, row, 'user');
       if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht erledigt')}: ${detail}`);
     }));
@@ -943,13 +966,14 @@ export class Workbench {
 
   /** Welcher Umsatz gemeint ist, wenn ein Teil davon privat sein soll. Beträge ohne Vorzeichen. */
   splittable(amounts: number[], fits: (line: BankLine) => boolean): { id: string; partCents: number; wholeCents: number; line: BankLine; /** Warum es so nicht geht. */ no?: string }[] {
+    const remarks = this.#remarks.all();
     return this.#transactions.flatMap(({ transaction: t, match }) => {
       const wholeCents = Math.abs(restCents(t));
       // „Von den 100 € sind 15 € privat“ nennt auch den ganzen Betrag.
       const parts = amounts.length > 1 ? amounts.filter((a) => a !== Math.abs(t.cents) && a !== wholeCents) : amounts;
       const [partCents] = parts;
       if (t.state === 'assigned' || t.cents >= 0 || !fits(t) || parts.length !== 1 || partCents === undefined || partCents > wholeCents) return [];
-      const no = t.state === 'suggested' ? 'Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann teile ich ihn auf.'
+      const no = remarks.get(t.id)?.settled ? bookedElsewhere : t.state === 'suggested' ? 'Lexware schlägt für diesen Umsatz selbst etwas vor. Lehne es dort erst ab, dann teile ich ihn auf.'
         : match?.kind === 'vouchers' ? `Dazu passt schon ein Beleg: ${match.message} Steckt der Teil auf dem Beleg, teile bitte den Beleg in Lexware auf.` : undefined;
       return [{ id: t.id, partCents, wholeCents, line: t, ...(no ? { no } : {}) }];
     });
@@ -1022,7 +1046,7 @@ export class Workbench {
         const page = await this.#openToWrite();
         for (const id of ids.filter((i) => !done.has(i))) {
           live.mayContinue();
-          const row = this.#payment(id);
+          const row = this.#bookable(id);
           const { transaction, match } = row;
           if (transaction.cents > 0 && wanted !== privateAccount) throw new Refused('changed', `${transaction.name} vom ${german(transaction.date)} ist ein Eingang. Ohne Beleg buche ich davon nur Privates.`);
           const category = transaction.cents > 0 ? privateCash.in : wanted;
@@ -1041,11 +1065,17 @@ export class Workbench {
     return { done: done.size };
   }
 
+  /** Was davon noch zu buchen ist. Die andere Seite einer Umbuchung kann längst gebucht sein, auch von jemand anderem. */
+  #toBook(ids: string[]): string[] {
+    const open = new Set(this.#openPayments().map((r) => r.transaction.id));
+    return ids.filter((id) => open.has(id));
+  }
+
   async #bookSides(page: Page, ids: string[], reason: string): Promise<void> {
     const { live, logbook } = this.#tools;
     let booked = '';
     for (const id of ids) {
-      const row = this.#payment(id), { transaction } = row;
+      const row = this.#bookable(id), { transaction } = row;
       if (transaction.state === 'assigned') continue;
       live.mayContinue();
       const { outcome, detail } = await live.step('browser', `Ich buche ${transaction.name} vom ${german(transaction.date)} als ${transitAccount}.`, () => assignCategory(page, logbook, { transaction, category: transitAccount, reason, trigger: { kind: 'user', device: 'desktop' } }));
@@ -1067,7 +1097,7 @@ export class Workbench {
       const lines = (other ? [t, other] : [t]).sort((a, b) => a.cents - b.cents);
       if (!lines.some(fits)) return [];
       for (const { id } of lines) seen.add(id);
-      return [{ ids: lines.filter((l) => l.state !== 'assigned').map((l) => l.id), lines, ...(other ? {} : taken(match)) }];
+      return [{ ids: this.#toBook(lines.map((l) => l.id)), lines, ...(other ? {} : taken(match)) }];
     });
   }
 
@@ -1104,7 +1134,7 @@ export class Workbench {
       await this.#safely(() => this.#atTransaction(async () => {
         const page = await this.#openToWrite();
         for (const ids of transfers.slice(done)) {
-          const { transaction } = this.#payment(ids[0]!);
+          const { transaction } = this.#bookable(ids[0]!);
           if (enter && transaction.state !== 'assigned' && !inCash.has(ids)) {
             const { date } = transaction, cents = -transaction.cents;
             const there = await live.step('browser', 'Ich sehe im Kassenbuch nach.', () => readCash(page));
@@ -1129,7 +1159,8 @@ export class Workbench {
   async planReturn(kind: ReturnKind, amounts: number[], fits: (line: BankLine) => boolean): Promise<Exclude<ReturnFound<Transaction>, { plan: unknown }> | { plan: ReturnPlan<Transaction>; /** Was vorher zu lösen ist. */ was: string[]; /** Die Zahlung selbst ist schon richtig gebucht, nur die Rückzahlung fehlt. */ onlyBack: boolean }> {
     const found = planReturn({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, matched: new Set(this.#transactions.flatMap((r) => (r.match?.kind === 'vouchers' ? [r.transaction.id] : []))), kind, amounts, fits });
     if (!('plan' in found)) return found;
-    const { plan } = found, { first, back } = plan;
+    const { plan } = found, { first, back } = plan, marked = this.#marked();
+    if ([first, back].some((t) => t && marked.some((m) => m.id === t.id && m.settled))) return { no: bookedElsewhere };
     if (first.state !== 'assigned') return { plan, was: [], onlyBack: false };
     const was = await this.viewAssigned(first.id);
     if (alreadyPassed(was, plan)) return { plan, was: [], onlyBack: true };
@@ -1143,7 +1174,7 @@ export class Workbench {
     const { live, logbook, api } = this.#tools;
     const trigger = { kind: 'user', device: 'desktop' } as const, reason = 'Du hast gesagt, dass dieses Geld zurückging oder zu viel war.';
     await this.#safely(() => this.#atTransaction(async () => {
-      for (const t of [first, ...(back ? [back] : [])]) if (!isDeepStrictEqual(this.#payment(t.id).transaction, t)) throw new Refused('changed', 'Diese Umsätze haben sich inzwischen geändert. Sag es mir bitte noch einmal.');
+      for (const t of [first, ...(back ? [back] : [])]) if (!isDeepStrictEqual(this.#bookable(t.id).transaction, t)) throw new Refused('changed', 'Diese Umsätze haben sich inzwischen geändert. Sag es mir bitte noch einmal.');
       let done = '';
       const must = ({ outcome, detail }: Assigned, what: string) => {
         if (outcome !== 'done') throw new Refused('notBooked', `${done}${missed(outcome, 'Nicht gebucht')}: ${detail}`);
@@ -1183,14 +1214,17 @@ export class Workbench {
     }));
   }
 
-  planPayout(wanted: Omit<Parameters<typeof planPayout<Transaction>>[0], 'all' | 'entries'>): PayoutFound<Transaction> { return planPayout({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, ...wanted }); }
+  planPayout(wanted: Omit<Parameters<typeof planPayout<Transaction>>[0], 'all' | 'entries'>): PayoutFound<Transaction> {
+    const found = planPayout({ all: this.#transactions.map((r) => r.transaction), entries: this.#entries, ...wanted }), payout = 'plan' in found ? found.plan.payout : 'payout' in found ? found.payout : undefined;
+    return payout && this.#marked().some((m) => m.id === payout.id && m.settled) ? { no: bookedElsewhere } : found;
+  }
 
   /** Ordnet eine Sammelauszahlung allen Belegen auf einmal zu, so wie der Nutzer es gesehen und bestätigt hat. */
   async bookPayout({ payout, entries, feeCents }: PayoutPlan<Transaction>, tax: FeeTax): Promise<void> {
     this.#mustMayWrite();
     const { live, logbook, api } = this.#tools;
     await this.#safely(() => this.#atTransaction(async () => {
-      if (!isDeepStrictEqual(this.#payment(payout.id).transaction, payout)) throw new Refused('changed', 'Die Auszahlung hat sich inzwischen geändert. Sag es mir bitte noch einmal.');
+      if (!isDeepStrictEqual(this.#bookable(payout.id).transaction, payout)) throw new Refused('changed', 'Die Auszahlung hat sich inzwischen geändert. Sag es mir bitte noch einmal.');
       const page = await this.#openToWrite();
       const reason = `Du hast gesagt, dass diese Belege in der Auszahlung stecken.${feeCents > 0 ? ` ${euro(feeCents)} hat der Anbieter als Gebühr einbehalten, ${tax === 'with' ? 'mit' : 'ohne'} Steuer.` : ''}`;
       try {
@@ -1446,6 +1480,7 @@ export class Workbench {
   planLink(id: string, voucherIds: string[], discount = false): LinkPlan | { no: string } {
     const { transaction } = this.#payment(id), cents = restCents(transaction), paid = Math.abs(cents);
     if (transaction.state === 'assigned') return { no: 'Diese Zahlung ist schon zugeordnet. Soll sie zu einem anderen Beleg, löse ich zuerst die Zuordnung.' };
+    if (this.#remarks.all().get(id)?.settled) return { no: bookedElsewhere };
     const ids = [...new Set(voucherIds)], one = ids.length === 1;
     let open = 0, billed = false, credited = false;
     for (const voucherId of ids) {
@@ -1501,6 +1536,9 @@ export class Workbench {
       if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht gelöst')}: ${detail}`);
       const { openCents: _, ...line } = transaction;
       row.transaction = { ...line, state: 'open' };
+      // „Wieder offen“ gilt dann auch hier, selbst wenn er sie früher abgehakt hatte.
+      const remark = this.#remarks.all().get(id);
+      if (remark?.settled) { if (remark.text) this.#remarks.put(id, { ...remark, settled: false }); else this.#remarks.remove(id); }
       // Die Belege warten jetzt wieder auf eine Zahlung.
       await this.#afterwards(() => this.#reload());
     }));
@@ -1884,7 +1922,7 @@ export class Workbench {
       ...(reminded.has(entry.id) ? { reminder: 'done' as const } : entry.type === 'invoice' && daysOverdue > 0 && this.stage !== 'read' ? { reminder: 'possible' as const } : {}),
     })));
     const months = [...new Set(this.#entries.flatMap((e) => (e.date ? [e.date.slice(0, 7)] : [])))].filter((m) => countedInMonth(this.#entries, m).length > 0).sort().reverse();
-    const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: [...this.#outdated(this.#month), ...monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), this.#month.month, this.#tools.today(), this.#month.cash)] };
+    const month = this.#month && { ...monthReport(this.#month.entries, this.#month.month, this.#month.taxes, this.#taxShare), ...(this.#taxShare === undefined ? {} : { incomeTaxPercent: this.#taxShare }), todos: [...this.#outdated(this.#month), ...monthTodos(this.#entries, this.#marked(), this.#month.month, this.#tools.today(), this.#month.cash)] };
     return { invoices, months, outlook: this.outlook(), ...(month ? { month } : {}), ...(this.#findings ? { findings: this.#findings.map(({ kind, ids, message }) => ({ id: `${kind}:${ids.join()}`, kind, message, ...this.#toShow(kind === 'contacts' ? [] : ids) })) } : {}), ...(this.#binder ? { binder: this.#binder } : {}), ...(this.#export ? { export: this.#export } : {}) };
   }
 
@@ -1903,7 +1941,7 @@ export class Workbench {
   handover(month: string): { count: number; todos: MonthTodo[]; /** Der letzte Export desselben Monats. `unclear`: Ob er fertig wurde, weiß Belegritter nicht. */ earlier?: { at: string; unclear: boolean } } {
     if (this.#tools.practice) throw new Refused('practice', 'Einen Export für die Steuerkanzlei gibt es im Übungsbetrieb nicht, denn hier ist alles erfunden.');
     const earlier = this.#tools.logbook.exports().findLast((e) => e.month === month && e.outcome !== 'failed');
-    return { count: countedInMonth(this.#entries, month).length, todos: monthTodos(this.#entries, this.#transactions.map((r) => r.transaction), month, this.#tools.today()), ...(earlier ? { earlier: { at: earlier.at, unclear: earlier.outcome !== 'done' } } : {}) };
+    return { count: countedInMonth(this.#entries, month).length, todos: monthTodos(this.#entries, this.#marked(), month, this.#tools.today()), ...(earlier ? { earlier: { at: earlier.at, unclear: earlier.outcome !== 'done' } } : {}) };
   }
 
   #received(invoice: Entry): { receivedCents?: number } {
@@ -2563,7 +2601,7 @@ export class Workbench {
       const now = this.#entries;
       return { entries: now, taxes: await this.#readTaxes(months.flatMap((m) => countedInMonth(now, m))), cash: await this.#cashFor(months) };
     });
-    const transactions = this.#transactions.map((r) => r.transaction);
+    const transactions = this.#marked();
     const reports = months.map((m) => monthReport(entries, m, taxes));
     const sum = (of: (r: (typeof reports)[number]) => number) => reports.reduce((s, r) => s + of(r), 0);
     const todos = months.flatMap((m) => monthTodos(entries, transactions, m, this.#tools.today(), cash).map((t) => ({ ...t, message: months.length === 1 ? t.message : `${monthLabel(m)}: ${t.message}` })));
@@ -2930,7 +2968,7 @@ export class Workbench {
     live.mayContinue();
     this.#entries = await catchUp(api, (await readEntries(api)).filter((e) => !this.#deleted.has(e.id)), (id) => this.#receipts.get(id)?.state === 'booked');
     await this.#matchTransactions(all);
-    live.note('local', `${oneOrMany(all.length, 'Ein Umsatz', 'Umsätze')} gelesen, ${all.filter((t) => t.state !== 'assigned').length} ohne Zuordnung.`);
+    live.note('local', `${oneOrMany(all.length, 'Ein Umsatz', 'Umsätze')} gelesen, ${this.#openPayments().length} ohne Zuordnung.`);
     return page;
   }
 
@@ -2951,7 +2989,7 @@ export class Workbench {
     for (const e of this.#tools.logbook.list()) if ('invoiceId' in e && e.outcome === 'done' && e.feeCents) fees.set(e.invoiceId, [...(fees.get(e.invoiceId) ?? []), e.feeCents]);
     const entries = (await payables(this.#entries, texts, this.#company, this.#tools.rate ?? inEuro)).map((e) => (fees.has(e.id) ? { ...e, dunningFees: fees.get(e.id)! } : e));
     const left = this.#left();
-    const assigned = assignPayments(lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked').map((e) => ({ ...e, aside: left.has(e.id) })));
+    const remarks = this.#remarks.all(), assigned = assignAround((line) => remarks.get(line.id)?.settled === true, lines, entries, this.#entries.filter((e) => e.status === 'unchecked' && this.#receipts.get(e.id)?.state !== 'booked').map((e) => ({ ...e, aside: left.has(e.id) })));
     const found = markManual(assigned, entries);
     const ruled = this.noPrivate ? found : applyPrivateRules(lines, found, this.#tools.rules.list());
     this.#tools.note?.('match', { lines: lines.map((line, i) => ({ line, found: found[i], ruled: ruled[i] })), candidates: entries });

@@ -33,7 +33,7 @@ function workdays(month: string, until: string): number {
 
 /** `lines` sind die gelesenen Umsätze; ohne sie ist unbekannt, wo ein Beleg fehlt, und das steht dann da. */
 /** `cash` ist das gelesene Kassenbuch. */
-export function monthTodos(entries: Entry[], lines: (BankLine & { state: string; account?: string })[], month: string, today: string, cash?: readonly BankLine[]): MonthTodo[] {
+export function monthTodos(entries: Entry[], lines: (BankLine & { state: string; account?: string; /** Jemand anders hat ihn gebucht. */ settled?: true })[], month: string, today: string, cash?: readonly BankLine[]): MonthTodo[] {
   const todos: MonthTodo[] = [];
   const add = (kind: MonthTodo['kind'], message: string, items: string[] = []) => { todos.push({ kind, message, items }); };
   const label = (e: Entry) => [e.name || 'Ohne Namen', e.number].filter(Boolean).join(', ');
@@ -71,7 +71,7 @@ export function monthTodos(entries: Entry[], lines: (BankLine & { state: string;
   if (firstDay !== undefined && firstDay > `${month}-01`) add('unread', `Umsätze kenne ich erst ab dem ${german(firstDay)}. Was davor war, konnte ich nicht vergleichen.`);
   const ends = accounts.length > 0 ? accounts : lines.length > 0 ? [{ name: '', days: lines.map((l) => l.date).sort() }] : [];
   for (const { name, days } of ends) if (over && days.at(-1)! < shiftDay(`${shiftMonth(month, 1)}-01`, -1)) add('unread', `Der jüngste Umsatz${at(name)}, den ich kenne, ist vom ${german(days.at(-1)!)}. Hol die Umsätze noch einmal, falls danach etwas dazukam.`);
-  const open = lines.filter((l) => l.date.startsWith(month) && l.state !== 'assigned');
+  const open = lines.filter((l) => l.date.startsWith(month) && l.state !== 'assigned' && !l.settled);
   if (open.length > 0) add('open', `${count(open.length, 'Umsatz hat', 'Umsätze haben')} noch keinen Beleg und keine Kategorie.`, open.map((l) => `${l.name || l.purpose}, ${german(l.date)}`));
 
   if (over) {

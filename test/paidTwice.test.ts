@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findPaidTwice } from '../src/core/paidTwice.ts';
 
-const pay = (id: string, date: string, cents = -184627, more: { name?: string; purpose?: string; state?: string } = {}) => ({ id, date, cents, name: 'Mira Kamm', purpose: 'Gehalt', state: 'open', ...more });
+const pay = (id: string, date: string, cents = -184627, more: { name?: string; purpose?: string; state?: string; settled?: true } = {}) => ({ id, date, cents, name: 'Mira Kamm', purpose: 'Gehalt', state: 'open', ...more });
 
 test('zweimal derselbe Betrag an denselben Empfänger in kurzem Abstand fällt auf', () => {
   const [found, ...more] = findPaidTwice([pay('b', '2026-12-24'), pay('a', '2026-12-10'), pay('c', '2026-12-10', -184627, { name: 'Jule Borste' })]);
@@ -18,5 +18,6 @@ test('was regelmäßig, klein, geklärt oder eine andere Rechnung ist, fällt ni
   assert.deepEqual(findPaidTwice([pay('a', '2026-12-10', -1500), pay('b', '2026-12-11', -1500)]), []);
   assert.deepEqual(findPaidTwice([pay('a', '2026-12-10', 184627), pay('b', '2026-12-11', 184627)]), [], 'Eingänge');
   assert.deepEqual(findPaidTwice([pay('a', '2026-12-10', -184627, { state: 'assigned' }), pay('b', '2026-12-11', -184627, { state: 'assigned' })]), []);
+  assert.deepEqual(findPaidTwice([pay('a', '2026-12-10', -184627, { settled: true }), pay('b', '2026-12-11', -184627, { state: 'assigned' })]), [], 'eine hat jemand anders gebucht');
   assert.deepEqual(findPaidTwice([pay('a', '2026-12-10', -184627, { purpose: 'HZ-34' }), pay('b', '2026-12-11', -184627, { purpose: 'HZ-35' })]), []);
 });

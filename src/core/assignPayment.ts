@@ -285,3 +285,16 @@ function onlyCombination(entries: Payable[], fitting: (chosen: Payable[]) => boo
   }
   return found;
 }
+
+/**
+ * Wie `assignPayments`, wenn einige Zahlungen schon jemand anders gebucht hat. Derselbe Beleg kann zu so einer und zu einer offenen passen.
+ * Die schon gebuchte nimmt ihn der offenen dann nicht weg, aber sicher ist es auch nicht.
+ */
+export function assignAround<L extends BankLine>(elsewhere: (line: L) => boolean, lines: L[], entries: Payable[], unchecked: Unbooked[] = []): Assignment[] {
+  const found = assignPayments(lines, entries, unchecked), held = new Set<string>(), taken = new Set<string>();
+  for (const [i, a] of found.entries()) if (a.kind === 'vouchers') for (const id of a.ids) (elsewhere(lines[i]!) ? held : taken).add(id);
+  const without = lines.flatMap((line, at) => (found[at]!.kind === 'none' && !elsewhere(line) ? [{ line, at }] : [])), spare = entries.filter((e) => held.has(e.id) && !taken.has(e.id));
+  if (spare.length === 0) return found;
+  for (const [i, a] of assignPayments(without.map((w) => w.line), spare).entries()) if (a.kind === 'vouchers') found[without[i]!.at] = { ...a, sure: false, message: `Dieser Beleg passt auch zu einer Zahlung, die du abgehakt hast. ${a.message}` };
+  return found;
+}

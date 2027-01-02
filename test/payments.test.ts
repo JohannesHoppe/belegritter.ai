@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignPayments, careful, markManual, returnedFor, type Payable } from '../src/core/assignPayment.ts';
+import { assignAround, assignPayments, careful, markManual, returnedFor, type Payable } from '../src/core/assignPayment.ts';
 import { parseBankCsv, parseBankLine, toBankCsv } from '../src/core/bankFile.ts';
 import type { Entry } from '../src/core/books.ts';
 import { applyPrivateRules } from '../src/core/privatePayments.ts';
@@ -42,6 +42,17 @@ test('E1 bis E5: Zahlung zu Beleg, zwei Belege, Skonto, ohne Beleg, Eingang', ()
     [['T77-8'], true, undefined], [['T77-9', 'T77-10'], true, undefined], [['2026-1107'], false, 428], 'none', 'none', [['RE0003'], true, undefined],
   ]);
   assert.match(results[2]!.message, /Es fehlen 4,28 €, vermutlich Skonto/);
+});
+
+test('eine schon woanders gebuchte Zahlung nimmt der offenen ihren Beleg nicht weg, sicher ist es dann aber auch nicht', () => {
+  const both = [line('29.10.2026;Turmfunk GmbH;Rechnung T-1;-49,99'), line('29.11.2026;Turmfunk GmbH;Rechnung T-1;-49,99')], bill = [entry('T-1', 'Turmfunk GmbH', 4999, { date: '2026-10-20' })];
+  const taken = assignPayments(both, bill).map((a) => a.kind), at = taken.indexOf('vouchers'), other = 1 - at;
+  assert.deepEqual([...taken].sort(), ['none', 'vouchers']);
+  const found = assignAround((l) => l === both[at], both, bill)[other]!;
+  assert.ok(found.kind === 'vouchers' && !found.sure);
+  assert.match(found.message, /^Dieser Beleg passt auch zu einer Zahlung, die du abgehakt hast\./);
+  assert.deepEqual(assignAround(() => false, both, bill), assignPayments(both, bill));
+  assert.equal(assignAround((l) => l === both[other], both, bill)[other]!.kind, 'none', 'zwei offene teilen sich keinen');
 });
 
 test('geraten wird nicht', () => {

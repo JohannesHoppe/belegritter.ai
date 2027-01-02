@@ -1108,7 +1108,7 @@ export class Chat {
       const remarks = new Map(workbench.transactions().map((t) => [t.id, [t.settled && 'abgehakt, von jemand anderem gebucht', t.remark && `Notiz: ${t.remark}`]]));
       known = lines.map((t) => [t.name, german(t.date), euro(t.cents), t.purpose, ...remarks.get(t.id) ?? []].filter(Boolean).join(', '));
       const [only] = lines;
-      if (only && lines.length === 1 && this.#watched && isDeposit(only) && workbench.transactions().some((l) => l.id === only.id && l.state !== 'assigned')) known.push(await this.#fromTill(only));
+      if (only && lines.length === 1 && this.#watched && isDeposit(only) && workbench.transactions().some((l) => l.id === only.id && l.state !== 'assigned' && !l.settled)) known.push(await this.#fromTill(only));
     } else {
       await workbench.freshen();
       const numbered = number ? workbench.documentsLike((e) => !!e.number && containsName(e.number, number)) : [];
@@ -1338,8 +1338,8 @@ export class Chat {
     if (workbench.transactions().length === 0) {
       if (!await this.#readPayments()) return;
     }
-    const found = workbench.transactions().filter((line) => fits(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents)))), open = found.filter((l) => l.state !== 'assigned');
-    const [only = found[0]] = open;
+    const found = workbench.transactions().filter((line) => fits(line) && (amounts.length === 0 || amounts.includes(Math.abs(line.cents)))), open = found.filter((l) => l.state !== 'assigned' && !l.settled);
+    const [only = found.find((l) => l.settled) ?? found[0]] = open;
     if (!only) return this.#lack('none', { text: `Ich finde keine Zahlung${name ? ` von oder an „${name}“` : ''}, die dazu passt.`, page: 'transactions' });
     if (open.length > 1) return this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(open.map((l) => `${l.name}, ${german(l.date)}: ${euro(l.cents)}`)) });
     await workbench.freshen();
@@ -1355,7 +1355,7 @@ export class Chat {
     const ids = vouchers.map((v) => v.id), one = ids.length === 1, plan = workbench.planLink(only.id, ids, discount === true), show = vouchers.map((v): Viewable => ({ kind: 'document', id: v.id, label: documentLabel(v) }));
     if ('no' in plan) return this.#say({ text: plan.no, show });
     const { leftCents, discountCents, overCents, maybeDiscount } = plan;
-    const alsoNamed = one ? workbench.transactions().filter((l) => l.id !== only.id && l.state !== 'assigned' && l.cents < 0 === only.cents < 0 && l.purpose.includes(numbers[0]!)) : [];
+    const alsoNamed = one ? workbench.transactions().filter((l) => l.id !== only.id && l.state !== 'assigned' && !l.settled && l.cents < 0 === only.cents < 0 && l.purpose.includes(numbers[0]!)) : [];
     const items = [
       ...(one ? [] : vouchers.map((v) => `${documentLabel(v)}, ${v.type.endsWith('creditnote') ? 'abgezogen' : 'offen'} ${euro(v.openCents ?? 0)}`)),
       ...(maybeDiscount ? [`Die fehlenden ${euro(leftCents)} können Skonto sein. Dann sag Nein und schreib mir „Das ist Skonto“, damit der Beleg ganz bezahlt ist.`] : []),
@@ -1388,16 +1388,17 @@ export class Chat {
     const { workbench } = this.#tools, fits = meant(which);
     if (!back && !settled && text === '') return this.#lack('missing', { text: 'Was soll ich mir zu der Zahlung merken?' });
     if (workbench.transactions().length === 0 && !await this.#readPayments()) return;
-    const found = workbench.transactions().filter((l) => (id === undefined ? fits(l) && (until === undefined || l.date <= until) && (amounts.length === 0 || amounts.includes(Math.abs(l.cents))) : l.id === id) && (back ? l.settled ?? l.remark !== undefined : l.state !== 'assigned' && !(settled && l.settled)));
+    const all = workbench.transactions().filter((l) => (id === undefined ? fits(l) && (until === undefined || l.date <= until) && (amounts.length === 0 || amounts.includes(Math.abs(l.cents))) : l.id === id) && (back ? l.settled ?? l.remark !== undefined : l.state !== 'assigned' && !(settled && l.settled)));
+    // Was wieder offen sein soll, war abgehakt. Nur wenn nichts abgehakt ist, geht es um die Notiz selbst.
+    const reopens = back && all.some((l) => l.settled), found = reopens ? all.filter((l) => l.settled) : all;
     const rows = found.map((l) => `${l.name || l.purpose}, ${german(l.date)}: ${euro(l.cents)}`);
     if (rows.length === 0) return this.#lack('none', { text: back ? 'Dazu finde ich keine Zahlung mit einer Notiz.' : 'Dazu finde ich keine offene Zahlung.', page: 'transactions' });
     if (rows.length > 1 && until === undefined) return this.#lack('several', { text: 'Welche Zahlung meinst du? Sag es mir bitte noch einmal mit Name, Tag und Betrag.', items: cut(rows) });
-    if (back) workbench.remarkPayments(found.map((l) => l.id));
-    // Eine Notiz macht Abgehaktes nicht wieder offen, und Abhaken löscht keine Notiz.
-    else for (const l of found) workbench.remarkPayments([l.id], { text: text || (l.remark ?? ''), settled: settled ?? l.settled ?? false });
+    // Eine Notiz macht Abgehaktes nicht wieder offen, und weder Abhaken noch Öffnen löscht eine Notiz.
+    await workbench.remarkPayments(found.map((l) => ({ id: l.id, ...(back ? (reopens && l.remark ? { remark: { text: l.remark, settled: false } } : {}) : { remark: { text: text || (l.remark ?? ''), settled: settled ?? l.settled ?? false } }) })));
     const one = rows.length === 1, these = one ? 'Diese Zahlung' : `Diese ${rows.length} Zahlungen`;
     this.#say({
-      text: back ? `${these} ${one ? 'ist' : 'sind'} wieder offen.` : settled ? `Abgehakt: ${these} ${one ? 'zählt' : 'zählen'} nicht mehr als offen, und ich buche dazu nichts. In Lexware ${one ? 'bleibt sie' : 'bleiben sie'}, wie ${one ? 'sie ist' : 'sie sind'}.` : `Das steht jetzt an ${one ? 'dieser Zahlung' : 'diesen Zahlungen'}: „${text.replace(/\.$/, '')}“. Zugeordnet oder erledigt ist damit noch nichts.`,
+      text: reopens ? `${these} ${one ? 'ist' : 'sind'} wieder offen.${found.some((l) => l.remark) ? ' Was du dazu notiert hast, bleibt stehen.' : ''}` : back ? `Die Notiz ${one ? 'an dieser Zahlung' : 'an diesen Zahlungen'} ist weg.` : settled ? `Abgehakt: ${these} ${one ? 'zählt' : 'zählen'} nicht mehr als offen, und ich buche dazu nichts. In Lexware ${one ? 'bleibt sie' : 'bleiben sie'}, wie ${one ? 'sie ist' : 'sie sind'}.` : `Das steht jetzt an ${one ? 'dieser Zahlung' : 'diesen Zahlungen'}: „${text.replace(/\.$/, '')}“. Zugeordnet oder erledigt ist damit noch nichts.`,
       items: cut(rows), page: 'transactions',
     });
   }
@@ -1810,7 +1811,7 @@ export class Chat {
     this.#ask({
       text: to ? `Soll ich die Umbuchung über ${sum} von „${from.account}“ auf „${to.account}“ buchen? ${only.ids.length === 2 ? '' : 'Eine Seite ist schon zugeordnet, ich buche die andere. '}Das Geld wechselt nur das Konto, Einnahme oder Ausgabe ist das nicht. In Lexware heißt die Kategorie „Geldtransit“.`
         : `Soll ich ${sum} als Umbuchung buchen? Die andere Seite finde ich auf keinem deiner Konten in Lexware. Leg das zweite Konto dort am besten auch an, sonst gilt der Betrag weiter als unterwegs („Geldtransit“). War es dein privates Konto, sag Nein, denn dann ist es privat.`,
-      items: only.lines.map(line), yes: 'Umbuchung buchen',
+      items: only.lines.map((l) => `${line(l)}${only.ids.includes(l.id) ? '' : ', ist schon gebucht'}`), yes: 'Umbuchung buchen',
     }, { kind: 'transit', transfers, enter: false });
   }
 

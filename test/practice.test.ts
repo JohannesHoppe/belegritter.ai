@@ -98,18 +98,24 @@ test('eine Zahlung, die jemand anders gebucht hat, zählt nicht mehr als offen, 
   await workbench.begin({ job: 'readTransactions' });
   const open = workbench.overview().open.transactions, rows = () => workbench.transactions().filter((l) => l.state !== 'assigned');
   const sure = rows().find((l) => l.match?.sure)!, other = rows().find((l) => l.cents < 0 && !l.match?.sure)!;
-  workbench.remarkPayments([sure.id, other.id], { text: 'Hat die Kanzlei gebucht', settled: true });
+  const remark = { text: 'Hat die Kanzlei gebucht', settled: true };
+  await workbench.remarkPayments([{ id: sure.id, remark }, { id: other.id, remark }]);
   assert.equal(workbench.overview().open.transactions, open - 2);
   const settled = rows().find((l) => l.id === other.id)!;
   assert.deepEqual([settled.settled, settled.remark, settled.match, settled.mayBePrivate, settled.missing], [true, 'Hat die Kanzlei gebucht', undefined, undefined, undefined]);
   assert.ok(!workbench.withoutReceipt(() => true).some((l) => l.id === other.id));
   await workbench.begin({ job: 'linkTransactions' });
   assert.equal(workbench.transactions().find((l) => l.id === sure.id)!.state, 'open');
-  workbench.remarkPayments([sure.id], undefined);
+  // Auch wer sie beim Namen nennt, bekommt sie nicht ein zweites Mal gebucht.
+  assert.match((await workbench.bookTogether([other.id], 'Porto')).problem ?? '', /abgehakt/);
+  assert.match(workbench.splittable([100], (l) => l.name === other.name && l.cents === other.cents)[0]?.no ?? '', /abgehakt/);
+  const [bill] = workbench.documentsLike((e) => e.type === 'purchaseinvoice' && !!e.openCents), plan = workbench.planLink(other.id, [bill!.id]);
+  assert.match('no' in plan ? plan.no : '', /abgehakt/);
+  await workbench.remarkPayments([{ id: sure.id }]);
   await workbench.begin({ job: 'linkTransactions' });
   const linked = workbench.log().find((e) => e.payment === sure.id);
   assert.ok(linked, 'im Logbuch steht die Zahlung, damit sie sich dort lösen lässt');
-  workbench.remarkPayments([other.id], { text: 'Wartet auf die Gebührenrechnung', settled: false });
+  await workbench.remarkPayments([{ id: other.id, remark: { text: 'Wartet auf die Gebührenrechnung', settled: false } }]);
   const noted = rows().find((l) => l.id === other.id)!;
   assert.deepEqual([noted.settled, noted.remark], [undefined, 'Wartet auf die Gebührenrechnung']);
   assert.ok(noted.match, 'eine bloße Notiz ändert nichts daran, dass sie offen ist');
