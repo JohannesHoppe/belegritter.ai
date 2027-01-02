@@ -133,4 +133,19 @@ describe('Ansicht im Großen', () => {
     await vi.waitFor(() => expect(TestBed.inject(MatDialog).openDialogs).toHaveLength(1));
     http.expectNone('/api/documents/u9');
   });
+
+  it('am Handy behauptet das Fenster nicht, ein Umsatz fehle, solange die Liste noch lädt', async () => {
+    const { http, events } = connect('work', [], true);
+    events.send({ type: 'changed', what: ['transactions'] });
+    await TestBed.inject(Viewer).open({ kind: 'transaction', id: 'u9', label: 'Burgbank' });
+    TestBed.tick();
+    expect(document.body.textContent).not.toContain('nicht mehr vor mir');
+    http.expectOne('/api/transactions').flush(null, { status: 502, statusText: '' });
+    TestBed.tick();
+    expect(find('load-error')?.textContent).toContain('Die Umsätze konnten nicht geladen werden.');
+    find('load-error')?.querySelector('button')?.click();
+    http.expectOne('/api/transactions').flush([]);
+    TestBed.tick();
+    expect(document.body.textContent).toContain('nicht mehr vor mir');
+  });
 });

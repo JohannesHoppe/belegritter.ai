@@ -13,12 +13,17 @@ function phone(everyMs: number) {
   return { got, events, send, end };
 }
 
-test('viele kleine Schritte kommen zusammengefasst an, der letzte immer', async () => {
+test('viele kleine Schritte kommen zusammengefasst an, der letzte immer', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let clock = 1000;
+  t.mock.method(performance, 'now', () => clock);
+  const wait = (ms: number) => { clock += ms; t.mock.timers.tick(ms); };
   const { got, send, end } = phone(60);
   for (let id = 1; id <= 50; id++) send(now([step(id, 'running')]));
   assert.deepEqual(got, [1]);
-  await sleep(120);
+  wait(60);
   assert.deepEqual(got, [1, 50]);
+  wait(60);
   send(now([step(51)]));
   assert.deepEqual(got, [1, 50, 51], 'nach einer Pause geht es gleich hinaus');
   end();
@@ -63,5 +68,15 @@ test('ans Handy gehen die letzten Schritte und alles, was läuft oder scheiterte
   const [event] = events;
   assert.ok(event?.type === 'activity');
   assert.deepEqual([event.activity.steps.length, event.activity.steps[0]!.id, event.activity.steps[1]!.id, event.activity.steps[2]!.id, event.activity.browserOpen], [32, 3, 5, 70, false]);
+  end();
+});
+
+test('was das Handy nicht mehr bekommt, zählt am ältesten gleichen Schritt mit', () => {
+  const { events, send, end } = phone(0), look = (id: number): Step => ({ ...step(id), text: 'Ich sehe mir einen Beleg an.' });
+  send(now([step(0), ...Array.from({ length: 150 }, (_, i) => look(i + 1))]));
+  const [event] = events;
+  assert.ok(event?.type === 'activity');
+  const { steps } = event.activity;
+  assert.deepEqual([steps.length, steps[0]!.more, steps.filter((s) => s.more).length], [30, 120, 1]);
   end();
 });

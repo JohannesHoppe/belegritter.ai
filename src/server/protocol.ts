@@ -329,7 +329,7 @@ export interface FollowUpRow { id: number; day: string; text: string }
 export interface NoteRow { id: number; at: string; text: string }
 
 /** Ein Schritt der Automatisierung, so formuliert, dass der Nutzer ihn versteht. */
-export interface Step { id: number; at: string; /** Zu welcher Aufgabe er gehört. */ work?: Pick<Work, 'id' | 'by' | 'job' | 'title'>; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware, auf diesem Rechner oder bei einem KI-Anbieter im Netz. */ channel: 'browser' | 'api' | 'local' | 'cloud'; text: string; /** Eine Antwort bleibt aus, und er versucht es weiter. */ waits?: true; state: 'running' | 'done' | 'failed' | /** Erledigt, aber der Nutzer muss etwas entscheiden. */ 'asks' }
+export interface Step { id: number; at: string; /** Zu welcher Aufgabe er gehört. */ work?: Pick<Work, 'id' | 'by' | 'job' | 'title'>; /** Wo es geschieht: im Lexware-Fenster, über die Schnittstelle von Lexware, auf diesem Rechner oder bei einem KI-Anbieter im Netz. */ channel: 'browser' | 'api' | 'local' | 'cloud'; text: string; /** So viele gleiche ältere Schritte fehlen hier, weil das Handy nur die letzten bekommt. */ more?: number; /** Eine Antwort bleibt aus, und er versucht es weiter. */ waits?: true; state: 'running' | 'done' | 'failed' | /** Erledigt, aber der Nutzer muss etwas entscheiden. */ 'asks' }
 
 /** Eine Aufgabe, die gerade läuft oder ansteht. In Lexware ist immer nur eine dran, ein Agent denkt daneben. */
 export interface Work {

@@ -30,6 +30,7 @@ const STAYS = 4000;
       [poster]="'clips/' + clip() + '.webp'"
       [src]="'clips/' + clip() + '.mp4'"
       (ended)="leaveSoon()"
+      (error)="talk.close()"
       (loadedmetadata)="read(film)"
     >
       <track kind="captions" srclang="de" default [src]="'clips/' + clip() + '.vtt'" />
@@ -146,12 +147,18 @@ export class KnightClip {
 
   private start(): void {
     clearTimeout(this.leaving);
+    this.line.set('');
     const film = this.film().nativeElement;
     film.currentTime = 0;
     // Lässt ein Browser Ton ohne Klick nicht zu, spricht er stumm weiter. Der Text steht daneben.
     film.play().catch((error: unknown) => {
-      if (!(error instanceof DOMException) || error.name !== 'NotAllowedError' || film.muted)
+      const why = error instanceof DOMException ? error.name : '';
+      // Ein neuer Film oder „Ton an“ hat diesen Beginn nur abgelöst.
+      if (why === 'AbortError') return;
+      if (why !== 'NotAllowedError' || film.muted) {
+        this.talk.close();
         return;
+      }
       this.talk.sound.set(false);
       film.muted = true;
       film.play().catch(() => this.talk.close());

@@ -1,7 +1,9 @@
 import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Books } from '../data/books';
 import { RUNNING, connect, find, get, mount, overviewOf, settle } from '../testing';
 import { UiToast } from '../ui/toast/ui-toast';
 import { KnightClip } from './knight-clip';
@@ -107,6 +109,42 @@ describe('Der Belegritter erklärt einen Bereich', () => {
     expect(find('knight-line')).toBeNull();
   });
 
+  it('nie neben einer Liste, die nicht geladen werden konnte', async () => {
+    const { go, fixture } = await open('/regeln');
+    TestBed.inject(Books).receipts.failed.set(true);
+    await go('/belege');
+    await settle(fixture);
+    expect(find('knight-line')).toBeNull();
+  });
+
+  it('beginnt nicht hinter einem offenen Dialog, sondern danach', async () => {
+    const { go, fixture } = await open('/regeln');
+    const dialog = TestBed.inject(MatDialog).open(Page);
+    await go('/belege');
+    expect(find('knight-line')).toBeNull();
+    dialog.close();
+    await vi.waitFor(async () => {
+      await settle(fixture);
+      expect(find('knight-line')).not.toBeNull();
+    });
+  });
+
+  it('läuft auf „Rückfragen“ weiter, wenn die Übersicht neu lädt', async () => {
+    const { serve, fixture, talk } = await open('/rueckfragen');
+    talk.play();
+    await settle(fixture);
+    serve('overview', { ...overviewOf('work', 0), companyName: 'Neu GmbH' });
+    await settle(fixture);
+    expect(find('knight-line')).not.toBeNull();
+  });
+
+  it('verschwindet, wenn sich der Film nicht abspielen lässt', async () => {
+    const { fixture } = await open();
+    document.querySelector('video')?.dispatchEvent(new Event('error'));
+    await settle(fixture);
+    expect(find('knight-line')).toBeNull();
+  });
+
   it('nicht mehr von selbst, wenn der Nutzer das nicht will', async () => {
     const { click } = await open();
     await click('knight-quiet');
@@ -159,7 +197,7 @@ describe('Der Belegritter erklärt einen Bereich', () => {
   });
 
   it('nicht am Handy', async () => {
-    const { talk } = await open('/', true);
-    expect([talk.area(), talk.clip()]).toEqual([null, null]);
+    await open('/', true);
+    expect(find('knight-line')).toBeNull();
   });
 });

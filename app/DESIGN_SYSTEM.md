@@ -202,6 +202,7 @@ Vor jeder eigenen CSS-Zeile in dieser Reihenfolge nachsehen: Variable des Themes
 | `.section-actions`, `.cluster`, `.tight-row`, `.grow`, `.ellipsis`      | Aktionszeile, umbrechende Reihe, enge Reihe, füllt den Platz, kürzt am Ende                   |
 | `.chip`, dazu `-done`, `-accent`, `-agent`, `-warn`, `-error`, `-muted` | Zustand in einem Wort: erledigt, läuft oder Hinweis, KI, bitte ansehen, Fehler, nebensächlich |
 | `.banner-warn`, `.banner-error`                                         | Band über dem Inhalt                                                                          |
+| `.notice-bar`, dazu `-info` und `-error`                                | Band der Hülle über jeder Seite, etwa für ein Sicherheitsupdate                               |
 | `.ui-seg`, `.ui-seg-btn`                                                | Umschalter der Ansicht, mit `aria-pressed`                                                    |
 | `.sheet-field`, `.sheet-actions`                                        | Feld und Knopfzeile im Sheet                                                                  |
 | `.icon-16`, `.icon-18`, `.icon-text`                                    | Icon neben Text                                                                               |

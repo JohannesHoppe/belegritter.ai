@@ -30,8 +30,8 @@ function together(steps: readonly Step[]): Row[] {
         r.channel === step.channel,
     );
     const row = rows[same];
-    if (row) rows[same] = { ...row, count: row.count + 1 };
-    else rows.push({ ...step, count: 1 });
+    if (row) rows[same] = { ...row, count: row.count + 1 + (step.more ?? 0) };
+    else rows.push({ ...step, count: 1 + (step.more ?? 0) });
   }
   return rows;
 }

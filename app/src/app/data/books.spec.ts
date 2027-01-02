@@ -28,7 +28,10 @@ describe('Laden am Handy', () => {
     events.send({ type: 'changed', what: ['log'] });
     http.expectNone('/api/log');
     TestBed.createComponent(LogLike);
+    // Bis das Neue da ist, hieße die leere alte Liste sonst „Alles gebucht.“.
+    expect(books.log.loading()).toBe(true);
     http.expectOne('/api/log').flush([]);
+    expect(books.log.loading()).toBe(false);
     http.verify();
   });
 

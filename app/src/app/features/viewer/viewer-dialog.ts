@@ -8,6 +8,7 @@ import { firstValueFrom } from 'rxjs';
 import { Api, blobMessage } from '../../data/api';
 import { Books } from '../../data/books';
 import { day, euro } from '../../shared/format';
+import { LoadError } from '../shared/load-error';
 import { SalesPreviewView } from '../shared/sales-preview';
 import { Shares } from '../shared/shares';
 import { PdfPages } from './pdf-pages';
@@ -26,6 +27,7 @@ interface ShownFile {
 @Component({
   selector: 'app-viewer-dialog',
   imports: [
+    LoadError,
     MatButtonModule,
     MatDialogModule,
     MatIconModule,
@@ -41,7 +43,7 @@ interface ShownFile {
 })
 export class ViewerDialog {
   private readonly api = inject(Api);
-  private readonly books = inject(Books);
+  readonly books = inject(Books);
   readonly what = inject<Viewable>(MAT_DIALOG_DATA);
 
   readonly euro = euro;

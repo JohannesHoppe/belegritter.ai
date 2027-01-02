@@ -134,6 +134,16 @@ test('erreichbar ist der Server nur von diesem Rechner, und das Geheimnis bleibt
   assert.equal((await call('/')).headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'");
 });
 
+test('Dateien der Oberfläche kommen mit Länge und auf Wunsch stückweise, sonst spielt Safari keinen Film', async (t) => {
+  const { call } = await setUp(t), whole = '<h1>Oberfläche</h1>', size = Buffer.byteLength(whole);
+  const part = async (range?: string) => { const res = await call('/', { headers: range ? { Range: range } : {} }); return [res.status, res.headers.get('content-length'), res.headers.get('content-range'), await res.text()]; };
+  assert.deepEqual(await part(), [200, `${size}`, null, whole]);
+  assert.deepEqual(await part('bytes=0-3'), [206, '4', `bytes 0-3/${size}`, '<h1>']);
+  assert.deepEqual(await part('bytes=-5'), [206, '5', `bytes ${size - 5}-${size - 1}/${size}`, '</h1>']);
+  assert.equal((await part('bytes=4-'))[3], whole.slice(4));
+  assert.deepEqual((await part(`bytes=${size}-`)).slice(0, 3), [416, null, `bytes */${size}`]);
+});
+
 test('vor der Verbindung mit Lexware gibt es nur die Einrichtung', async (t) => {
   const { call, get } = await setUp(t, { connected: false });
   assert.deepEqual(await get('/api/setup'), { state: 'missing' });

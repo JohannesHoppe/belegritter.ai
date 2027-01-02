@@ -28,10 +28,20 @@ export class Loaded<T> {
 
   readonly value = this.data.asReadonly();
   readonly failed = signal(false);
-  /** Noch nie angekommen, und es ist auch nichts schiefgegangen. */
-  readonly loading = computed(() => this.data() === undefined && !this.failed());
+  /** Was da ist, gilt nicht mehr, und das Neue ist noch unterwegs. */
+  private readonly outdated = signal(false);
+  /** Noch nie angekommen oder überholt, und es ist auch nichts schiefgegangen. */
+  readonly loading = computed(
+    () => (this.data() === undefined || this.outdated()) && !this.failed(),
+  );
 
   constructor(private readonly fetch: () => Observable<T>) {}
+
+  /** Lädt neu, was sich geändert hat, während niemand hinsah. Bis es da ist, darf niemand „Alles gebucht.“ lesen. */
+  renew(): void {
+    this.outdated.set(true);
+    this.reload();
+  }
 
   /** Lädt neu. Kommt währenddessen ein weiterer Wunsch, folgt danach genau ein weiterer Abruf. */
   reload(): void {
@@ -60,7 +70,10 @@ export class Loaded<T> {
 
   private finish(): void {
     this.running = false;
-    if (!this.again) return;
+    if (!this.again) {
+      this.outdated.set(false);
+      return;
+    }
     this.again = false;
     this.reload();
   }
@@ -111,6 +124,13 @@ export class Books {
     return open ? open.receipts + open.questions + open.transactions : 0;
   });
 
+  /** Etwas, das auf einer Seite steht, konnte nicht geladen werden. */
+  readonly failing = computed(() =>
+    [...LISTS, 'overview' as const, 'inbox' as const, 'questions' as const].some((topic) =>
+      this[topic].failed(),
+    ),
+  );
+
   /** So viele offene Flächen zeigen diese Liste gerade. */
   private readonly shown = new Map<List, number>();
   /** Hat sich geändert, seit das Handy sie geladen hat. */
@@ -121,7 +141,7 @@ export class Books {
     for (const list of lists) {
       this.shown.set(list, (this.shown.get(list) ?? 0) + 1);
       const failed = this.onPhone && this[list].failed();
-      if (this.stale.delete(list) || failed) this[list].reload();
+      if (this.stale.delete(list) || failed) this[list].renew();
     }
     inject(DestroyRef).onDestroy(() => {
       for (const list of lists) this.shown.set(list, (this.shown.get(list) ?? 1) - 1);

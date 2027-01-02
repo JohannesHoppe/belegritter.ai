@@ -21,6 +21,10 @@
     </div>
   </div>
 
+  @if (books.reports.loading() && ['outlook', 'month', 'binder'].includes(view())) {
+    <mat-progress-bar mode="indeterminate" aria-label="Die Berichte werden geladen" />
+  }
+
   @switch (view()) {
     @case ('outlook') {
       <app-outlook />

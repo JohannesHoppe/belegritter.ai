@@ -22,7 +22,7 @@ In der Anwendung geht es um echtes Geld. Was nur der Nutzer wissen kann, fragt e
 
 ## Rechte
 
-Die Figuren sind **nicht Teil der freien Lizenz** ([README](../README.md#lizenz-und-beiträge)): Alle Rechte bleiben bei Johannes Hoppe. Das gilt für alles in `landing/assets/figuren/` und `app/public/figuren/`, für die Markerzüge in `landing/assets/marker/`, für die Stilbilder in `landing/design-system/` und für das Zeichen (`landing/assets/logo.webp`, `landing/assets/logo-klein.png`, dieselben Dateien in `app/public/` und `desktop/resources/icon.png`). Ebenso ausgenommen ist das Foto `landing/assets/johannes.jpg`.
+Die Figuren sind **nicht Teil der freien Lizenz** ([README](../README.md#lizenz-und-beiträge)): Alle Rechte bleiben bei Johannes Hoppe. Das gilt für alles in `landing/assets/figuren/` und `app/public/figuren/`, für die Filme mit Ton und Untertiteln in `app/public/clips/`, für die Markerzüge in `landing/assets/marker/`, für die Stilbilder in `landing/design-system/` und für das Zeichen (`landing/assets/logo.webp`, `landing/assets/logo-klein.png`, dieselben Dateien in `app/public/` und `desktop/resources/icon.png`). Ebenso ausgenommen ist das Foto `landing/assets/johannes.jpg`.
 
 **In dieses Repo kommen nur Bilder, die für den Belegritter entstanden sind.**
 

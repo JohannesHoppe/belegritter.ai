@@ -110,7 +110,7 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
     if (!atComputer && !matches(cookieOf(req), phoneSecret)) throw new HttpError(401, 'Bitte öffne den Belegritter neu.');
     if (method !== 'GET' && req.headers.origin !== origin) throw new HttpError(403, 'Unbekannte Herkunft.');
     if (!atComputer && !url.pathname.startsWith('/api/')) throw new HttpError(403, 'Das geht nur am Rechner.');
-    if (!url.pathname.startsWith('/api/')) return method === 'GET' ? sendAsset(res, assets, url.pathname) : Promise.reject(new HttpError(405, 'Das geht hier nicht.'));
+    if (!url.pathname.startsWith('/api/')) return method === 'GET' ? sendAsset(req, res, assets, url.pathname) : Promise.reject(new HttpError(405, 'Das geht hier nicht.'));
 
     const [, , area = '', id, extra] = url.pathname.split('/');
     const json = (body: unknown, status = 200) => { res.writeHead(status, { ...headers, 'Content-Type': 'application/json' }).end(JSON.stringify(body)); };
@@ -299,12 +299,18 @@ function events(req: IncomingMessage, res: ServerResponse, live: Live, { picture
   req.once('close', () => { stop(); calm?.end(); until?.removeEventListener('abort', end); });
 }
 
-async function sendAsset(res: ServerResponse, root: string, path: string): Promise<void> {
+async function sendAsset(req: IncomingMessage, res: ServerResponse, root: string, path: string): Promise<void> {
   let name: string;
   try { name = normalize(decodeURIComponent(path)); } catch { throw new HttpError(404, 'Das gibt es nicht.'); }
   // Seiten der Oberfläche haben keine Dateiendung. Welche gemeint ist, entscheidet die Oberfläche selbst.
   const file = join(root, extname(name) ? name : 'index.html');
   if (!file.startsWith(root + sep) || file.includes('\0')) throw new HttpError(404, 'Das gibt es nicht.');
   const content = await readFile(file).catch(() => { throw new HttpError(404, extname(name) ? 'Das gibt es nicht.' : 'Die Oberfläche ist noch nicht gebaut. „npm run app:bauen“ holt das nach.'); });
-  res.writeHead(200, { ...headers, 'Content-Type': types[extname(file)] ?? 'application/octet-stream' }).end(content);
+  const own = { ...headers, 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Accept-Ranges': 'bytes' };
+  // Safari holt Filme nur stückweise. Anderes als ein einzelnes Stück muss ein Server nicht verstehen, dann kommt alles.
+  const [, from = '', to = ''] = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '') ?? [], size = content.length;
+  if (from === '' && to === '') { res.writeHead(200, { ...own, 'Content-Length': size }).end(content); return; }
+  const start = from === '' ? Math.max(0, size - Number(to)) : Number(from), end = from === '' || to === '' ? size - 1 : Math.min(Number(to), size - 1);
+  if (start > end) { res.writeHead(416, { ...own, 'Content-Range': `bytes */${size}` }).end(); return; }
+  res.writeHead(206, { ...own, 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${size}` }).end(content.subarray(start, end + 1));
 }

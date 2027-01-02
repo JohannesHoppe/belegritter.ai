@@ -9,8 +9,9 @@ import {
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { MatDialog } from '@angular/material/dialog';
 import { NavigationEnd, Router } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { filter, map, merge } from 'rxjs';
 import { Books } from '../data/books';
 import { Live } from '../data/live';
 import { ON_PHONE } from '../phone/on-phone';
@@ -18,7 +19,7 @@ import { readStored, writeStored } from '../shared/device-storage';
 import { UiToast } from '../ui/toast/ui-toast';
 import { ShellState } from './shell-state';
 
-/** Filme unter `public/clips/`. Die zu einem Bereich heißen wie seine Adresse, der zur Startseite heißt `gespraech`. Dazu kommen die Glücksmomente `erster-beleg` und `alles-erledigt`. */
+/** Filme unter `public/clips/`. Die zu einem Bereich heißen wie seine Adresse, der zur Startseite heißt `gespraech`. Ein Film zu einem Glücksmoment heißt `erster-beleg` oder `alles-erledigt`; fehlt er, geschieht dann nichts. */
 export const CLIPS = new InjectionToken<ReadonlySet<string>>('Filme des Belegritters', {
   providedIn: 'root',
   factory: () => new Set(['gespraech', 'uebersicht', 'rueckfragen', 'belege', 'regeln']),
@@ -36,6 +37,7 @@ export class KnightTalk {
   private readonly document = inject(DOCUMENT);
   private readonly onPhone = inject(ON_PHONE);
   private readonly clips = inject(CLIPS);
+  private readonly dialog = inject(MatDialog);
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -50,6 +52,7 @@ export class KnightTalk {
     const area = name === '' ? 'gespraech' : name;
     return area && !this.onPhone && this.clips.has(area) ? area : null;
   });
+  private readonly asked = computed(() => !!this.books.overview.value()?.open.questions);
   private readonly calm = computed(
     () =>
       !!this.books.stage() &&
@@ -57,7 +60,17 @@ export class KnightTalk {
       !this.live.active() &&
       !this.live.busy() &&
       !this.toast.failing() &&
+      !this.books.failing() &&
       !this.shell.alone(),
+  );
+
+  /** Ein Dialog läge über dem Film, und die Erklärung wäre ungesehen vorbei. */
+  private readonly covered = toSignal(
+    merge(
+      this.dialog.afterOpened.pipe(map(() => true)),
+      this.dialog.afterAllClosed.pipe(map(() => false)),
+    ),
+    { initialValue: false },
   );
 
   private readonly shown = signal<string | null>(null);
@@ -94,12 +107,12 @@ export class KnightTalk {
       const calm = this.calm();
       const moment = this.moment();
       // Er erklärt dort den Beleg, der gerade fraglich ist.
-      const nothingToExplain =
-        area === 'rueckfragen' && !this.books.overview.value()?.open.questions;
+      const nothingToExplain = area === 'rueckfragen' && !this.asked();
+      const free = !this.covered() && (this.shell.liveBeside() || !this.shell.liveOpen());
       untracked(() => {
         const shown = this.shown();
         if (!calm || (shown !== area && !this.isMoment(shown))) this.shown.set(null);
-        if (!calm) return;
+        if (!calm || !free) return;
         if (moment) {
           this.moment.set(null);
           if (!this.onPhone && this.clips.has(moment) && this.mayBegin(moment)) this.begin(moment);

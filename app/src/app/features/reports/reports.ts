@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import type { FindingRow, InvoiceRow } from '@protocol';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
 import { ON_PHONE } from '../../phone/on-phone';
@@ -38,6 +39,7 @@ const KINDS: Record<FindingRow['kind'], string> = {
   imports: [
     ShowButtons,
     MatButton,
+    MatProgressBar,
     MatIcon,
     UiPage,
     UiDataList,

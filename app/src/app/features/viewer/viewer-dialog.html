@@ -177,6 +177,10 @@
       @if (t.match?.show; as show) {
         <app-show-buttons [items]="show" />
       }
+    } @else if (what.kind === 'transaction' && books.transactions.loading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Der Umsatz wird geladen" />
+    } @else if (what.kind === 'transaction' && books.transactions.failed()) {
+      <app-load-error [source]="books.transactions" what="Die Umsätze" />
     } @else if (what.kind === 'transaction') {
       <p>Diesen Umsatz habe ich nicht mehr vor mir. Lass mich die Umsätze bitte neu holen.</p>
     }

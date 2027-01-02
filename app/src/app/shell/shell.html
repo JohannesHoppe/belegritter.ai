@@ -118,8 +118,12 @@
           <button
             type="button"
             matIconButton
-            aria-label="Diesen Bereich vom Belegritter erklären lassen"
-            title="Diesen Bereich vom Belegritter erklären lassen"
+            [attr.aria-label]="
+              talk.clip() ? 'Erklärung schließen' : 'Diesen Bereich vom Belegritter erklären lassen'
+            "
+            [attr.title]="
+              talk.clip() ? 'Erklärung schließen' : 'Diesen Bereich vom Belegritter erklären lassen'
+            "
             data-testid="knight-play"
             (click)="talk.clip() ? talk.close() : talk.play()"
           >
