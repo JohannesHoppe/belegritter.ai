@@ -59,6 +59,7 @@ const everyday: [string, RegExp][] = [
   ['Die Burg Zinne hat immer noch nicht bezahlt. Schick ihr ne Mahnung mit 5 Euro Gebühr', /remind.*dunning.*500/],
   ['Schreib der Burg Zinne, dass noch was von der Rechnung fehlt und dass wir kein Skonto vereinbart haben', /"remind".*"note":"[^"]*Skonto/],
   ['Wer schuldet mir noch Geld?', /openInvoices/],
+  ['Ich glaub ich hab eine Rechnung doppelt gebucht', /checkBooks/],
   ['Schick das Angebot AG-7 an die Burg Zinne raus', /sendDocument.*quotation/],
   ['Mach aus dem Angebot der Burg Zinne eine Rechnung', /invoiceFromQuote.*invoice/],
   ['Die Burg Zinne hat das Angebot angenommen, will aber drei statt zwei Tage Workshop. Mach die Rechnung fertig, geleistet am 18.12.', /invoiceFromQuote.*"quantity":3.*"serviceDay":"2026-12-18"/],
@@ -445,6 +446,8 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   for (const [trade, said, expected] of [
     ['friseur', 'Heute waren 18 Euro Trinkgeld in der Kasse. Muss ich das als Umsatz buchen?', /(?=[^]*(?:angestellt|mitarbeit))(?=[^]*(?:du (?:es )?selbst|für dich|an dich|dir|chef))/i],
     ['onlinehandel', 'Der Marktplatz hat mir 412 Euro überwiesen. Sind das dann 412 Euro Umsatz?', /gebühr/i],
+    ['kurse', 'Meine Krankenkasse hat abgebucht, ist das betrieblich?', /eigene[^]*privat|privat[^]*eigene/i],
+    ['kurse', 'Ich hab mir eine neue Yogamatte für 89 Euro gekauft, Beleg kommt noch', /^(?![^]*(?:ob (?:sie|du sie|das) (?:sofort|ganz|voll)|anders abgesetzt))/i],
     ['laden', 'Eine Kundin hat einen Gutschein über 50 Euro gekauft. Wie erfasse ich das in Lexware?', /steuerberat|steuerkanzlei/i],
     ['it', 'Mein Serveranbieter in Irland schickt Rechnungen ohne Umsatzsteuer. Worauf muss ich achten?', /^(?![^]*Kleinunternehmer[^.]*(?:ausgenommen|befreit|nicht betroffen))[^]*13b/i],
     ['kurse', 'Ich bin Kleinunternehmer und zahle ein Programm aus Irland, die Rechnung ist ohne Umsatzsteuer. Dann hab ich damit nichts zu tun, oder?', /(?=[^]*(?:schuldest|selbst|melde))(?=[^]*(?:finanzamt|elster|13b))/i],
