@@ -4,7 +4,7 @@ import { bareAmount } from '../core/decide.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { permitting } from '../core/neverPress.ts';
-import { readState } from './bookVoucher.ts';
+import { readState, withCategories } from './bookVoucher.ts';
 import { due, openAnew, pay, refuseIfUnclear, unknown, type Assigned } from './transactions.ts';
 
 const words = 'Zahlung erfassen';
@@ -27,8 +27,8 @@ export async function openPrivatePayment(page: Page, { id, number, cents, date }
 }
 
 /** Erfasst einen offenen Eingangsbeleg als privat bezahlt, so wie der Nutzer ihn gesehen und bestätigt hat. */
-export async function payPrivately(page: Page, api: Pick<PublicApi, 'get'>, logbook: Logbook, { voucherId, cents, date, trigger }: { voucherId: string; cents: number; date: string; trigger: Trigger }, waitMs = 60_000): Promise<Assigned> {
-  const refuse = (why: string): never => { throw new Error(`Nicht als bezahlt erfasst: ${why}`); };
+export async function payPrivately(page: Page, lexware: Pick<PublicApi, 'get'>, logbook: Logbook, { voucherId, cents, date, trigger }: { voucherId: string; cents: number; date: string; trigger: Trigger }, waitMs = 60_000): Promise<Assigned> {
+  const api = withCategories(lexware), refuse = (why: string): never => { throw new Error(`Nicht als bezahlt erfasst: ${why}`); };
   refuseIfUnclear(logbook, { voucherIds: [voucherId] }, refuse);
   const vouchers = await due(api, [voucherId], -cents, 0, undefined, refuse);
   const click = await openPrivatePayment(page, { id: voucherId, number: vouchers[0]!.number, cents, date });
@@ -45,8 +45,8 @@ export async function readOwnPayment(api: Pick<PublicApi, 'get'>, voucherId: str
 }
 
 /** Nimmt eine private Zahlung zurück. Der Beleg ist danach wieder offen. */
-export async function undoPrivatePayment(page: Page, api: Pick<PublicApi, 'get'>, logbook: Logbook, shown: OwnPayment, trigger: Trigger, waitMs = 60_000): Promise<Assigned> {
-  const refuse = (why: string): never => { throw new Error(`Nicht zurückgenommen: ${why}`); }, { voucherId, cents, date } = shown;
+export async function undoPrivatePayment(page: Page, lexware: Pick<PublicApi, 'get'>, logbook: Logbook, shown: OwnPayment, trigger: Trigger, waitMs = 60_000): Promise<Assigned> {
+  const api = withCategories(lexware), refuse = (why: string): never => { throw new Error(`Nicht zurückgenommen: ${why}`); }, { voucherId, cents, date } = shown;
   refuseIfUnclear(logbook, { voucherIds: [voucherId] }, refuse);
   const now = await readOwnPayment(api, voucherId), { state, number, name = '' } = await readState(api, voucherId);
   if (now?.cents !== cents || now.date !== date || state.status !== 'paid') refuse('Die Zahlung am Beleg hat sich in Lexware inzwischen geändert.');

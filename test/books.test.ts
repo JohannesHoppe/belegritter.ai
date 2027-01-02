@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catchUp, readEntries, readTaxCents } from '../src/lexware/readBooks.ts';
+import { catchUp, readEntries, readNew, readTaxCents } from '../src/lexware/readBooks.ts';
 import { answer } from '../src/ask.ts';
 import { countedInMonth, monthReport, openInvoices, periodSums, reviewBooks, type Entry } from '../src/core/books.ts';
 import { shiftDay } from '../src/core/period.ts';
+import { ShareStore } from '../src/storage/shareStore.ts';
 
 const today = '2026-12-23';
 let next = 0;
@@ -145,4 +146,43 @@ test('der Monatsschnitt zählt nur volle Monate ab der ersten Buchung', () => {
   assert.equal(periodSums(booked, year, undefined, '2027-02').average?.to, '2026-12', 'ein vergangenes Jahr zählt bis zum Ende');
   assert.equal(periodSums(booked, { from: '2026-10', to: '2026-10' }, undefined, '2026-12').average, undefined, 'ein Monat hat keinen Schnitt');
   assert.equal(periodSums([], year).average, undefined);
+});
+
+test('die Umsatzsteuer eines Belegs liest er einmal, und wieder, sobald er sich ändert oder keine genannt ist', async (t) => {
+  const known = new ShareStore(':memory:'), updated = '2026-11-05T10:00:00.000+01:00';
+  t.after(() => known.close());
+  const [bill, shop, final, without] = [entry('invoice', 'paid', 11900, { updated }), entry('purchaseinvoice', 'paid', 6950, { updated }), entry('invoice', 'open', 595000, { updated }), entry('purchaseinvoice', 'open', 500, { updated })];
+  let asked: string[] = [];
+  const api = { get: async <T>(path: string) => {
+    if (path === '/posting-categories') return [{ id: 'k3', name: 'Bürobedarf' }, { id: 'k4', name: 'Privatentnahmen' }] as T;
+    const id = path.split('/')[2]!;
+    asked.push(id);
+    return (id === bill!.id ? { totalPrice: { totalTaxAmount: 19 } } : id === final!.id ? { totalPrice: { totalTaxAmount: 950 }, closingInvoice: true, claimedGrossAmount: 3570, downPaymentDeductions: [{ receivedTaxAmount: 380 }] }
+      : { ...(id === shop!.id ? { totalTaxAmount: 9.5 } : {}), taxType: 'net', voucherItems: [{ amount: 50, taxAmount: 9.5, categoryId: 'k3' }, { amount: 10, taxAmount: 0, categoryId: 'k4' }] }) as T;
+  } };
+  const ask = async (entries: Entry[]) => { asked = []; return [...(await readTaxCents(api, entries, known)).values()]; };
+  const all = [bill!, shop!, final!, without!], first = await ask(all);
+  assert.deepEqual([first, asked], [[{ taxCents: 1900 }, { taxCents: 950, asideCents: 1000 }, { taxCents: 57000, advanceCents: 238000 }], all.map((e) => e.id)]);
+  assert.deepEqual([await ask(all), asked], [first, [final!.id, without!.id]], 'eine Schlussrechnung und ein Beleg ohne Steuer bleiben frisch');
+  await ask([{ ...shop!, updated: '2026-12-01T10:00:00.000+01:00' }]);
+  assert.deepEqual(asked, [shop!.id]);
+  known.forget(bill!.id);
+  await ask([bill!]);
+  assert.deepEqual(asked, [bill!.id], 'nach einer eigenen Buchung');
+  const { updated: _, ...undated } = bill!;
+  await ask([undated]);
+  await ask([undated]);
+  assert.deepEqual(asked, [undated.id], 'ohne Änderungsdatum merkt er sich nichts');
+});
+
+test('nach dem Hochladen sieht er nur so weit zurück, bis er die neuen Belege hat', async () => {
+  const listed = (id: string, createdDate: string) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'blank', createdDate, archived: false });
+  const pages = [[listed('neu2', '2026-12-24T10:02:00Z'), listed('neu1', '2026-12-24T10:01:00Z')], [listed('neu0', '2026-12-24T10:00:30Z'), listed('alt', '2026-12-01T10:00:00Z')], [listed('älter', '2026-11-01T10:00:00Z')]];
+  let asked: string[] = [];
+  const api = { get: async <T>(path: string) => { const page = Number(/&page=(\d+)$/.exec(path)![1]); asked.push(/sort=\w+,\w+/.exec(path)![0]); return { content: pages[page], last: page === pages.length - 1 } as T; } };
+  const ask = async (...ids: string[]) => { asked = []; return [(await readNew(api, ids, new Date('2026-12-24T10:00:00Z'))).map((e) => `${e.id} ${e.status}`), asked.length]; };
+  assert.deepEqual(await ask('neu1', 'neu2'), [['neu2 blank', 'neu1 blank'], 1]);
+  assert.deepEqual(asked, ['sort=createdDate,DESC']);
+  assert.deepEqual(await ask('neu0'), [['neu0 blank'], 2]);
+  assert.deepEqual(await ask('kommt noch'), [[], 2], 'älter als das Hochladen kann keiner sein');
 });

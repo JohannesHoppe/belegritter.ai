@@ -87,6 +87,8 @@ export const mainMigrations = [`
   CREATE TABLE tax_plan (one INTEGER PRIMARY KEY CHECK (one = 1), text TEXT NOT NULL) STRICT; -- Vorauszahlungen laut Bescheid und wer die Voranmeldung abgibt, als JSON
 `, `
   CREATE TABLE tax_papers (tax TEXT NOT NULL, year TEXT NOT NULL, type TEXT NOT NULL, file BLOB NOT NULL, PRIMARY KEY (tax, year)) STRICT; -- der Steuerbescheid, der in Lexware an die Belege der Vorauszahlungen kommt
+`, `
+  CREATE TABLE voucher_taxes (id TEXT PRIMARY KEY, updated TEXT NOT NULL, cents INTEGER NOT NULL) STRICT; -- Umsatzsteuer gebuchter Belege, gültig bis zur nächsten Änderung in Lexware
 `];
 
 /** Öffnet eine Datenbank und bringt sie auf den neuesten Stand. Scheitert das, bleibt die alte Fassung unverändert. Vor jeder Änderung am Aufbau entsteht daneben eine Kopie, die nach 30 Tagen verschwindet, denn auch darin steht, was an die KI ging. */

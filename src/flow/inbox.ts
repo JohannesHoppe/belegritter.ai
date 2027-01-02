@@ -20,7 +20,7 @@ export const maxFileBytes = 5_000_000;
 /** So lange kann die Belegliste von Lexware einem neuen Beleg hinterherhinken, mit Reserve. */
 const settleMs = 120_000;
 /** So weit darf die Uhr dieses Rechners nachgehen oder vorgehen. */
-const clockSkewMs = 3_600_000;
+export const clockSkewMs = 3_600_000;
 
 /** So lange nach dem letzten Schreiben kann eine Datei ohne ihr Ende noch unterwegs sein, etwa vom Scanner. Später gilt sie, wie sie ist. */
 const growingMs = 120_000;

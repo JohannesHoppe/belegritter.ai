@@ -7,7 +7,7 @@ import { german } from '../core/day.ts';
 import { containsName, plain } from '../core/rules.ts';
 import { isXml } from '../documents/xmlText.ts';
 import { LexwareError, type PublicApi } from '../lexware/publicApi.ts';
-import { categoryNames, documents, readEntries } from '../lexware/readBooks.ts';
+import { categoryNames, documents, readEntries, type Known } from '../lexware/readBooks.ts';
 import { safeName } from './inbox.ts';
 import { cents } from '../core/decide.ts';
 
@@ -58,7 +58,7 @@ export function inCategories({ taxType, voucherItems }: Voucher, wanted?: Set<st
  * Sammelt gebuchte Ausgaben und Einnahmen samt Dateien in einem neuen Ordner, dazu eine Übersicht als Tabelle. In Lexware wird nur gelesen.
  * Der Ordner erscheint erst, wenn er vollständig ist: Eine halbe Mappe sähe aus wie eine ganze.
  */
-export async function collectBinder(api: Pick<PublicApi, 'get' | 'download'>, root: string, wish: BinderWish, mayContinue: () => void = () => {}): Promise<Binder> {
+export async function collectBinder(api: Pick<PublicApi, 'get' | 'download'>, root: string, wish: BinderWish, mayContinue: () => void = () => {}, known?: Known): Promise<Binder> {
   const kind = wish.kind ?? 'expenses';
   if (wish.category && kind !== 'expenses') throw new Error('Nach einer Kategorie suche ich nur bei Ausgaben. Rechnungen, die du in Lexware schreibst, haben dort keine.');
   const { wanted, names } = await categoriesLike(api, wish.category);
@@ -74,6 +74,9 @@ export async function collectBinder(api: Pick<PublicApi, 'get' | 'download'>, ro
       lines.push({ entry, sign, own, files: [entry.id], categories: [], taxCents: sign * cents(totalPrice.totalTaxAmount ?? 0), matchingCents: sign * entry.grossCents });
       continue;
     }
+    // Überspringen darf er nur, was sicher nicht gemeint ist. Alles andere liest er neu, denn Dateien und Beträge merkt er sich nicht.
+    const before = wanted && entry.updated ? known?.of(entry.id, entry.updated) : undefined;
+    if (before && !before.some((s) => wanted!.has(s.categoryId))) continue;
     const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`), { totalTaxAmount, voucherItems, files } = voucher, matching = inCategories(voucher, wanted);
     if (matching.items.length === 0) continue;
     lines.push({

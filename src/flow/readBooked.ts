@@ -3,7 +3,7 @@ import { collectiveContact, settledStates } from '../core/books.ts';
 import type { Booked } from '../core/decide.ts';
 import { minEvidence } from '../core/learn.ts';
 import { containsName, plain, type Rule } from '../core/rules.ts';
-import { categoryNames, readEntries } from '../lexware/readBooks.ts';
+import { categoryNames, readEntries, readShares, type Known } from '../lexware/readBooks.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
 
 /** Zwei Jahre mit einer Rechnung im Monat und einigen dazwischen. So bleibt auch der Jahresabschluss des Steuerberaters sichtbar. */
@@ -15,9 +15,9 @@ const enough = 300;
 
 /**
  * Was in Lexware schon auf Kategorien gebucht ist, als Grundlage für Regelvorschläge. Es zählen die letzten zwei Jahre, denn ältere Gewohnheiten sagen wenig über heute.
- * Jeder Beleg kostet eine Anfrage. Deshalb kommen die Lieferanten mit den meisten Belegen zuerst dran, denn bei ihnen spart eine Regel am meisten, und wer zu wenige für einen Vorschlag hat, gar nicht.
+ * Jeder Beleg, den er noch nicht kennt, kostet eine Anfrage. Deshalb kommen die Lieferanten mit den meisten Belegen zuerst dran, denn bei ihnen spart eine Regel am meisten, und wer zu wenige für einen Vorschlag hat, gar nicht.
  */
-export async function readBooked(api: Pick<PublicApi, 'get'>, today: string, rules: Rule[] = [], mayContinue: () => void = () => {}, declined: string[] = []): Promise<Booked[]> {
+export async function readBooked(api: Pick<PublicApi, 'get'>, today: string, rules: Rule[] = [], mayContinue: () => void = () => {}, declined: string[] = [], remembered?: Known): Promise<Booked[]> {
   const from = `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
   const categories = await categoryNames(api);
   const entries = (await readEntries(api)).filter((e) => e.type === 'purchaseinvoice' && settledStates.includes(e.status) && e.name && !collectiveContact.test(e.name) && (e.date ?? '') >= from);
@@ -31,10 +31,10 @@ export async function readBooked(api: Pick<PublicApi, 'get'>, today: string, rul
   const result: Booked[] = [];
   for (const entry of chosen) {
     mayContinue();
-    const { voucherItems } = await api.get<{ voucherItems: { categoryId: string }[] }>(`/vouchers/${entry.id}`);
+    const shares = await readShares(api, entry, remembered);
     result.push({
       id: entry.id, kind: 'invoice', supplier: entry.name, grossCents: entry.grossCents, ibans: [], positions: [], ...(entry.number ? { number: entry.number } : {}), ...(entry.date ? { date: entry.date } : {}),
-      categories: chosenCategories(voucherItems.map((i) => categories.get(i.categoryId) ?? i.categoryId)),
+      categories: chosenCategories(shares.map((i) => categories.get(i.categoryId) ?? i.categoryId)),
     });
   }
   return result;

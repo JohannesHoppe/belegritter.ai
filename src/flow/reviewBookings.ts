@@ -48,9 +48,10 @@ export async function reviewBookings({ api, rules, questions, logbook, texts, to
     if (same(shares, booking.after.items)) continue;
     // Was der Nutzer ohne Regel selbst entschieden hat, stellt keine Regel infrage.
     if (shares.length === 0 && booking.trigger.kind === 'user') continue;
-    const { state } = await readState(api, entry.id, categories);
+    const { state, files } = await readState(api, entry.id, categories);
+    if (!files) continue;
     // Hat der Nutzer die Datei getauscht, sagt der Text der alten nichts mehr über diesen Beleg.
-    texts.keepOnly(entry.id, (await api.get<{ files: string[] }>(`/vouchers/${entry.id}`)).files);
+    texts.keepOnly(entry.id, files);
     if (texts.ofVoucher(entry.id) !== text) { review.unread++; continue; }
     if (!same(state.items, booking.after.items)) continue;
     if (state.status !== 'open') { review.locked.push(booking.subject); continue; }

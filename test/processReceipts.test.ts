@@ -7,10 +7,12 @@ import { acceptProposal, answeredAs, processReceipts, type Flow } from '../src/f
 import { showEntry, showResult } from '../src/flow/showReceipts.ts';
 import { goThroughQuestions } from '../src/receipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
+import { readEntries } from '../src/lexware/readBooks.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { checkMayWrite, PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
+import { ShareStore } from '../src/storage/shareStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
 import type { PlayedVoucher } from './fixtures/playedVoucher.ts';
 import { testFolder } from './fixtures/testFolder.ts';
@@ -423,4 +425,20 @@ test('nennt der Nutzer nur einen Posten, fragt er nach dem Rest, und ein Geschä
   assert.deepEqual(shares(answeredAs(untaxed, { category: 'Fremdleistungen §13b' })), [['Fremdleistungen §13b', 19, 1000]]);
   assert.throws(() => answeredAs(untaxed, { category: 'Fremdleistungen §13b' }, true), /passt nicht zu deinem Betrieb/);
   assert.throws(() => answeredAs(question(), { category: 'Büroeinrichtung' }), /Neben einer Anschaffung/, 'auch zwei Steuersätze auf derselben Kategorie');
+});
+
+test('einmal Gelesenes liest der nächste Lauf nicht neu: Liste, Kategorien und Vergleichsbelege', async (t) => {
+  const { flow, vouchers } = setup([booked(1), booked(2), booked(3), fresh('neu')]);
+  const known = new ShareStore(':memory:'), asked: string[] = [], { get } = flow.api;
+  t.after(() => { flow.close(); known.close(); });
+  flow.shares = known;
+  flow.api.get = async <T>(path: string) => { asked.push(path); return get<T>(path); };
+  for (const v of vouchers.values()) Object.assign(v, { updatedDate: '2026-12-02T10:00:00.000+01:00' });
+  await processReceipts(flow, { write: false });
+  const old = () => asked.filter((path) => path.startsWith('/vouchers/alt')).length;
+  assert.equal(old(), 3);
+  const listed = await readEntries({ get });
+  asked.length = 0;
+  const [result] = await processReceipts(flow, { write: true, listed });
+  assert.deepEqual([result!.did, old(), asked.filter((path) => path.startsWith('/voucherlist')).length, asked.filter((path) => path === '/posting-categories').length], ['booked', 0, 0, 1]);
 });

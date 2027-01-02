@@ -9,7 +9,7 @@ import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
 import { AlreadyBooked, bookVoucher, isPayment, NotBooked, readState, resolveOpen, stillUnclear, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
 import { isStop, LexwareError, type PublicApi } from '../lexware/publicApi.ts';
-import { categoryNames, readEntries } from '../lexware/readBooks.ts';
+import { readEntries, readShares, type Known } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
 import type { Device, OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
@@ -18,7 +18,7 @@ import { explain } from '../core/words.ts';
 
 export interface Flow {
   api: Pick<PublicApi, 'get' | 'put' | 'download'>;
-  rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore;
+  rules: RuleStore; questions: QuestionStore; logbook: Logbook; texts: TextStore; /** Ohne ihn liest er jeden Vergleichsbeleg neu. */ shares?: Known;
   /** Vom Beleg zum Text, auf diesem Rechner. */
   /** `of` ist der Lieferant, soweit Lexware ihn kennt. */ readFile: (file: Uint8Array, of?: string) => Promise<string>;
   today: string;
@@ -36,12 +36,12 @@ export interface Voucher { voucherStatus: string; /** In Lexware heißt das Feld
  * Der Weg jedes ungeprüften Belegs: Text holen, Angaben lesen, mit Lexware vergleichen, nach den Regeln entscheiden, buchen oder fragen.
  * Ohne `write` bleibt alles, wie es ist: nichts in Lexware, keine Rückfrage. Nur gelesene Texte merkt er sich.
  */
-export async function processReceipts(flow: Flow, { write, only, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
+export async function processReceipts(flow: Flow, { write, only, listed, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; /** Die Belegliste, wenn sie gerade eben gelesen wurde. */ listed?: Entry[]; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
   const profile = await api.get<{ companyName: string } & TaxSettings>('/profile'), { companyName } = profile;
-  const categories = await categoryNames(api);
-  const entries = (await readEntries(api)).filter((e) => isExpense(e.type));
-  const history = new History(flow, companyName, categories, entries.filter((e) => settledStates.includes(e.status)));
+  const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
+  const entries = (listed ?? await readEntries(api)).filter((e) => isExpense(e.type));
+  const history = new History(flow, companyName, new Map(categories.map((c) => [c.id, c.name])), entries.filter((e) => settledStates.includes(e.status)));
   const unchecked = new Map(entries.filter((e) => pending.includes(e.status)).map((e) => [e.id, e]));
   // Die Belegliste hinkt einer Buchung bis zu einer Minute nach. Was Belegritter selbst gebucht hat, zählt trotzdem sofort als Vergleich.
   const bookedHere = new Set(logbook.list().flatMap((e) => ('voucherId' in e && e.outcome === 'done' ? [e.voucherId] : [])));
@@ -84,7 +84,7 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
       const booking = await bookVoucher(api, logbook, {
         voucherId: receipt.id, fresh: true, ...formOf(receipt, decision), ...(receipt.foreign ? { foreign: true as const } : {}), supplier: receipt.supplier!, ...(receipt.number ? { number: receipt.number } : {}), shares: decision.shares, ...(decision.contact ? { contact: decision.contact } : {}),
         trigger: { kind: 'rule', rules: usedRules(stored, decision.shares) }, reason: 'Alle Angaben gelesen, keine Auffälligkeit.',
-      });
+      }, undefined, categories);
       if (booking.outcome === 'done') {
         questions.drop(receipt.id);
         history.add(receipt, decision.shares);
@@ -283,15 +283,21 @@ class History {
       if (!name) continue;
       let booked = this.#loaded.get(entry.id);
       if (!booked) {
-        const { voucherItems, files } = await this.#flow.api.get<Voucher>(`/vouchers/${entry.id}`);
-        // Hat der Nutzer die Datei getauscht, gilt die Bankverbindung der alten nicht mehr.
-        this.#flow.texts.keepOnly(entry.id, files);
+        const { api, texts, shares } = this.#flow;
+        let items: { categoryId: string }[];
+        if (text === undefined) items = await readShares(api, entry, shares);
+        else {
+          // Hat der Nutzer die Datei getauscht, gilt die Bankverbindung der alten nicht mehr. Das zeigt nur der Beleg selbst.
+          const { voucherItems, files } = await api.get<Voucher>(`/vouchers/${entry.id}`);
+          texts.keepOnly(entry.id, files);
+          items = voucherItems;
+        }
         const now = this.#flow.texts.ofVoucher(entry.id);
         const kind = recognized(entry).kind;
         booked = {
           id: entry.id, kind, supplier: name, ibans: now === undefined ? [] : readText(now, this.#ownName).ibans, positions: [], grossCents: kind === 'creditNote' ? -entry.grossCents : entry.grossCents,
           ...(entry.number ? { number: entry.number } : {}), ...(entry.date ? { date: entry.date } : {}),
-          categories: chosenCategories(voucherItems.map((i) => this.#categories.get(i.categoryId) ?? i.categoryId)),
+          categories: chosenCategories(items.map((i) => this.#categories.get(i.categoryId) ?? i.categoryId)),
         };
         this.#loaded.set(entry.id, booked);
       }

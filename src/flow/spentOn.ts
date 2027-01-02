@@ -1,8 +1,8 @@
 import { countedInMonth, isCredit, isExpense, type Entry } from '../core/books.ts';
 import { monthsIn } from '../core/period.ts';
+import { readShares, type Known } from '../lexware/readBooks.ts';
 import type { PublicApi } from '../lexware/publicApi.ts';
-import type { ShareStore } from '../storage/shareStore.ts';
-import { categoriesLike, inCategories, type Voucher } from './binder.ts';
+import { categoriesLike } from './binder.ts';
 
 /** `categories` und `names`: Was davon gezählt wurde, damit der Nutzer sieht, ob es das Gemeinte ist. */
 export interface Spent { count: number; cents: number; categories: string[]; names: string[] }
@@ -13,7 +13,7 @@ const portion = 50;
 const perMinute = 90;
 
 /** Summiert die gebuchten Ausgaben einer Kategorie. Welche Kategorie ein Beleg hat, steht nur an ihm selbst, deshalb liest es jeden einmal einzeln. Ändert in Lexware nichts. */
-export async function spentOn(api: Pick<PublicApi, 'get'>, known: Pick<ShareStore, 'of' | 'put'>, entries: Entry[], { from, to, category }: { from: string; to: string; category: string }, step: (text: string, work: () => Promise<void>) => Promise<void>, mayContinue: () => void = () => {}): Promise<Spent> {
+export async function spentOn(api: Pick<PublicApi, 'get'>, known: Known, entries: Entry[], { from, to, category }: { from: string; to: string; category: string }, step: (text: string, work: () => Promise<void>) => Promise<void>, mayContinue: () => void = () => {}): Promise<Spent> {
   // Erst die Kategorie: Gibt es sie nicht, soll niemand minutenlang darauf warten.
   const { wanted, names } = await categoriesLike(api, category);
   const counted = monthsIn({ from, to }).flatMap((m) => countedInMonth(entries, m)).filter((e) => isExpense(e.type)), sharesOf = new Map(counted.map((e) => [e.id, known.of(e.id, e.updated ?? '')]));
@@ -21,11 +21,9 @@ export async function spentOn(api: Pick<PublicApi, 'get'>, known: Pick<ShareStor
   for (let at = 0; at < unread.length; at += portion) {
     const minutes = Math.ceil((unread.length - at) / perMinute);
     await step(`Ich lese, unter welcher Kategorie deine Ausgaben stehen${unread.length > portion ? `: ${at} von ${unread.length} fertig, noch etwa ${minutes === 1 ? 'eine Minute' : `${minutes} Minuten`}` : ''}.`, async () => {
-      for (const { id, updated } of unread.slice(at, at + portion)) {
+      for (const entry of unread.slice(at, at + portion)) {
         mayContinue();
-        const voucher = await api.get<Voucher>(`/vouchers/${id}`), shares = voucher.voucherItems.map((i) => ({ categoryId: i.categoryId, cents: inCategories({ ...voucher, voucherItems: [i] }).cents }));
-        sharesOf.set(id, shares);
-        if (updated) known.put(id, updated, shares);
+        sharesOf.set(entry.id, await readShares(api, entry, known));
       }
     });
   }

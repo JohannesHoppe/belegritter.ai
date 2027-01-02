@@ -14,7 +14,7 @@ import { privateAccount } from '../core/privatePayments.ts';
 import { sameCategory, taxFree } from '../core/withoutReceipt.ts';
 import { escaped, isPrivate } from '../core/rules.ts';
 import { failedAfterMs, recent, type AnyEntry, type Logbook, type Movements, type Outcome, type Trigger, type VoucherState } from '../storage/logbook.ts';
-import { describeState, readLike, readState, stateWord, isPayment, stillUnclear } from './bookVoucher.ts';
+import { describeState, readLike, readState, stateWord, isPayment, stillUnclear, withCategories } from './bookVoucher.ts';
 import { isStop, type PublicApi } from './publicApi.ts';
 import { explain, isClosed } from '../core/words.ts';
 
@@ -388,8 +388,8 @@ async function acceptSuggestion(page: Page, transaction: Transaction, vouchers: 
  * Verknüpft einen Umsatz mit den Belegen, die er bezahlt, so wie der Nutzer es von Hand täte.
  * Geklickt wird erst, wenn Lexware selbst vorrechnet, dass nichts offen bleibt.
  */
-export async function assignTransaction(page: Page, api: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, overCents = 0, dunningCents = 0, partial = false, fee, trigger, reason, waitMs = patienceMs, mayContinue = () => {} }: { transaction: Transaction; voucherIds: string[]; /** Der Beleg bleibt mit dem Rest offen. */ partial?: boolean; /** Was über die Belege hinaus gezahlt wurde. Sie gelten als bezahlt, dieser Rest bleibt am Umsatz offen. */ overCents?: number; /** So viel zahlte der Kunde als Mahngebühr mit. */ dunningCents?: number; /** Der Umsatz ist eine Sammelauszahlung. Dann dürfen auch Gutschriften und ein Beleg über Gebühren dabei sein, und was ohne Beleg fehlt, ist die Gebühr. */ fee?: PayoutFee; mayContinue?: () => void; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
-  const refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
+export async function assignTransaction(page: Page, lexware: Api, logbook: Logbook, { transaction, voucherIds, discountCents = 0, overCents = 0, dunningCents = 0, partial = false, fee, trigger, reason, waitMs = patienceMs, mayContinue = () => {} }: { transaction: Transaction; voucherIds: string[]; /** Der Beleg bleibt mit dem Rest offen. */ partial?: boolean; /** Was über die Belege hinaus gezahlt wurde. Sie gelten als bezahlt, dieser Rest bleibt am Umsatz offen. */ overCents?: number; /** So viel zahlte der Kunde als Mahngebühr mit. */ dunningCents?: number; /** Der Umsatz ist eine Sammelauszahlung. Dann dürfen auch Gutschriften und ein Beleg über Gebühren dabei sein, und was ohne Beleg fehlt, ist die Gebühr. */ fee?: PayoutFee; mayContinue?: () => void; /** Was der Nutzer als Skonto bestätigt hat. */ discountCents?: number; trigger: Trigger; reason: string; waitMs?: number }): Promise<Assigned> {
+  const api = withCategories(lexware), refuse = (why: string): never => { throw new Error(`Nicht verknüpft: ${why}`); };
   refuseIfUnclear(logbook, { line: transaction, voucherIds }, refuse);
   if (transaction.state === 'assigned') refuse('Der Umsatz ist schon zugeordnet.');
   if (transaction.state === 'partial' && discountCents !== 0) refuse('Skonto gibt es nur, wenn von der Zahlung noch nichts zugeordnet ist.');
@@ -905,8 +905,8 @@ export interface CashEntry { date: string; cents: number; trigger: Trigger; wait
 export const readCashBalance = async (page: Page): Promise<number> => parseAmount(await page.getByRole('heading', { name: 'Aktueller Bestand' }).locator('xpath=following-sibling::h2').innerText({ timeout: 10_000 }));
 
 /** Trägt eine Einnahme oder Ausgabe ins Kassenbuch ein. */
-export async function enterCash(page: Page, api: Api, logbook: Logbook, { date, cents, trigger, waitMs = patienceMs, again = false, for: what }: CashEntry): Promise<Assigned> {
-  const refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
+export async function enterCash(page: Page, lexware: Api, logbook: Logbook, { date, cents, trigger, waitMs = patienceMs, again = false, for: what }: CashEntry): Promise<Assigned> {
+  const api = withCategories(lexware), refuse = (why: string): never => { throw new Error(`Nicht in die Kasse eingetragen: ${why}`); };
   refuseIfUnclear(logbook, { cash: true, ...('voucherId' in what ? { voucherIds: [what.voucherId] } : {}) }, refuse);
   const vouchers = 'voucherId' in what ? await due(api, [what.voucherId], cents, 0, undefined, refuse, false, true) : [];
   const rows = await readCash(page);

@@ -258,3 +258,15 @@ test('eine Zahlung, die Lexware noch nicht zeigt, gilt erst nach zehn Minuten al
   assert.equal(book.unresolved().length, 0);
   book.close();
 });
+
+test('kennt der Auftrag die Kategorien schon, liest er sie nur neu, wenn die gewünschte darin fehlt', async (t) => {
+  const book = new Logbook(':memory:');
+  t.after(() => book.close());
+  const count = async (known?: typeof categories) => {
+    let lists = 0;
+    const api = lexware(), counted = { ...api, get: async <T>(path: string) => { if (path === '/posting-categories') lists++; return api.get<T>(path); } };
+    assert.equal((await bookVoucher(counted, book, booking, 0, known)).outcome, 'done');
+    return lists;
+  };
+  assert.deepEqual([await count(categories), await count([categories[1]!]), await count()], [0, 1, 1]);
+});

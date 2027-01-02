@@ -82,7 +82,7 @@ import { MailSignedOut } from '../mail/googleSignIn.ts';
 import { Amazon, isAmazon, orderQueries } from '../portals/amazon.ts';
 import type { MailResult, MailStore } from '../storage/mailStore.ts';
 import type { Postbox } from './postbox.ts';
-import { bringIn, checkFile, doneFolder, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
+import { bringIn, checkFile, clockSkewMs, doneFolder, putIntoInbox, resolveUploads, waitingFiles, type Brought } from '../flow/inbox.ts';
 import { payables } from '../flow/payables.ts';
 import { acceptProposal, answeredAs, doubtsLeft, needsMeal, processReceipts, type Named, type Result } from '../flow/processReceipts.ts';
 import { readBooked } from '../flow/readBooked.ts';
@@ -90,7 +90,7 @@ import { latestBookings, reviewBookings } from '../flow/reviewBookings.ts';
 import { proposal, sharesText, showChange } from '../flow/showReceipts.ts';
 import { resolveOpen, isPayment } from '../lexware/bookVoucher.ts';
 import { LexwareError, type PublicApi, isStop, Stopped } from '../lexware/publicApi.ts';
-import { readCategories, catchUp, readContacts, readCustomers, readEntries, readTaxCents } from '../lexware/readBooks.ts';
+import { readCategories, catchUp, readContacts, readCustomers, readEntries, readNew, readTaxCents } from '../lexware/readBooks.ts';
 import type { Target } from '../core/carryForward.ts';
 import type { NamedItemsWish } from '../core/applyItems.ts';
 import { changeDraft, planDraftChange, readDraftItems, type DraftChange, type DraftItems } from '../lexware/changeDraft.ts';
@@ -729,6 +729,7 @@ export class Workbench {
         if (booking.outcome !== 'done') throw new Refused('notBooked', `${missed(booking.outcome, 'Nicht gebucht', 'ob gebucht')}: ${booking.detail}`);
         this.#receipts.set(question.receipt.id, { id: question.receipt.id, ...facts(question.receipt), state: 'booked', shares: shares(question.decision.shares, this.#taxFree), reason: 'Von dir bestätigt.' });
       } finally {
+        this.#shares.forget(question.receipt.id);
         live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'log'] });
       }
     }).catch((error: unknown) => {
@@ -2488,7 +2489,7 @@ export class Workbench {
     const asked = this.#asked(), left = this.#left();
     // Nur angesehen ist noch nicht gebucht. Bei *Arbeiten* kommt auch dran, was er vorher bloß gezeigt hat.
     const fresh = this.#waiting().filter((e) => (work || !this.#receipts.has(e.id)) && !asked.has(e.id) && !left.has(e.id)).slice(0, perRound).map((e) => e.id);
-    if (fresh.length > 0) await this.#receiptsJob(work, fresh);
+    if (fresh.length > 0) await this.#receiptsJob(work, fresh, this.#entries);
   }
 
   /** Beginnt den Auftrag. Wirft sofort, wenn er nicht beginnen kann; danach steht im Ergebnis, wie er ausging. */
@@ -2569,7 +2570,7 @@ export class Workbench {
 
   async #readTaxes(counted: Entry[]): Promise<Map<string, Taxed>> {
     const { live, api } = this.#tools;
-    const taxes = await readTaxCents({ get: (path) => { live.mayContinue(); return api.get(path); } }, counted);
+    const taxes = await readTaxCents({ get: (path) => { live.mayContinue(); return api.get(path); } }, counted, this.#shares);
     const without = counted.filter((e) => !taxes.has(e.id));
     if (without.length > 0) throw new Error(`Lexware nennt zu ${without.length === 1 ? 'einem Beleg' : `${without.length} Belegen`} keine Umsatzsteuer: ${without.slice(0, 3).map((e) => `${e.name || 'Ohne Namen'}${e.number ? `, Nr. ${e.number}` : ''}`).join('; ')}. Ohne sie wäre der Überblick falsch.`);
     return taxes;
@@ -2736,12 +2737,12 @@ export class Workbench {
     const { live, api, inbox } = this.#tools;
     this.#binder = undefined;
     live.send({ type: 'changed', what: ['reports'] });
-    this.#binder = await collectBinder(api, join(inbox, binderFolder), wish, () => live.mayContinue());
+    this.#binder = await collectBinder(api, join(inbox, binderFolder), wish, () => live.mayContinue(), this.#shares);
     live.note('local', `Fertig. ${this.#binder.count} ${this.#binder.count === 1 ? 'Beleg liegt' : 'Belege liegen'} in der Mappe.`);
   }
 
   async #uploadReceipts(alone = false): Promise<void> {
-    const { live, api, logbook, inbox: folder } = this.#tools;
+    const { live, api, logbook, inbox: folder } = this.#tools, since = new Date(Date.now() - clockSkewMs);
     await resolveUploads({ folder, api, logbook });
     const results = await bringIn({ folder, api, logbook, ...(alone ? { trigger: { kind: 'match' } as const } : {}) }, {
       mayContinue: () => live.mayContinue(),
@@ -2762,7 +2763,9 @@ export class Workbench {
       for (const deadline = Date.now() + 180_000; missing() > 0 && Date.now() < deadline;) {
         live.mayContinue();
         await sleep(3000);
-        await this.#refresh();
+        // Alles andere ist eben erst gelesen.
+        const read = await readNew(api, ids, since);
+        this.#entries = [...this.#entries.filter((e) => !read.some((n) => n.id === e.id)), ...read];
       }
     });
     if (missing() > 0) live.note('local', 'Lexware ist noch nicht fertig. Mit „Belege prüfen“ siehst du später, was dazugekommen ist.');
@@ -2770,7 +2773,7 @@ export class Workbench {
 
   async #suggestRules(): Promise<void> {
     const { live, api, rules, today } = this.#tools;
-    const booked = await readBooked(api, today(), rules.list().map((r) => r.rule), () => live.mayContinue(), rules.declinedSuppliers());
+    const booked = await readBooked(api, today(), rules.list().map((r) => r.rule), () => live.mayContinue(), rules.declinedSuppliers(), this.#shares);
     const name = new Map(booked.map((b) => [b.id, [b.supplier, b.number && `Nr. ${b.number}`, euro(b.grossCents!), b.categories.join(' und ')].filter(Boolean).join(', ')]));
     // Die mitgelieferten Regeln haben die kleinen Nummern. Jede Nummer kommt nur einmal vor, sonst träfe ein Ja aus einem alten Fenster einen neuen Vorschlag.
     this.#learned = rules.withoutDeclined(suggestRules(booked, rules.list().map((r) => r.rule)))
@@ -2831,17 +2834,19 @@ export class Workbench {
     });
   }
 
-  async #receiptsJob(write: boolean, only?: string[]): Promise<void> {
+  /** `listed`: die Belegliste, wenn sie gerade eben gelesen wurde. */
+  async #receiptsJob(write: boolean, only?: string[], listed?: Entry[]): Promise<void> {
     const { live, api, rules, questions, logbook, texts, today } = this.#tools;
     this.#tools.checkReading();
     if (write) await resolveOpen(api, logbook, this.#lookingAt());
     this.#looked = new Set();
     const readFile = (file: Uint8Array, of?: string) => live.step('local', of ? `Ich lese den Beleg von ${of.replace(/\.$/, '')}.` : 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
-    const results = await processReceipts({ api, rules, questions, logbook, texts, readFile, today: today() }, {
-      write, ...(only ? { only: new Set(only) } : {}), mayContinue: () => live.mayContinue(),
+    const results = await processReceipts({ api, rules, questions, logbook, texts, shares: this.#shares, readFile, today: today() }, {
+      write, ...(only ? { only: new Set(only) } : {}), ...(listed ? { listed } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {
         this.#tools.note?.('decision', { ...result, text: texts.ofVoucher(result.receipt.id) });
         const row = receiptRow(result, this.#taxFree);
+        if (result.did === 'booked') this.#shares.forget(row.id);
         this.#receipts.set(row.id, row);
         for (const name of result.receipt.foreignNames ?? []) this.#strangers.add(name);
         const text = texts.ofVoucher(result.receipt.id) ?? '';

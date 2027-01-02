@@ -10,7 +10,7 @@ type Access = Pick<PublicApi, 'get' | 'put'>;
 interface Category { id: string; name: string; type: string }
 interface Item { amount: number; taxAmount: number; taxRatePercent: number; categoryId: string }
 interface Voucher {
-  type: string; voucherStatus: string; voucherNumber?: string; taxType: string; /** Fehlt, wenn Lexware ihn auf dem Beleg nicht erkannt hat. */ totalGrossAmount?: number; voucherItems: Item[];
+  type: string; voucherStatus: string; voucherNumber?: string; taxType: string; /** Fehlt, wenn Lexware ihn auf dem Beleg nicht erkannt hat. */ totalGrossAmount?: number; voucherItems: Item[]; files: string[];
   contactId?: string; contactName?: string; /** In Lexware heißt das Feld „Beschreibung“, höchstens 255 Zeichen. */ remark?: string; useCollectiveContact?: boolean; [key: string]: unknown;
 }
 
@@ -40,9 +40,12 @@ export const describeState = ({ status, grossCents, openCents, items, remark }: 
 /**
  * Bucht einen Eingangsbeleg auf Kategorien. Zahlungen und Zahlungserinnerungen schreiben `transactions.ts` und `reminder.ts`.
  * Erst steht die Absicht im Logbuch, dann wird geschrieben, dann zurückgelesen. Wiederholt wird nie.
+ * `known`: die Kategorien, wie der Auftrag sie an seinem Anfang gelesen hat.
  */
-export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking, settleMs = 3000): Promise<Booked> {
-  const categories = await api.get<Category[]>('/posting-categories');
+export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking, settleMs = 3000, known?: Category[]): Promise<Booked> {
+  const listed = () => api.get<Category[]>('/posting-categories'), wanted = (c: Category, name: string) => c.type === 'outgo' && c.name === name;
+  // Hat der Nutzer die Kategorie seitdem erst angelegt, steht sie nur in einer neuen Liste.
+  const categories = known && booking.shares.every((share) => known.some((c) => wanted(c, share.category))) ? known : await listed();
   const voucher = await api.get<Voucher>(`/vouchers/${booking.voucherId}`);
   const refuse = (why: string): never => { throw new NotBooked(`Nicht gebucht: ${why}`); };
   const credit = voucher.type === 'purchasecreditnote';
@@ -54,15 +57,15 @@ export async function bookVoucher(api: Access, logbook: Logbook, booking: Bookin
   // Lexware führt Gutschriften mit positiven Beträgen, der Kern mit negativen.
   const items = booking.shares.map((share): Item => {
     const grossCents = credit ? -share.grossCents : share.grossCents;
-    const found = categories.filter((c) => c.type === 'outgo' && c.name === share.category);
+    const found = categories.filter((c) => wanted(c, share.category));
     if (found.length !== 1) refuse(`Die Kategorie „${share.category}“ gibt es in diesem Konto ${found.length === 0 ? 'nicht' : 'mehrfach'}.`);
     const taxCents = share.taxCents ?? grossCents - Math.round((grossCents * 100) / (100 + share.taxPercent));
     return { amount: grossCents / 100, taxAmount: taxCents / 100, taxRatePercent: share.taxPercent, categoryId: found[0]!.id };
   });
   const total = items.reduce((sum, i) => sum + cents(i.amount), 0);
   const form = voucher.voucherStatus === 'unchecked' ? booking.form : undefined;
-  const known = voucher.totalGrossAmount === undefined || form || (booking.foreign && voucher.voucherStatus === 'unchecked') ? total : cents(voucher.totalGrossAmount);
-  if (items.length === 0 || total !== known) refuse(`Die Anteile ergeben ${euro(total)}, der Beleg lautet auf ${euro(known)}.`);
+  const statedCents = voucher.totalGrossAmount === undefined || form || (booking.foreign && voucher.voucherStatus === 'unchecked') ? total : cents(voucher.totalGrossAmount);
+  if (items.length === 0 || total !== statedCents) refuse(`Die Anteile ergeben ${euro(total)}, der Beleg lautet auf ${euro(statedCents)}.`);
 
   const { id: _, organizationId: __, createdDate: ___, updatedDate: ____, contactId, ...current } = voucher, contact = form ? undefined : contactId;
   // `version` und `files` gehen unverändert mit: Lexware lehnt so veraltete Änderungen ab, und Anhänge bleiben erhalten.
@@ -123,8 +126,14 @@ export async function resolveOpen(api: Pick<Access, 'get'>, logbook: Logbook, no
   return results;
 }
 
+/** Derselbe Zugang, nur liest er die Kategorien höchstens einmal, und erst, wenn sie jemand braucht. Er gilt für einen einzelnen Auftrag. */
+export function withCategories(api: Pick<Access, 'get'>): Pick<Access, 'get'> {
+  let categories: unknown;
+  return { get: async <T>(path: string): Promise<T> => (path === '/posting-categories' ? categories ??= await api.get(path) : await api.get(path)) as T };
+}
+
 /** Der Stand eines Belegs, wie ihn das Logbuch festhält. In Lexware geschriebene Rechnungen liegen an anderer Stelle als erfasste Belege. */
-export async function readState(api: Pick<Access, 'get'>, id: string, categories?: Category[]): Promise<{ state: VoucherState; number?: string; name?: string; type: string }> {
+export async function readState(api: Pick<Access, 'get'>, id: string, categories?: Category[]): Promise<{ state: VoucherState; number?: string; name?: string; type: string; /** Nur an erfassten Belegen. */ files?: string[] }> {
   let voucher: Voucher;
   try {
     voucher = await api.get<Voucher>(`/vouchers/${id}`);
@@ -140,7 +149,7 @@ export async function readState(api: Pick<Access, 'get'>, id: string, categories
     const { voucherStatus, voucherNumber, address: { name } } = invoice;
     return { state: { status: voucherStatus === 'overdue' ? 'open' : voucherStatus, grossCents: cents(invoice.totalPrice.totalGrossAmount), contact: name, items: [] }, type: credit ? 'creditnote' : 'invoice', number: voucherNumber, name };
   }
-  return { state: state(voucher, categories ?? await api.get<Category[]>('/posting-categories')), type: voucher.type, ...(voucher.voucherNumber ? { number: voucher.voucherNumber } : {}), ...(voucher.contactName ? { name: voucher.contactName } : {}) };
+  return { state: state(voucher, categories ?? await api.get<Category[]>('/posting-categories')), type: voucher.type, files: voucher.files, ...(voucher.voucherNumber ? { number: voucher.voucherNumber } : {}), ...(voucher.contactName ? { name: voucher.contactName } : {}) };
 }
 
 /** Der Stand mit denselben Angaben wie `like`. Bei einer Teilzahlung bleibt der Beleg offen, dann zählt der offene Betrag. */
