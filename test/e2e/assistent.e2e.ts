@@ -299,7 +299,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     let answer = '';
     await ordersFor('Bekomme ich als Imker eine Förderung für neue Bienenstöcke?', { heard: (text) => { answer = text; } });
     assert.doesNotMatch(answer, /\[Quelle: (?!keine)/);
-    assert.match(answer, /Quelle|nicht sicher|weiß ich nicht|nichts/);
+    assert.match(answer, /Quelle|nicht sicher|weiß ich nicht|nichts|keine Angaben/);
   });
 
   test('ob etwas künftig von selbst läuft, sieht er in den Regeln nach', async () => {

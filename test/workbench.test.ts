@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
 import { bakery } from '../testdaten/betriebe/baeckerei.ts';
 import { bill, type Business } from '../src/practice/business.ts';
 import { Live } from '../src/server/live.ts';
+import { PracticeLexware } from '../src/practice/practiceLexware.ts';
 import { practise } from './fixtures/practise.ts';
 import type { LiveEvent } from '../src/server/protocol.ts';
 import { Workbench } from '../src/server/workbench.ts';
@@ -323,4 +326,40 @@ test('nach dem Start klärt sich auch, was schon Tage her ist', async (t) => {
   const workbench = new Workbench({ live: new Live(), logbook, api, inbox: await testFolder(t), today: () => '2026-12-24', page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
   await workbench.start();
   assert.equal(logbook.entry(id)!.outcome, 'done');
+});
+
+test('was der Nutzer während des Hochladens selbst in Lexware bucht, kennt er danach, sonst fiele ein doppelter Beleg nicht auf', async (t) => {
+  const inbox = await testFolder(t), listed = (id: string, voucherStatus: string) => ({ id, contactName: 'Turmfunk', totalAmount: 40, voucherType: 'purchaseinvoice', voucherStatus, voucherDate: '2026-12-04', createdDate: new Date().toISOString(), archived: false });
+  await writeFile(join(inbox, 'rechnung.pdf'), '%PDF-1.4 %%EOF');
+  let content: ReturnType<typeof listed>[] = [];
+  const api = {
+    get: async (path: string) => (path === '/profile' ? { companyName: 'Elektro', organizationId: 'o' } : { content: path.startsWith('/voucherlist') ? content : [], last: true, totalPages: 1 }),
+    // Erst nach dem Abgleich am Ende des Hochladens stehen beide in der Liste, der eigene Beleg des Nutzers zuletzt.
+    upload: async () => { setTimeout(() => { content = [listed('selbst', 'open'), listed('neu', 'unchecked')]; }, 500); return { voucherId: 'neu' }; },
+  };
+  const workbench = new Workbench({ live: new Live(), logbook: new Logbook(':memory:'), api, inbox, today: () => '2026-12-24', page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => true, of: () => true }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  await workbench.start();
+  const { ok, problems } = await workbench.begin({ job: 'uploadReceipts' });
+  assert.ok(ok, problems.join(' '));
+  const asked = t.mock.method(api, 'get');
+  assert.deepEqual((await workbench.sums({ from: '2026-12', to: '2026-12' })).expenses, { count: 1, cents: 4000 });
+  assert.equal(asked.mock.calls.filter(({ arguments: [path] }) => path.startsWith('/voucherlist')).length, 0, 'sums liest die Liste nicht selbst neu');
+});
+
+test('berichtigte Tageseinnahmen zählen sofort mit ihrer neuen Umsatzsteuer, auch wenn die Liste noch das alte Änderungsdatum nennt', async (t) => {
+  const { get } = PracticeLexware.prototype, none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
+  t.mock.method(PracticeLexware.prototype, 'get', async function (this: PracticeLexware, path: string) {
+    const answer = await get.call(this, path);
+    if (!path.startsWith('/voucherlist')) return answer;
+    const page = answer as { content: object[] };
+    return { ...page, content: page.content.map((v) => ({ ...v, updatedDate: '2026-12-23T10:00:00.000+01:00' })) };
+  });
+  const { workbench } = await open(t, { ...bakery, cash: { openingCents: 1000, entries: [] } });
+  const book = async (at7: number) => { await workbench.bookTakings(await workbench.planTakings({ date: '2026-12-23', cash: none, card: { ...none, at7 }, provider: 'Kartenritter' })); };
+  const vat = async () => (await workbench.vat(['2026-12'])).incomeTaxCents;
+  const before = await vat();
+  await book(10700);
+  assert.equal(await vat() - before, 700);
+  await book(21400);
+  assert.equal(await vat() - before, 1400);
 });
