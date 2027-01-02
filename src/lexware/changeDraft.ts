@@ -15,7 +15,7 @@ import { salesPaths } from './sendSales.ts';
 import { lookAgain, openAnew, unknown, type Assigned } from './transactions.ts';
 
 type Api = Pick<PublicApi, 'get'>;
-type Draft = FullSales & { version: number };
+type Draft = FullSales & { version: number; expirationDate?: string };
 /** Ein geänderter Entwurf, wie der Nutzer ihn vor dem Ja sieht. */
 export interface DraftChange {
   id: string; kind: 'invoice' | 'quotation'; customer: string; version: number; /** Was der Nutzer gesagt hat. */ wish: string; /** Dasselbe in festen Feldern. */ fields: ItemsWish;
@@ -53,10 +53,10 @@ export async function planDraftChange(api: Api, order: Order, seen?: number): Pr
 }
 
 /** Ein Entwurf mit seinen Positionen, so wie er jetzt in Lexware steht. */
-export interface DraftItems { id: string; kind: DraftChange['kind']; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount; /** Wann geleistet wurde, `JJJJ-MM-TT`. */ service?: { from: string; to?: string }; /** Der Text über und unter den Positionen. */ introduction?: string; remark?: string }
+export interface DraftItems { id: string; kind: DraftChange['kind']; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount; /** Wann geleistet wurde, `JJJJ-MM-TT`. */ service?: { from: string; to?: string }; /** Der Text über und unter den Positionen. */ introduction?: string; remark?: string; /** Einzelheiten je Position, in derselben Reihenfolge. */ descriptions?: (string | undefined)[]; /** Zeilen ohne Preis. */ texts?: string[]; /** Bis wann zu zahlen ist, in Lexwares Worten. */ terms?: string }
 export async function readDraftItems(api: Api, order: Pick<DraftChange, 'id' | 'kind'>): Promise<DraftItems> {
-  const draft = await read(api, order), { before, old, net } = positionsIn(draft), { introduction, remark, shippingConditions: { shippingDate: from, shippingEndDate: to } = {} } = draft;
-  return { ...order, version: draft.version, customer: draft.address.name ?? '', net, ...(draft.taxConditions.taxType === 'vatfree' ? { vatfree: true as const } : {}), grossCents: Math.round(draft.totalPrice.totalGrossAmount * 100), items: before, discount: old, ...(from && order.kind === 'invoice' ? { service: { from: dayOf(from), ...(to ? { to: dayOf(to) } : {}) } } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}) };
+  const draft = await read(api, order), { before, old, net, priced } = positionsIn(draft), descriptions = priced.map((i) => i.description?.trim() || undefined), texts = draft.lineItems.filter((i) => i.type === 'text').map((i) => [i.name, i.description].filter(Boolean).join(': ')), terms = (draft.paymentConditions as { paymentTermLabel?: string } | undefined)?.paymentTermLabel, { introduction, remark, shippingConditions: { shippingDate: from, shippingEndDate: to } = {} } = draft;
+  return { ...order, version: draft.version, customer: draft.address.name ?? '', net, ...(draft.taxConditions.taxType === 'vatfree' ? { vatfree: true as const } : {}), grossCents: Math.round(draft.totalPrice.totalGrossAmount * 100), items: before, discount: old, ...(from && order.kind === 'invoice' ? { service: { from: dayOf(from), ...(to ? { to: dayOf(to) } : {}) } } : {}), ...(introduction ? { introduction } : {}), ...(remark ? { remark } : {}), ...(descriptions.some(Boolean) ? { descriptions } : {}), ...(texts.length > 0 ? { texts } : {}), ...(terms ? { terms } : {}) };
 }
 
 const german = (value: number, digits = 2) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: 4, useGrouping: false }).format(value);
@@ -218,4 +218,4 @@ export async function changeDraft(page: Page, api: Api, logbook: Logbook, shown:
 
 const full = (p: Position) => `${rowText(p)} | ${p.unit} | ${p.taxPercent}`;
 /** Was sich beim Ändern der Positionen nicht mitändern darf. */
-const rest = ({ voucherDate, address, introduction, remark, paymentConditions, taxConditions: { taxType } }: Draft) => ({ voucherDate, address, introduction, remark, paymentConditions, taxType });
+const rest = ({ voucherDate, title, address, introduction, remark, paymentConditions, expirationDate, shippingConditions: { shippingDate, shippingEndDate } = {}, taxConditions: { taxType } }: Draft) => ({ voucherDate, title, address, introduction, remark, paymentConditions, taxType, days: [expirationDate, shippingDate, shippingEndDate].map((day) => day && dayOf(day)) });

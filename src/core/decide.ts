@@ -256,16 +256,18 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
 /** Essen, Getränke, Tabak, Süßes, Lesestoff und Lose, auch unter bekannten Namen. Wörter wie „Kaffeemaschine“, „Brötchentüten“ oder „Türriegel“ zählen nicht. */
 const treatWords = [
   // Nur als eigenes Wort, denn am Ende anderer Wörter heißt es oft etwas anderes: „Kreis“, „Platine“.
-  /cappuccino|espresso|latte|tee|eistee|cola|limo|eis|sekt|wein|energy[ -]?drinks?|red bull|snacks?|suessigkeiten|suesswaren|chips|erdnuesse|lakritz|pommes|lotto|rubbellose?|zeitschrift(?:en)?|zeitung(?:en)?|illustrierte/,
-  /haribo|milka|snickers|twix|bounty|kitkat|nutella|pringles|ritter sport|kinder riegel|marlboro|fanta|sprite|capri[ -]?sun/,
+  /cappuccino|espresso|latte|tee|eistee|cola|limo|eis|sekt|wein|energy[ -]?drinks?|red bull|snacks?|suessigkeiten|suesswaren|(?<!(?:rfid|nfc|speicher|transponder|schluessel)[ -])chips|erdnuesse|lakritz|pommes|lotto|rubbellose?|zeitschrift(?:en)?|zeitung(?:en)?|illustrierte/,
+  /haribo|milka|snickers|twix|bounty(?![ -]+\p{L}*(?:papier|rollen?|tuecher))|kitkat|nutella|pringles|ritter sport|kinder riegel|marlboro|fanta|sprite(?![ -]?(?:grafik|sheet|animation|paket))|capri[ -]?sun/u,
+  // Nicht an jedem Wortende, sonst gälten auch „Hamburger Straße“, „Freiburger“ und „Barbier“ als Essen und Trinken.
+  /(?:(?:cheese|chicken|veggie|fisch|doppel|bacon)[ -]?)?burger|hamburger(?!\s+\p{L})|(?:(?:weiss|weizen|hefe|dunkel|export|stark|frei|flaschen|dosen|fass|malz|alt|lager|craft|radler)[ -]?)?bier/u,
   // Auch am Ende zusammengesetzter Wörter: „Vollmilchschokolade“, „Apfelschorle“, „Drehtabak“.
-  /\p{L}*(?:schokolade|kaffee|limonade|schorle|bier|tabak|zigaretten|kaugummis?|fruchtgummis?|gummibaerchen|bonbons?|pralinen?|kekse?|broetchen|croissants?|sandwich(?:es)?|breze[ln]?|burger|pizza|bockwurst|currywurst)/u,
+  /\p{L}*(?:schokolade|kaffee|limonade|schorle|tabak|zigaretten|kaugummis?|fruchtgummis?|gummibaerchen|bonbons?|pralinen?|kekse?|broetchen|croissants?|sandwich(?:es)?|breze[ln]?|pizza|bockwurst|currywurst)/u,
   /(?:schoko|muesli|protein|nuss)riegel/,
 ];
 const treat = new RegExp(`(?<!\\p{L})(?:${treatWords.map((w) => w.source).join('|')})(?!\\p{L})`, 'u');
 const isTreat = (text: string): boolean => treat.test(fold(text));
 /** Hier sind solche Posten Ware, Bewirtung oder Lesestoff für den Betrieb. */
-const treatsBelong = /waren|bewirtung|verpflegung|fruehstueck|lebensmittel|zeitschrift|geschenk|personal|durchlaufend/;
+const treatsBelong = /waren|materialeinkauf|materialaufwand|bewirtung|verpflegung|fruehstueck|lebensmittel|zeitschrift|geschenk|personal|durchlaufend/;
 
 /** Was ein Posten brutto kostet. */
 export const grossOf = ({ netCents, taxPercent }: Position): number => Math.round((netCents * (100 + taxPercent)) / 100);

@@ -36,7 +36,7 @@ export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */
 export interface OpenDoubt { id: number; supplier: string; number?: string; date?: string; grossCents?: number; foreign?: string; debit?: { date: string; cents: number }; doubts: string[]; positions?: { text: string; grossCents: number; taxPercent: number }[]; remarks?: string[]; proposal?: { category: string; grossCents: number; taxPercent: number }[]; needsMeal?: true; asUsual?: true; poor?: true; maySend?: true }
 /** Ein Entwurf, den der Assistent ändern kann. */
-export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount; service?: { from: string; to?: string }; introduction?: string; remark?: string }
+export interface OpenDraft { id: string; kind: 'invoice' | 'quotation'; version: number; customer: string; net: boolean; /** Der Entwurf weist keine Umsatzsteuer aus. */ vatfree?: true; grossCents: number; items: Position[]; discount: Discount; service?: { from: string; to?: string }; introduction?: string; remark?: string; /** Einzelheiten je Position, in derselben Reihenfolge. */ descriptions?: (string | undefined)[]; /** Zeilen ohne Preis. */ texts?: string[]; /** Bis wann zu zahlen ist, in Lexwares Worten. */ terms?: string }
 
 /** Womit die Werkzeuge arbeiten. */
 export interface Reach {
@@ -76,7 +76,7 @@ export interface Reach {
     /** Legt alle zusammen vor, bei denen nur eine Regel fehlt. */
     bookUsual: () => Promise<Shown[]>;
     /** Der Nutzer kümmert sich selbst darum, oder mit `finished` ist nichts mehr zu tun. Zurück kommt, wie viele noch offen sind. */
-    leave: (ids: number[], finished: boolean) => Promise<{ shown: Shown[]; open: number }>;
+    leave: (ids: number[], finished: boolean) => Promise<{ shown: Shown[]; /** Fehlt, solange es noch nicht dran war. */ open?: number }>;
     askAgain: (id: number) => number;
     /** Stellt den Beleg neben die nächste Antwort. */
     show: (id: number) => void;
@@ -272,8 +272,9 @@ const catalog: Record<string, Tool> = {
     return { data: { ...(more > 0 ? { weitere: `${more} ältere fehlen hier. Nenn den Kunden.` } : {}), entwuerfe: found.map((d) => ({
       kennung: `${d.kind}/${d.id}/${d.version}`, art: d.kind === 'invoice' ? 'rechnung' : 'angebot', kunde: d.customer, summeBrutto: euro(d.grossCents), preise: d.vatfree ? 'ohne Umsatzsteuer, den Hinweis darauf setzt Lexware selbst ein' : d.net ? 'netto, Umsatzsteuer kommt dazu' : 'brutto, Umsatzsteuer ist darin',
       gesamtrabatt: d.discount.percent ? `${d.discount.percent} %` : d.discount.cents ? euro(d.discount.cents) : 'keiner',
-      positionen: d.items.map((i, at) => ({ nummer: at + 1, bezeichnung: i.name, menge: i.quantity, einheit: i.unit, preisJeEinheit: i.unitCents / 100, rabattProzent: i.discountPercent ?? 0, steuerProzent: i.taxPercent })),
-      ...(d.service ? { leistungstag: d.service.from, ...(d.service.to ? { leistungsende: d.service.to } : {}) } : {}), ...(d.introduction ? { textOben: d.introduction } : {}), ...(d.remark ? { textUnten: d.remark } : {}),
+      positionen: d.items.map((i, at) => ({ nummer: at + 1, bezeichnung: i.name, ...(d.descriptions?.[at] ? { beschreibung: d.descriptions[at] } : {}), menge: i.quantity, einheit: i.unit, preisJeEinheit: i.unitCents / 100, rabattProzent: i.discountPercent ?? 0, steuerProzent: i.taxPercent })),
+      ...(d.service ? { leistungstag: d.service.from, ...(d.service.to ? { leistungsende: d.service.to } : {}) } : {}), ...(d.introduction ? { textOben: d.introduction } : {}), ...(d.remark ? { textUnten: d.remark } : {}), ...(d.terms ? { zahlungsbedingung: d.terms } : {}), ...(d.texts ? { textzeilen: d.texts } : {}),
+      ...((lost) => (lost.length > 0 ? { fehltBeimNeuSchreiben: `${lost.join(' und ')}: Das kann „entwurf“ nicht. Sag es dem Nutzer, bevor du den alten Entwurf zum Löschen vorschlägst.` } : {}))([...(d.texts ? ['Zeilen nur mit Text'] : []), ...(d.items.some((i) => i.discountPercent) ? ['Rabatt auf einzelne Positionen'] : []), ...(d.discount.cents ? ['Rabatt in Euro'] : [])]),
     })) } };
   }),
   entwurf_aendern: orders('fragt', 'Entwurf ändern', 'Ändert Positionen, Preise oder Rabatt eines Entwurfs, alles auf einmal. Leistungstag, Kunde und Texte kann es nicht ändern. Sieh ihn dir zuerst mit „entwuerfe“ an.', z.object({
@@ -342,7 +343,7 @@ const catalog: Record<string, Tool> = {
   rueckfrage_lassen: define('merkt', 'Legt Belege beiseite, die der Belegritter nicht buchen soll. Er fragt dann nicht mehr danach und schreibt das ins Gespräch.', z.object({
     nummern: z.array(z.int()).min(1).max(30).describe('alle zusammen, die der Nutzer meint'),
     erledigt: z.boolean().describe('true: Es ist nichts mehr zu tun, etwa weil die Kanzlei ihn schon gebucht hat oder er doppelt da ist. false: Er bleibt liegen, weil noch etwas fehlt oder der Nutzer ihn selbst bucht. Sag ihm dann, dass du ihn daran erinnern kannst, außer du legst die Wiedervorlage gerade schon an'),
-  }), async ({ nummern, erledigt }, { questions }) => { const { shown, open } = await questions.leave([...new Set(nummern)], erledigt); return { shown, data: { nochOffen: open } }; }),
+  }), async ({ nummern, erledigt }, { questions }) => { const { shown, open } = await questions.leave([...new Set(nummern)], erledigt); return { shown, data: open === undefined ? {} : { nochOffen: open } }; }),
   rueckfrage_zurueckholen: define('merkt', 'Holt eine Rückfrage zurück, die mit „rueckfrage_lassen“ beiseitegelegt wurde.', z.object({ nummer: z.int().describe('Dieselbe Nummer wie beim Beiseitelegen') }), async ({ nummer: id }, { questions }) => ({ data: { nochOffen: questions.askAgain(id) } })),
   beleg_ablesen: define('fragt', 'Nur bei „schlechtGelesen“: Fragt den Nutzer, ob genau dieser Beleg als Datei hinausgehen darf, damit du ihn ablesen kannst. Danach legt der Belegritter ihm das Ergebnis vor.', z.object({ nummer: z.int() }), async ({ nummer: id }, { questions }) => ({ shown: await questions.send(id) })),
   beleg_angaben: define('fragt', 'Nur bei „schlechtGelesen“ oder „euroBetragFehlt“: Übernimmt, was der Nutzer selbst von diesem Beleg abliest oder was in Euro dafür abgebucht wurde, und legt ihm die Buchung vor. Trag nur ein, was er gesagt hat.', z.object({

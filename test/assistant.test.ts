@@ -170,6 +170,17 @@ test('siezt das Modell, schreibt es die Antwort noch einmal mit du, und Zahlen u
   assert.match(seen[2]!.at(-1)!.text, /duze ihn/);
   // Eine andere Zahl, eine fehlende Quelle, immer noch ein „Sie“ oder ein Werkzeug statt einer Antwort: Dann gilt die erste.
   for (const reply of [{ text: casual.replace('952', '800') }, { text: casual.replace(/ \[.*/, '') }, { text: formal }, { tool: 'kategorien' }]) assert.equal(await replying({ text: formal }, reply).assistant(turn('Hilfe')), formal);
+  // Ein Brief an jemand anderen behält sein „Sie“, und wer es im eigenen Startprompt verlangt, bekommt es. Beides ohne eine zweite Anfrage.
+  const letter = replying({ text: 'Sehr geehrte Frau Muster,\n\nvielen Dank für Ihre Nachricht.' });
+  assert.match(await letter.assistant(turn('Schreib der Kundin')), /für Ihre Nachricht/);
+  let times = 0;
+  const own = assistantWith(new MockLanguageModelV4({ doGenerate: async () => { times++; return { content: [{ type: 'text', text: formal }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }; } }), () => 'Du siezt den Nutzer immer.');
+  assert.equal(await own(turn('Hilfe')), formal);
+  assert.deepEqual([letter.seen.length, times], [1, 1]);
+  // Ruft der Nutzer beim Umschreiben etwas dazwischen, bleibt es ungelesen und kommt danach dran.
+  const calls = [[], ['Und storniere RE-5']], late = replying({ text: formal }, { text: casual });
+  assert.equal(await late.assistant(turn('Hilfe', { overheard: () => calls.shift() ?? [] })), casual);
+  assert.deepEqual(calls, [['Und storniere RE-5']]);
   let asked = 0;
   const failing = assistantWith(new MockLanguageModelV4({ doGenerate: async () => { asked += 1; if (asked > 1) throw new Error('Verbindung weg'); return { content: [{ type: 'text', text: formal }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }; } }));
   assert.equal(await failing(turn('Hilfe')), formal);
@@ -247,6 +258,16 @@ test('hat er die Liste schon gezeigt, begründet er seinen Vorschlag nur noch', 
     await assistant(turn('Welche Rechnungen sind offen?', { run: async (order) => [order.command === 'openInvoices' ? { ...(order.unseen ? { unseen: true as const } : { id: 1 }), text: 'Eine Rechnung ist offen.', items: ['Burg Zinne: 119,00 €'], waiting: false } : { id: 2, text: 'Soll ich?', waiting: true }] }));
     assert.match(seen.at(-1)!, expected);
   }
+});
+
+test('eine Liste aus dem Hintergrund beantwortet die Frage von eben nicht', async () => {
+  const { seen, assistant } = played([
+    { tool: 'offene_rechnungen', input: { name: '', nurNachsehen: true } },
+    { tool: 'zahlungserinnerung', input: { auftrag: '', begruendung: 'Sie ist seit Wochen überfällig.', art: 'erinnerung', kunde: 'Burg Zinne', rechnungsnummer: '', gebuehr: 0, zahlbarBis: null, hinweis: null } },
+    'Sie ist seit Wochen überfällig.',
+  ]);
+  await assistant(turn('Hat Burg Zinne schon bezahlt?', { arrived: [{ id: 7, text: '3 Belege geprüft.', items: ['Turmfunk'], waiting: false }], run: async (order) => [order.command === 'openInvoices' ? { unseen: true as const, text: 'Eine Rechnung ist offen.', items: ['Burg Zinne: 119,00 €'], waiting: false } : { id: 2, text: 'Soll ich?', waiting: true }] }));
+  assert.match(seen.at(-1)!, /Die Antwort selbst fehlt noch/);
 });
 
 test('abgestellte Vorschläge lässt der Code nicht durch, einen Auftrag schon', async () => {

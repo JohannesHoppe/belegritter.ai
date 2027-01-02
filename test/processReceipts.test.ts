@@ -74,6 +74,22 @@ test('Alltag: bekannte Rechnung wird gebucht und steht im Logbuch, mit dem Wortl
   flow.close();
 });
 
+test('soll er nur fragen, bucht er auch nicht, was eine Regel allein dürfte, und das Ja bucht es danach', async () => {
+  const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('neu')]);
+  const [result] = await processReceipts(flow, { write: true, onlyAsk: true });
+  assert.deepEqual([result!.did, reasons(result!), calls.puts], ['asked', ['notAutonomous'], 0]);
+  assert.equal((await acceptProposal(flow, flow.questions.open()[0]!, 'desktop'))!.outcome, 'done');
+  flow.close();
+});
+
+test('einen eben gelöschten Beleg, den die Liste noch nennt, übergeht er, und die übrigen kommen dran', async () => {
+  const { flow } = setup([booked(1), booked(2), booked(3), fresh('weg'), fresh('neu')]), { get } = flow.api;
+  const gone: Flow = { ...flow, api: { ...flow.api, get: async <T>(path: string) => { if (path === '/vouchers/weg') throw new LexwareError('Das gibt es in Lexware nicht mehr.', 404); return get<T>(path); } } };
+  assert.deepEqual((await processReceipts(gone, { write: true })).map((r) => [r.receipt.id, r.did]), [['neu', 'booked']]);
+  await assert.rejects(processReceipts(gone, { write: true, only: new Set(['weg']) }), /nicht mehr/);
+  flow.close();
+});
+
 test('die Vorschau ändert nichts und liest beim zweiten Mal nicht erneut', async () => {
   const { flow, calls } = setup([booked(1), booked(2), booked(3), fresh('neu'), fresh('hoch', { text: invoice('TT-4711-hoch', '05.12.2026', '1.596,64', '303,36', '1.900,00'), date: '2026-12-05', gross: 1900 })]);
   const shown = (await processReceipts(flow, { write: false })).map(showResult);

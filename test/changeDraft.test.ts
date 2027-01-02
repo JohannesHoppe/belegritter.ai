@@ -11,9 +11,9 @@ import { openTestBrowser, type TestBrowser } from './fixtures/testBrowser.ts';
 interface Row { name: string; quantity: number; unit: string; price: number; percent: number; tax: number }
 interface Reduction { kind: 'Prozent' | 'Betrag'; value: number }
 interface State { rows: Row[]; reduction: Reduction | null }
-/** `limps`: Das Formular nimmt Mengen nicht an. `other`: Es zeigt etwas anderes als die Public API. `mute`: Speichern bewirkt nichts. `more`: Beim Speichern ändert sich auch der Schlusstext. */
-interface Fake { limps?: boolean; /** Um so viele Cent verrechnet es sich. */ sum?: number; other?: boolean; mute?: boolean; more?: boolean }
-let browser: TestBrowser, page: Page, state: State, fake: Fake = {}, version = 1, remark = 'Danke!', status = 'draft';
+/** `limps`: Das Formular nimmt Mengen nicht an. `other`: Es zeigt etwas anderes als die Public API. `mute`: Speichern bewirkt nichts. `more`: Beim Speichern ändert sich auch der Schlusstext, mit `day` der Leistungstag. */
+interface Fake { limps?: boolean; /** Um so viele Cent verrechnet es sich. */ sum?: number; other?: boolean; mute?: boolean; more?: boolean | 'day' }
+let browser: TestBrowser, page: Page, state: State, fake: Fake = {}, version = 1, remark = 'Danke!', status = 'draft', serviceDay = '2026-12-12';
 
 /** Das Formular, soweit Belegritter es anfasst. Wie in Lexware nimmt es die Art des Rabatts erst an, wenn ein Wert dasteht. */
 const form = () => `<!doctype html><meta charset="utf-8"><body><h1>Angebot bearbeiten</h1><div id="rows"></div><div id="reduction"></div><div><p>Gesamtbetrag</p><p data-testid="formated-amount" id="total"></p></div><button data-testid="add-article-button">Position</button><button data-testid="total_discount-button">Gesamtrabatt</button><button data-testid="update-voucher-button">Zwischenspeichern</button><script>
@@ -62,7 +62,7 @@ before(async () => {
     // Nur das Speichern zählt. Der Browser schickt unter Last gelegentlich selbst etwas ohne Inhalt.
     if (route.request().method() === 'POST' && route.request().url().endsWith('/gespeichert') && !fake.mute) {
       state = JSON.parse(route.request().postData()!) as State; version++;
-      if (fake.more) remark = 'Etwas anderes';
+      if (fake.more === 'day') serviceDay = '2026-12-24'; else if (fake.more) remark = 'Etwas anderes';
     }
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body: form() });
   });
@@ -73,14 +73,14 @@ const api = { get: async () => {
   const { rows, reduction } = state, discount = reduction ? (reduction.kind === 'Prozent' ? { percent: reduction.value } : { cents: reduction.value * 100 }) : {};
   const total = positionsTotal(rows.map((r) => ({ name: r.name, quantity: r.quantity, unit: r.unit, unitCents: Math.round(r.price * 100), discountPercent: r.percent, taxPercent: r.tax })), true, discount) / 100;
   return {
-    version, voucherStatus: status, voucherDate: '2026-12-01', address: { name: 'Schmiede Amboss' }, introduction: 'Guten Tag', remark, taxConditions: { taxType: 'net' },
+    version, voucherStatus: status, voucherDate: '2026-12-01', address: { name: 'Schmiede Amboss' }, introduction: 'Guten Tag', remark, shippingConditions: { shippingType: 'service', shippingDate: `${serviceDay}T00:00:00.000+01:00` }, taxConditions: { taxType: 'net' },
     lineItems: [...rows.map((r) => ({ type: 'custom', name: r.name, quantity: r.quantity, unitName: r.unit, discountPercentage: r.percent, unitPrice: { currency: 'EUR', netAmount: r.price, taxRatePercentage: r.tax } })), { type: 'text', name: 'Hinweis' }],
     totalPrice: { currency: 'EUR', totalGrossAmount: total, ...(reduction?.kind === 'Prozent' ? { totalDiscountPercentage: reduction.value } : reduction ? { totalDiscountAbsolute: reduction.value } : {}) },
   };
 } } as unknown as Parameters<typeof planDraftChange>[0];
 
 function setUp(next: Fake = {}, reduction: Reduction | null = null) {
-  fake = next; version = 1; remark = 'Danke!'; status = 'draft';
+  fake = next; version = 1; remark = 'Danke!'; status = 'draft'; serviceDay = '2026-12-12';
   state = { rows: [{ name: 'Workshop', quantity: 2, unit: 'Tag', price: 900, percent: 0, tax: 19 }, { name: 'Anfahrt', quantity: 1, unit: 'pauschal', price: 60, percent: 0, tax: 19 }], reduction };
   const logbook = new Logbook(':memory:'), view = (fields: ItemsWish) => planDraftChange(api, { id: 'a-1', kind: 'quotation', wish: 'Ändere den Entwurf', fields });
   return { logbook, view, go: async (fields: ItemsWish, shown?: DraftChange) => changeDraft(page, api, logbook, shown ?? await view(fields), { kind: 'user', device: 'desktop' }, { waitMs: 1200, fillMs: 1500 }) };
@@ -126,8 +126,10 @@ test('hat sich der Entwurf seit der Frage geändert, fragt er neu', async () => 
 test('speichert Lexware nichts oder zu viel, sagt er es', async () => {
   const silent = await setUp({ mute: true }).go(three);
   assert.notEqual(silent.outcome, 'done');
-  const more = await setUp({ more: true }).go(three);
-  assert.ok(more.outcome === 'unclear' && /noch etwas anderes geändert/.test(more.detail));
+  for (const what of [true, 'day'] as const) {
+    const more = await setUp({ more: what }).go(three);
+    assert.ok(more.outcome === 'unclear' && /noch etwas anderes geändert/.test(more.detail), String(what));
+  }
 });
 
 test('fragt nach, statt zu raten, und spricht dabei vom Entwurf', async () => {
@@ -137,9 +139,10 @@ test('fragt nach, statt zu raten, und spricht dabei vom Entwurf', async () => {
 });
 
 test('wer einen Entwurf neu anlegen muss, kennt vom alten auch Leistungszeit und Texte', async () => {
-  const draft = { version: 3, voucherStatus: 'draft', voucherDate: '2026-12-20', address: { name: 'Zinne' }, lineItems: [], taxConditions: { taxType: 'net' }, totalPrice: { currency: 'EUR', totalGrossAmount: 0 }, introduction: 'Unsere Arbeiten', remark: 'Danke!', shippingConditions: { shippingType: 'serviceperiod', shippingDate: '2026-12-01T00:00:00.000+01:00', shippingEndDate: '2026-12-04T00:00:00.000+01:00' } };
+  const draft = { version: 3, voucherStatus: 'draft', voucherDate: '2026-12-20', address: { name: 'Zinne' }, paymentConditions: { paymentTermLabel: 'Zahlbar in 30 Tagen', paymentTermDuration: 30 }, lineItems: [{ type: 'custom', name: 'Workshop', description: 'Vormittags Theorie', quantity: 1, unitName: 'Tag', unitPrice: { currency: 'EUR', netAmount: 0, taxRatePercentage: 19 } }, { type: 'custom', name: 'Anfahrt', quantity: 1, unitName: 'pauschal', unitPrice: { currency: 'EUR', netAmount: 0, taxRatePercentage: 19 } }, { type: 'text', name: 'Hinweis', description: 'Bitte Strom bereitstellen' }], taxConditions: { taxType: 'net' }, totalPrice: { currency: 'EUR', totalGrossAmount: 0 }, introduction: 'Unsere Arbeiten', remark: 'Danke!', shippingConditions: { shippingType: 'serviceperiod', shippingDate: '2026-12-01T00:00:00.000+01:00', shippingEndDate: '2026-12-04T00:00:00.000+01:00' } };
   const api = { get: async <T>() => draft as T };
   const invoice = await readDraftItems(api, { id: 'r1', kind: 'invoice' });
   assert.deepEqual([invoice.service, invoice.introduction, invoice.remark], [{ from: '2026-12-01', to: '2026-12-04' }, 'Unsere Arbeiten', 'Danke!']);
+  assert.deepEqual([invoice.descriptions, invoice.texts, invoice.terms], [['Vormittags Theorie', undefined], ['Hinweis: Bitte Strom bereitstellen'], 'Zahlbar in 30 Tagen']);
   assert.equal((await readDraftItems(api, { id: 'a1', kind: 'quotation' })).service, undefined, 'ein Angebot hat noch keine Leistungszeit');
 });

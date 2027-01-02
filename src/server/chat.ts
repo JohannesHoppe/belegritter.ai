@@ -3,7 +3,7 @@ import type { TaxReceiptPlan } from '../lexware/taxReceipt.ts';
 import { rateId } from '../core/taxPlan.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isStatement, type FeeTax, type PayoutPlan } from '../core/payout.ts';
-import type { Assistant, Lacks, OpenWork, Past, Shown, Steps } from '../agent/assistant.ts';
+import { gaveUp, type Assistant, type Lacks, type OpenWork, type Past, type Shown, type Steps } from '../agent/assistant.ts';
 import type { Said } from '../agent/tools.ts';
 import type { MindName } from '../agent/providers.ts';
 import type { FollowUpStore } from '../storage/followUpStore.ts';
@@ -70,11 +70,11 @@ import { referencesOf, withSources } from '../knowledge/sources.ts';
 import { tips } from '../knowledge/tips.ts';
 import { isStop, LexwareError, troubleIn, Stopped } from '../lexware/publicApi.ts';
 import { LimitReached, NoAnswer } from '../agent/ledger.ts';
-import type { ChatMessage, ChatPage, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, ReceiptRow, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
+import type { ChatMessage, ChatPage, ChatTarget, InvoiceRow, LogRow, Meal, NewJob, NoteRow, QuestionRow, ReadAgain, ReceiptRow, SalesPreview, TransactionRow, Viewable } from './protocol.ts';
 import type { Named } from '../flow/processReceipts.ts';
 import { tradeText } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
-import { Refused, readOnlyText, type Outcome, type LinkPlan, type RuleFix, type Workbench } from './workbench.ts';
+import { type InnerJob, Refused, readOnlyText, type Outcome, type LinkPlan, type RuleFix, type Workbench } from './workbench.ts';
 import { allOf, besideList, besideQuestion, explain, oneOrMany, unasked } from '../core/words.ts';
 
 type Message = Omit<ChatMessage, 'id' | 'at'>;
@@ -171,7 +171,9 @@ const maybePaidText = 'Achtung: Die Umsätze konnte ich gerade nicht lesen. Viel
 /** Davon hat der Nutzer im Gespräch noch nichts gelesen. */
 const unread = (s: Shown) => s.id === undefined && !s.told && !s.later;
 
-interface Watched { /** Der Assistent sieht nur für sich nach. */ unseen?: true; shown: Shown[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
+/** Was ein Auftrag gezeigt hat. `page` führt den Nutzer zu den Einzelheiten. */
+type Seen = Shown & { page?: ChatTarget };
+interface Watched { /** Der Assistent sieht nur für sich nach. */ unseen?: true; shown: Seen[]; running: Promise<unknown>[]; /** Angaben, die sich die KI selbst dazugedacht hat. */ unheard: string[] }
 /** Welcher Auftrag gerade etwas zeigt. Mehrere laufen nebeneinander, und jeder sammelt nur sein eigenes Ergebnis. */
 const watching = new AsyncLocalStorage<Watched | undefined>();
 const pageSize = 50;
@@ -404,8 +406,8 @@ export class Chat {
     /** Im Hintergrund fertig und vom Nutzer noch nicht gelesen. */
     const untold: Shown[] = [], /** In dieser Runde gezeigt. Was schon vorher dastand, zählt nicht. */ shownNow: number[] = [];
     const pickedUp = (list: Shown[]) => { untold.push(...list.filter(unread)); return noted(list); };
-    const handOver = (list: Shown[]) => { shownNow.push(...list.flatMap((s) => s.id ?? [])); return noted(list); };
-    const noted = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; produced.push(...list.flatMap((s) => s.id ?? [])); lists.push(...list.flatMap((s) => (s.id !== undefined && s.items ? [s.items] : []))); return list; };
+    const handOver = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; shownNow.push(...list.flatMap((s) => s.id ?? [])); return noted(list); };
+    const noted = (list: Shown[]) => { produced.push(...list.flatMap((s) => s.id ?? [])); lists.push(...list.flatMap((s) => (s.id !== undefined && s.items ? [s.items] : []))); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
     const relearn = async () => { this.#aliases.learn([...store.people, ...await workbench.names(this.#tools.about?.sensitive ?? false)]); };
     await relearn();
@@ -422,7 +424,7 @@ export class Chat {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
           today: today(), unasked, mutes: this.mutes, setFiler: (filer, day) => { workbench.setFiler(filer, day); }, found: (topics) => { found.push(...topics); }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
           arrived, received: () => { this.#results = this.#results.filter((s) => !arrived.includes(s)); pickedUp(arrived); },
-          results: () => pickedUp(this.#results.splice(0)), due: () => (waits || called) && shownNow.length === 0 && !forHim && untold.length === 0,
+          results: () => pickedUp(this.#results.splice(0)), due: () => (waits || called) && shownNow.length === 0 && !forHim && untold.every((s) => arrived.includes(s)),
           overheard: () => {
             const said = store.list({ limit: remembered }).filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
             this.#read = said.at(-1)?.id ?? this.#read;
@@ -454,20 +456,30 @@ export class Chat {
             bookUsual: async () => handOver(await this.#collect(async () => this.#usualWaits() ? this.#lack('none', { text: 'Diese Sammelfrage steht dem Nutzer schon mit Knopf da, unverändert. Leg jetzt die erste der übrigen Rückfragen vor.' }) : this.#askAsUsual(), 'Wie bisher buchen')),
             leave: async (ids, finished) => {
               // Was schon beiseiteliegt, lässt sich nur noch für erledigt erklären.
-              const all = [...workbench.questions(), ...(finished ? workbench.leftOpen().map((r) => ({ ...r, id: r.question })) : [])], rows = all.filter((q) => ids.includes(q.id));
+              const all = () => [...workbench.questions(), ...(finished ? workbench.leftOpen().map((r) => ({ ...r, id: r.question, receipt: r.id })) : [])], rows = all().filter((q) => ids.includes(q.id));
               if (rows.length < ids.length) throw new Error('Diese Rückfrage gibt es nicht mehr. Hol die offenen neu.');
-              const names = rows.map((row) => [row.supplier, row.number && `Nr. ${row.number}`, amountOf(row)].filter(Boolean).join(', '));
+              const nameOf = (row: (typeof rows)[number]) => [row.supplier, row.number && `Nr. ${row.number}`, amountOf(row)].filter(Boolean).join(', ');
               const shown = handOver(await this.#collect(async () => {
-                for (const { id } of rows) {
-                  await workbench.answer(id, { answer: 'leave', ...(finished ? { finished } : {}) });
-                  this.#outdate(id);
+                const names: string[] = [], missed: string[] = [];
+                for (const row of rows) {
+                  // Lief vorher noch ein Auftrag, kann dieselbe Frage inzwischen eine neue Nummer haben.
+                  const now = all().find((q) => q.receipt === row.receipt);
+                  try {
+                    if (!now) throw new Error('Dazu ist keine Frage mehr offen.');
+                    await workbench.answer(now.id, { answer: 'leave', ...(finished ? { finished } : {}) });
+                    this.#outdate(row.id);
+                    this.#outdate(now.id);
+                    names.push(nameOf(row));
+                  } catch (error) { if (error instanceof Stopped) throw error; missed.push(`${nameOf(row)}: ${explain(error)}`); }
                 }
-                this.#say({
+                if (names.length > 0) this.#say({
                   text: finished ? `Abgehakt: ${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} buche ich nicht, und ich frage nicht mehr danach.` : `${names.length === 1 ? 'Diesen Beleg' : `Diese ${names.length} Belege`} lasse ich erst einmal liegen. ${names.length === 1 ? 'Er ist' : 'Sie sind'} noch nicht gebucht.`,
                   items: names,
                 });
-              }, names.length === 1 ? 'Beleg beiseitelegen' : 'Belege beiseitelegen'));
-              return { shown, open: workbench.questions().length };
+                if (missed.length > 0) this.#say({ text: names.length > 0 ? 'Bei den übrigen ging es nicht:' : 'Das ging hier nicht:', items: missed });
+              }, rows.length === 1 ? 'Beleg beiseitelegen' : 'Belege beiseitelegen'));
+              // Wartet das Beiseitelegen noch, stimmt die Zahl erst danach.
+              return { shown, ...(shown.some((s) => s.later) ? {} : { open: workbench.questions().length }) };
             },
             show: (id) => {
               if (!workbench.questions().some((q) => q.id === id)) throw new Error('Diese Rückfrage gibt es nicht mehr. Hol die offenen neu.');
@@ -476,22 +488,23 @@ export class Chat {
             askAgain: (id) => { workbench.askAgain(id); return workbench.questions().length; },
           },
           drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), pitfalls: () => workbench.pitfalls(), said,
-          run: async (order, title, unheard) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title, unheard, order.unseen)),
+          run: async (order, title, unheard) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title, unheard, order.command === 'taxNumber' || commands[order.command].effect === 'write' ? undefined : order.unseen)),
         }));
         // Manchmal setzt er das Zeichen fürs Schweigen vor oder hinter einen Satz. Der Nutzer liest nur den Satz.
         const words = lists.reduce(besideList, answer.replace(/^NICHTS\P{L}+(?=\p{L})/u, '').replace(/(?<=\S)\s+NICHTS\P{L}*$/u, ''));
         // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
         const asked = store.waiting().find((m) => produced.includes(m.id)), added = asked ? besideQuestion(words, [asked.text, ...asked.items ?? []].join(' ')) : words;
         const silent = /^NICHTS\W*$/.test(words) || (words !== '' && added === '');
-        if (silent) {
-          // Er hat nur für sich nachgesehen oder etwas Neues erfahren und dann nichts gesagt. Ohne Antwort erführe es der Nutzer nie.
-          const rest = shownNow.length > 0 ? [] : untold.length > 0 ? untold : forHim ? [forHim] : [];
-          for (const { text, items, failed } of rest) this.#say({ text, ...(items ? { items } : {}), ...(failed ? { state: 'failed' } : {}) });
-        } else if (added) {
+        // Er hat nur für sich nachgesehen oder etwas Neues erfahren und dann nichts dazu gesagt. Ohne Antwort erführe es der Nutzer nie.
+        const rest = !silent && words !== gaveUp ? [] : untold.length > 0 ? untold : silent && shownNow.length === 0 && forHim ? [forHim] : [];
+        for (const { text, items, failed } of rest) this.#say({ text, ...(items ? { items } : {}), ...(failed ? { state: 'failed' } : {}) });
+        if (!silent && added) {
           const about = produced.length > 0 ? [] : questionsToShow(workbench.questions().filter((q) => beside.has(q.id)));
           this.#say({ own: true, ...withSources(added, found), ...(asked ? { ahead: asked.id } : {}), ...(about.length > 0 ? { show: about } : {}) });
         }
     } catch (error) {
+        // Ohne Antwort hat der Nutzer davon nichts erfahren. Die nächste Runde bekommt es noch einmal.
+        this.#results.unshift(...untold.filter((s) => !this.#results.includes(s)));
         const message = unasked ? undefined : orders(fresh) ?? this.#cause;
         // Der Nutzer soll nicht alles noch einmal schreiben müssen.
         if (error instanceof NoAnswer && message && !signal.aborted) return this.#ask({ text: error.message, yes: 'Noch einmal versuchen' }, { kind: 'again', message });
@@ -597,12 +610,12 @@ export class Chat {
 
   /** Der Nutzer hat Ja gesagt und noch etwas dazu, etwa „ja passt, und die anderen auch“. Der Assistent darf dieses Ja weitergeben. Der Code lässt es nur gelten, wenn der Satz wirklich so anfängt, nach der einzigen offenen Frage kam und nichts einschränkt. */
   async #accept(id: string, fresh: (Message & { id: number })[]): Promise<Shown[]> {
-    const { store } = this.#tools, [only, ...more] = store.waiting(), task = only && store.task(only.id), said = fresh.at(-1);
-    if (!only || !task || `F${only.id}` !== id) throw new Error('Diese Frage ist schon beantwortet. Das ist in Ordnung, erwähn es nicht. Was noch wartet, zeigt „offen“.');
-    if (more.length > 0 || needsButton(task) || fresh.length !== 1 || !said || said.id < only.id || !startsWithYes(said.text)) throw new Error(`Dafür braucht es den Knopf „${only.yes ?? 'Ja'}“. Sag dem Nutzer, dass davon noch nichts geschehen ist, und leg so lange nichts Neues vor.`);
-    store.settle(only.id, true);
+    const { store } = this.#tools, waiting = store.waiting(), asked = waiting.find((m) => `F${m.id}` === id), task = asked && store.task(asked.id), said = fresh.at(-1);
+    if (!asked || !task) throw new Error('Diese Frage ist schon beantwortet. Das ist in Ordnung, erwähn es nicht. Was noch wartet, zeigt „offen“.');
+    if (waiting.length > 1 || needsButton(task) || fresh.length !== 1 || !said || said.id < asked.id || !startsWithYes(said.text)) throw new Error(`Dafür braucht es den Knopf „${asked.yes ?? 'Ja'}“. Sag dem Nutzer, dass davon noch nichts geschehen ist, und leg so lange nichts Neues vor.`);
+    store.settle(asked.id, true);
     this.#changed();
-    return this.#collect(() => this.#carryOut(task), only.yes ?? 'Ja', [], undefined, true);
+    return this.#collect(() => this.#carryOut(task), asked.yes ?? 'Ja', [], undefined, true);
   }
 
   /** Nimmt etwas zurück, das der Nutzer doch nicht will. Sagt dem Assistenten, was daraus wurde. */
@@ -619,12 +632,12 @@ export class Chat {
   }
 
   /** Etwas im Hintergrund ist fertig. Der Assistent erfährt es und macht damit weiter. */
-  #report(shown: Shown[], agreed: boolean): void {
+  #report(shown: Seen[], agreed: boolean): void {
     const { assistant } = this.#tools;
     // Fragt schon die Ausführung weiter, ist wieder der Nutzer dran. Leer ist es, wenn er angehalten hat.
     if (this.#closed || shown.length === 0) return;
     // Was nach einem Ja scheitert, muss der Nutzer im Wortlaut lesen.
-    if (agreed) watching.run(undefined, () => { for (const s of shown) if (s.failed) { this.#say({ text: s.text, state: 'failed' }); s.told = true; } });
+    if (agreed) watching.run(undefined, () => { for (const s of shown) if (s.failed) { this.#say({ text: s.text, state: 'failed', ...(s.items ? { items: s.items } : {}), ...(s.page ? { page: s.page } : {}) }); s.told = true; } });
     // Er kann inzwischen getrennt sein.
     if (!assistant) return;
     if (shown.some((s) => s.waiting)) return;
@@ -826,7 +839,7 @@ export class Chat {
     // „… Ltd.“ am Satzende brächte einen zweiten Punkt mit.
     message.text = message.text.replace(/(?<!\.)\.\.(?!\.)/g, '.');
     // Ein Fehlversuch geht nur an den Assistenten. Er versucht es anders oder erklärt selbst, woran es liegt.
-    if (message.state === 'failed' && this.#watched) { this.#watched.shown.push({ text: message.text, waiting: false, failed: true }); return; }
+    if (message.state === 'failed' && this.#watched) { this.#watched.shown.push({ text: message.text, ...(message.items ? { items: message.items } : {}), ...(message.page ? { page: message.page } : {}), waiting: false, failed: true }); return; }
     if (this.#watched?.unseen && message.state === undefined) { const rows = known ?? message.items; this.#watched.shown.push({ text: message.text, ...(rows ? { items: rows } : {}), waiting: false, unseen: true }); return; }
     const waiting = message.state === 'waiting', id = this.#tools.store.add({ by: 'ritter', ...message, ...(known ? { known } : {}), ...(own ? { own } : {}) }, task, waiting && !!this.#watched);
     const items = known ?? [...message.items ?? [], ...(message.sales ? [`Gesamt ${euro(message.sales.grossCents)}, davon ${euro(message.sales.taxCents)} Umsatzsteuer`, ...(message.sales.serviceAssumed ? ['Der Nutzer hat keinen Leistungstag genannt, angenommen ist heute.'] : [])] : [])];
@@ -912,7 +925,12 @@ export class Chat {
           return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. ${how}${elsewhere}`, items: cut([...fresh, ...waiting.map((file) => `Im Ordner: ${file}`)]), yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
         }
         // Darf zu keinem dieser Belege eine Regel allein buchen, sieht er sie sich nur an. Gefragt wird danach, mit den Kategorien.
-        if (!workbench.mayBookAlone(rows.map((r) => r.supplier))) return this.#begin(book, `Ich sehe mir die neuen Belege an. Bevor ich etwas buche, zeige ich dir die Kategorien.${elsewhere}`);
+        // Der Auftrag liest die Liste neu und den Lieferanten vom Beleg. Findet er dabei doch etwas, das eine Regel allein buchen dürfte, fragt er trotzdem, denn so steht es hier.
+        if (!workbench.mayBookAlone(rows.map((r) => r.supplier))) {
+          // Die Ankündigung wird am Ende durch das Ergebnis ersetzt. Die Frage nach dem Tag muss vor dem Ja noch dastehen.
+          if (elsewhere) this.#say({ text: elsewhere.trim() });
+          return this.#begin({ ...book, onlyAsk: true }, 'Ich sehe mir die neuen Belege an. Bevor ich etwas buche, zeige ich dir die Kategorien.');
+        }
         if (fresh.length === 0) return this.#ask({ text: `Soll ich die neuen Belege buchen? ${how}${elsewhere}`, yes: 'Belege buchen' }, { kind: 'job', order: book });
         return this.#ask({ text: `Soll ich ${fresh.length === 1 ? 'diesen Beleg' : `diese ${fresh.length} Belege`} buchen? ${how}${elsewhere}`, items: cut(fresh), yes: 'Belege buchen' }, { kind: 'job', order: book });
       }
@@ -2814,10 +2832,10 @@ export class Chat {
   }
 
   /** Beginnt einen Auftrag, ohne auf ihn zu warten. */
-  #begin(order: NewJob, text: string): void { void this.#start(order, text); }
+  #begin(order: InnerJob, text: string): void { void this.#start(order, text); }
 
   /** Kündigt an, was jetzt läuft, und ersetzt das am Ende durch das Ergebnis. Die Antwort sagt, ob der Auftrag bis zum Ende kam. */
-  #start(order: NewJob, text: string): Promise<boolean> {
+  #start(order: InnerJob, text: string): Promise<boolean> {
     const { store, workbench } = this.#tools;
     const done = workbench.begin(order);
     const watched = this.#watched, unseen = watched?.unseen;

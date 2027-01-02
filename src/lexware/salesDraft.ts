@@ -62,11 +62,11 @@ export async function planSales(api: Pick<PublicApi, 'get'>, wish: SalesWish, to
   };
 }
 
-/** Der Steuersatz einer fertigen Rechnung. Fehlt, wenn darin mehrere stehen oder gar keiner. */
-export async function taxRateOf(api: Pick<PublicApi, 'get'>, invoiceId: string): Promise<7 | 19 | undefined> {
+/** Der Steuersatz einer fertigen Rechnung. Was darin ohne Umsatzsteuer steht, etwa Kurtaxe, zählt nicht mit. */
+export async function taxRateOf(api: Pick<PublicApi, 'get'>, invoiceId: string): Promise<7 | 19 | 'none' | 'several'> {
   const { lineItems } = await api.get<{ lineItems: PricedItem[] }>(`/invoices/${encodeURIComponent(invoiceId)}`);
-  const [rate, ...others] = new Set(lineItems.flatMap((i) => (i.unitPrice ? [i.unitPrice.taxRatePercentage] : [])));
-  return others.length === 0 && (rate === 7 || rate === 19) ? rate : undefined;
+  const [rate, ...others] = new Set(lineItems.flatMap((i) => i.unitPrice?.taxRatePercentage || []));
+  return rate === undefined ? 'none' : others.length === 0 && (rate === 7 || rate === 19) ? rate : 'several';
 }
 
 const wantedDays = (conditions?: { paymentTermDuration?: number }) => conditions?.paymentTermDuration;

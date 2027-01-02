@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NotSignedIn, openLexware, readCash } from '../src/lexware/transactions.ts';
+import type { Page } from 'playwright-core';
+import { leavePage, NotSignedIn, openLexware, readCash } from '../src/lexware/transactions.ts';
 import { openTestBrowser } from './fixtures/testBrowser.ts';
 
 /** Wie ein Captcha bei Lexware aussieht, hat noch niemand gesehen. Nachgestellt ist nur, dass die Seite außer dem Rahmen eines bekannten Anbieters nichts zeigt. */
 const frame = (style = '') => `<iframe src="https://captcha.beispiel.invalid/frage" style="width:300px;height:80px;${style}"></iframe>`;
+
+test('lädt sich die Seite gerade selbst neu, verlässt er sie beim nächsten Versuch', async () => {
+  const leave = async (...errors: string[]) => { let calls = 0; await leavePage({ goto: async () => { const error = errors[calls++]; if (error) throw new Error(error); } } as unknown as Page); return calls; };
+  assert.equal(await leave('page.goto: Navigation to "about:blank" is interrupted by another navigation to "https://app.beispiel.invalid/"', 'page.goto: net::ERR_ABORTED'), 3);
+  await assert.rejects(leave('Target page, context or browser has been closed'), /closed/);
+  await assert.rejects(leave(...Array.from({ length: 9 }, () => 'net::ERR_ABORTED')), /ABORTED/, 'endlos versucht er es nicht');
+});
 
 test('ohne eröffnetes Kassenbuch sagt er das und drückt den Knopf zum Eröffnen nicht', async (t) => {
   const browser = await openTestBrowser();

@@ -121,7 +121,8 @@ export class LexwareArea {
   /** Der Server ist weg. Die Seiten bleiben, bis er wieder da ist. */
   async release(): Promise<void> {
     this.#locked = false;
-    for (const [id, line] of this.#lines) await this.#end(id, line, false);
+    // Während er wartet, kann schon die Leitung des neuen Servers dazukommen. Die gehört nicht dazu.
+    for (const [id, line] of [...this.#lines]) await this.#end(id, line, false);
   }
 
   #profile(path: string, fleeting: boolean): Promise<Profile> {

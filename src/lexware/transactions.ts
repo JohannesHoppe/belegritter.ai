@@ -36,6 +36,15 @@ export function parseAmount(text: string): number {
   return m[1] ? -cents : cents;
 }
 
+/** So bricht die Seite einen Aufruf ab, wenn sie sich gerade selbst neu lädt oder weiterleitet. */
+const interrupted = /net::ERR_ABORTED|interrupted by another navigation/;
+/** Verlässt die Seite, damit die nächste wirklich neu lädt. Lädt sie sich nach einem Klick gerade selbst neu, bricht das den Aufruf ab. Er ändert nichts, deshalb folgt ein zweiter. */
+export async function leavePage(page: Page): Promise<void> {
+  for (let left = 3; ; left--) {
+    try { await page.goto('about:blank'); return; } catch (error) { if (left === 0 || !(error instanceof Error && interrupted.test(error.message))) throw error; }
+  }
+}
+
 /** Der Nutzer muss sich im Lexware-Fenster anmelden. */
 export class NotSignedIn extends Error {}
 
@@ -46,7 +55,7 @@ export async function openLexware(page: Page, path: string): Promise<void> {
   // Lädt sich die offene Seite gerade selbst neu oder leitet sie noch weiter, etwa nach einem Klick, bricht das den Aufruf ab. Ein Aufruf ändert nichts, deshalb folgt ein zweiter.
   // Der abgebrochene Aufruf kann dabei noch unterwegs sein und dem nächsten zuvorkommen, und der wieder dem übernächsten. Nach fünf Aufrufen ist Schluss.
   const next = (left: number): ReturnType<typeof go> => go().catch(again((m) => left > 0 && m.includes(`interrupted by another navigation to "${address}"`), () => next(left - 1)));
-  const response = await go().catch(again((m) => /net::ERR_ABORTED|interrupted by another navigation/.test(m), () => next(3)));
+  const response = await go().catch(again((m) => interrupted.test(m), () => next(3)));
   if (response?.status() === 403) throw new Error('Lexware hat den Zugriff abgelehnt (403), deshalb höre ich hier auf. Öffne Lexware bitte in deinem Browser und sieh nach, ob du dort hineinkommst.');
   const login = page.locator('input[name=password]');
   // Verlangt Lexware einen zweiten Schritt, etwa einen Code, steht dort weder ein Passwortfeld noch eine Überschrift.
@@ -62,7 +71,7 @@ export async function openLexware(page: Page, path: string): Promise<void> {
 
 /** Lädt die Seite ganz neu. Zwischen zwei Adressen, die sich nur hinter dem „#“ unterscheiden, lüde der Browser sonst nichts. */
 export async function openAnew(page: Page, path: string): Promise<void> {
-  await page.goto('about:blank');
+  await leavePage(page);
   await openLexware(page, path);
 }
 

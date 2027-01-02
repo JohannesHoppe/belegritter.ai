@@ -9,7 +9,7 @@ import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
 import { AlreadyBooked, bookVoucher, isPayment, NotBooked, readState, resolveOpen, stillUnclear, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
 import { isStop, LexwareError, type PublicApi } from '../lexware/publicApi.ts';
-import { readEntries, readShares, type Known } from '../lexware/readBooks.ts';
+import { readEntries, readShares, settled, type Known } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
 import type { Device, OpenQuestion, QuestionStore } from '../storage/questionStore.ts';
 import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
@@ -36,7 +36,7 @@ export interface Voucher { voucherStatus: string; /** In Lexware heißt das Feld
  * Der Weg jedes ungeprüften Belegs: Text holen, Angaben lesen, mit Lexware vergleichen, nach den Regeln entscheiden, buchen oder fragen.
  * Ohne `write` bleibt alles, wie es ist: nichts in Lexware, keine Rückfrage. Nur gelesene Texte merkt er sich.
  */
-export async function processReceipts(flow: Flow, { write, only, listed, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; /** Die Belegliste, wenn sie gerade eben gelesen wurde. */ listed?: Entry[]; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
+export async function processReceipts(flow: Flow, { write, only, listed, onlyAsk, report = () => {}, mayContinue = () => {} }: { write: boolean; only?: Set<string>; /** Auch was eine Regel allein buchen dürfte, wird zur Rückfrage. */ onlyAsk?: true; /** Die Belegliste, wenn sie gerade eben gelesen wurde. */ listed?: Entry[]; report?: (r: Result) => void; /** Wirft, wenn der Nutzer angehalten hat. */ mayContinue?: () => void }): Promise<Result[]> {
   const { api, rules, questions, logbook, texts, today } = flow;
   const profile = await api.get<{ companyName: string } & TaxSettings>('/profile'), { companyName } = profile;
   const categories = await api.get<{ id: string; name: string; type: string }[]>('/posting-categories');
@@ -61,7 +61,12 @@ export async function processReceipts(flow: Flow, { write, only, listed, report 
   for (const entry of waiting) {
     mayContinue();
     // Auch der Nutzer kann ihn gerade erst gebucht haben. Was gilt, sagt der Beleg selbst, nicht die Liste.
-    const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`);
+    const voucher = await api.get<Voucher>(`/vouchers/${entry.id}`).catch((error: unknown) => {
+      // Eben in Lexware gelöscht, und die Liste nennt ihn noch. Die übrigen Belege sollen deshalb nicht liegen bleiben.
+      if (only || !(error instanceof LexwareError && error.status === 404)) throw error;
+      return undefined;
+    });
+    if (!voucher) continue;
     if (!pending.includes(voucher.voucherStatus)) {
       if (settledStates.includes(voucher.voucherStatus)) history.addEntry(entry);
       continue;
@@ -75,6 +80,8 @@ export async function processReceipts(flow: Flow, { write, only, listed, report 
     if (decision.shares.some((s) => isBusinessMeal(s.category)) && !voucher.remark?.trim() && !mealOnReceipt(texts.ofVoucher(entry.id) ?? '')) {
       decision = { ...decision, action: 'ask', questions: [...decision.questions, { reason: 'meal', message: mealMissing }] };
     }
+
+    if (onlyAsk && decision.action === 'book') decision = { ...decision, action: 'ask', questions: [{ reason: 'notAutonomous', message: 'Das sagt deine Regel. Diesmal zeige ich es dir vorher.' }] };
 
     let result: Result | undefined;
     if (!write) result = { receipt, decision, did: 'nothing' };
@@ -285,7 +292,7 @@ class History {
       if (!booked) {
         const { api, texts, shares } = this.#flow;
         let items: { categoryId: string }[];
-        if (text === undefined) items = await readShares(api, entry, shares);
+        if (text === undefined) items = await readShares(api, entry, settled(entry) ? shares : undefined);
         else {
           // Hat der Nutzer die Datei getauscht, gilt die Bankverbindung der alten nicht mehr. Das zeigt nur der Beleg selbst.
           const { voucherItems, files } = await api.get<Voucher>(`/vouchers/${entry.id}`);

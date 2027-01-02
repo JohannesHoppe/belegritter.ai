@@ -74,7 +74,7 @@ function setUp(t: TestContext, { period = false, overYear = false, smallBusiness
     overview: () => ({ companyName: 'Elektro Ritterberg', open: { receipts: 1, questions: 1, transactions: 0, left: 0 }, toPay: { count: 0, cents: 0, names: [], rests: [], untraced: [] }, transactionsRead: true, missing: [], late: { rows: [] }, paidTwice: [] }),
     handover: (month: string) => ({ count: 4, todos: [{ kind: 'unchecked', message: '2 Belege sind noch nicht gebucht.', items: [] }], ...(month === '2026-10' ? { earlier: { at: '2026-11-03T10:00:00Z', unclear: false } } : {}) }),
     reports: reports ?? (() => ({ export: { month: '2026-11', files: ['/Belege/steuerberater/November.zip'], count: 3, expected: 4 }, invoices: [invoice('1', 'Mühle Grünwald', 12), invoice('2', 'Schmiede Amboss', 3)], months: [] })),
-    begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
+    begin: (order: NewJob) => { did.push(`${order.job} ${order.month ?? ''}${'onlyAsk' in order ? 'nur fragen' : ''}`.trim()); return new Promise<Outcome>((resolve) => { finish = () => resolve(outcome); }); },
     splittable: (amounts: number[], fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14' }))
       .map(({ id, ...line }) => ({ id, line: { ...line, purpose: 'Karte', cents: -10000 }, partCents: amounts[0]!, wholeCents: 10000, ...(id === 'u2' ? { no: 'Lexware schlägt selbst etwas vor.' } : {}) })).filter((s) => fits(s.line)),
     assignedTo: (fits: (line: object) => boolean) => payees.map((name, i) => ({ id: `u${i + 1}`, name, date: i === 1 ? '2026-12-20' : '2026-12-14', purpose: 'Karte', cents: -10000 })).filter(fits),
@@ -499,7 +499,7 @@ test('erinnert wird nur an eine eindeutige Rechnung', async (t) => {
 test('darf zu den neuen Belegen keine Regel allein buchen, sieht er die Belege ohne Frage an und fragt erst mit den Kategorien', async (t) => {
   const { order, did, chat, last, finish } = setUp(t, { trusted: false });
   await order({ command: 'bookReceipts' });
-  assert.deepEqual([did, chat.page().waiting, last().text], [['bookReceipts'], [], 'Ich sehe mir die neuen Belege an. Bevor ich etwas buche, zeige ich dir die Kategorien.']);
+  assert.deepEqual([did, chat.page().waiting, last().text], [['bookReceipts nur fragen'], [], 'Ich sehe mir die neuen Belege an. Bevor ich etwas buche, zeige ich dir die Kategorien.']);
   await finish();
   // Hochladen ändert etwas in Lexware. Davor fragt er immer.
   const folder = setUp(t, { trusted: false, inbox: 1 });
@@ -512,12 +512,16 @@ test('darf zu den neuen Belegen keine Regel allein buchen, sieht er die Belege o
 
 test('kann jemand anders die alten Belege schon gebucht haben, fragt er vor dem ersten Buchen nach dem Tag', async (t) => {
   for (const [settings, state] of [[{ trusted: false }, 'running'], [{}, 'waiting'], [{ inbox: 1 }, 'waiting']] as const) {
-    const { chat, order, finish } = setUp(t, { ...settings, perhapsBooked: '2026-07-03' });
+    const { chat, order, finish, did } = setUp(t, { ...settings, perhapsBooked: '2026-07-03' });
     await order({ command: 'bookReceipts' });
-    const asked = chat.page().messages.find((m) => /Der älteste Beleg ist vom 03\.07\.2026\. Hat bis zu einem Tag schon jemand anders gebucht/.test(m.text));
-    assert.ok(asked, JSON.stringify(settings));
-    if (state === 'waiting') assert.equal(asked.state, state);
-    else await finish();
+    const asked = () => chat.page().messages.find((m) => /Der älteste Beleg ist vom 03\.07\.2026\. Hat bis zu einem Tag schon jemand anders gebucht/.test(m.text));
+    assert.ok(asked(), JSON.stringify(settings));
+    if (state === 'waiting') assert.equal(asked()!.state, state);
+    else {
+      assert.deepEqual(did, ['bookReceipts nur fragen'], 'versprochen ist, vorher alles zu zeigen');
+      await finish();
+      assert.ok(asked(), 'auch nach dem Auftrag steht es noch da');
+    }
   }
 });
 
@@ -941,6 +945,41 @@ test('sagt der Nutzer Ja und noch mehr, darf der Assistent dieses Ja weitergeben
   }
 });
 
+test('warten mehrere Fragen, gilt ein Ja mit Zusatz keiner, und keine heißt schon beantwortet', async (t) => {
+  let calls = 0;
+  const refused: string[] = [], { order, say, did, chat } = setUp(t, { assistant: async ({ works }) => { if (++calls > 1) return 'Weiter.'; for (const { id } of works.list()) await works.accept(id).catch((error: Error) => { refused.push(error.message); }); return 'Gut.'; } });
+  for (const name of ['Mühle Grünwald', 'Ziegelei Torhaus']) await order({ command: 'addContact', facts: {}, name, role: 'customer' });
+  await say('ja passt und die anderen auch');
+  assert.deepEqual([did, chat.page().waiting.length, refused.length, refused.every((r) => /braucht es den Knopf/.test(r))], [[], 2, 2, true]);
+});
+
+test('legt er mehrere Belege beiseite, findet er eine neu gestellte Frage wieder und nennt, was nicht ging', async (t) => {
+  let told: { open?: number } = {};
+  const { say, workbench, last, chat } = setUp(t, { assistant: async ({ questions }) => { told = await questions.leave([1, 2, 3], true); return 'NICHTS'; } });
+  let open = [1, 2, 3].map((id) => ({ id, receipt: `r${id}`, supplier: `Lieferant ${id}`, doubts: [] }));
+  const left: number[] = [];
+  Object.assign(workbench, { leftOpen: () => [], questions: () => open, answer: async (id: number) => {
+    // Während der erste dran ist, stellt ein Lauf die zweite Frage neu, und die dritte ist auf anderem Weg erledigt.
+    if (id === 1) open = [{ ...open[1]!, id: 22 }]; else open = [];
+    left.push(id);
+  } });
+  await say('Das hat alles die Kanzlei gebucht');
+  const [done, missed] = chat.page().messages.slice(-2);
+  assert.deepEqual([left, done!.items], [[1, 22], ['Lieferant 1', 'Lieferant 2']]);
+  assert.match(done!.text, /^Abgehakt: Diese 2 Belege/);
+  assert.deepEqual([last(), missed!.items, told.open], [missed, ['Lieferant 3: Dazu ist keine Frage mehr offen.'], 0]);
+});
+
+test('bucht das Modell Belege „nur zum Nachsehen“, sieht der Nutzer trotzdem, was läuft', async (t) => {
+  const { say, chat, did, finish } = setUp(t, { trusted: false, assistant: async ({ run }) => { await run({ command: 'bookReceipts', said: '', unseen: true }, 'Buchen'); return 'NICHTS'; } });
+  const talk = say('Buch die Belege');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(chat.page().messages.some((m) => m.state === 'running' && /Ich sehe mir die neuen Belege an/.test(m.text)));
+  assert.equal(did.length, 1);
+  await finish();
+  await talk;
+});
+
 test('ein Ja, das älter ist als die Frage oder zum Verschicken gehört, gilt nicht', async (t) => {
   const refused: string[] = [], attempt = async (works: { list: () => { id: string }[]; accept: (id: string) => Promise<unknown> }) => { await works.accept(works.list()[0]!.id).catch((error: Error) => { refused.push(error.message); }); };
   const early = setUp(t, { assistant: async ({ run, works }) => { await run({ command: 'addContact', said: '', facts: {}, name: 'Mühle Grünwald', role: 'customer' }, 'Kunde'); await attempt(works); return 'Gut.'; } });
@@ -1058,7 +1097,48 @@ test('scheitert etwas im Hintergrund, erfährt es der Nutzer auch dann, wenn der
   assert.equal(chat.page().messages.filter((m) => /3 von 8/.test(m.text)).length, 1);
 });
 
-test('schreibt der Nutzer, während etwas fertig wird, bekommt der Assistent beides und darf nicht schweigen', async (t) => {
+test('ein Fehlschlag im Hintergrund geht auch neben einer neuen Frage und nach einer gescheiterten Antwort nicht verloren', async (t) => {
+  const outcome = { ok: false, stopped: false, text: 'Nach 3 von 8 Belegen antwortet Lexware nicht mehr.', problems: [] };
+  for (const way of ['frage', 'scheitert'] as const) {
+    let calls = 0;
+    const { say, chat, finish } = setUp(t, { outcome, assistant: async ({ run, received, arrived = [] }) => {
+      calls++;
+      if (calls === 1) { await run({ command: 'checkBooks', said: '', unseen: true }, 'Bestand prüfen'); return 'Läuft.'; }
+      if (arrived.length > 0) received?.();
+      if (way === 'scheitert' && calls === 2) throw new Error('Die Verbindung zur KI brach ab.');
+      if (way === 'frage') await run({ command: 'addContact', said: '', facts: {}, name: 'Mühle Grünwald', role: 'customer' }, 'Kunde');
+      return 'NICHTS';
+    } });
+    await say('Prüf meinen Bestand');
+    await finish();
+    await chat.settled();
+    if (way === 'scheitert') await say('Und?');
+    assert.equal(chat.page().messages.filter((m) => /3 von 8/.test(m.text)).length, 1, way);
+  }
+});
+
+test('ist das Ergebnis angekommen, aber noch keine Antwort auf die Frage von eben, darf er nicht schweigen', async (t) => {
+  const due: (boolean | undefined)[] = [];
+  let calls = 0, release = () => {};
+  const held = new Promise<void>((r) => { release = r; }), { say, chat, finish } = setUp(t, { assistant: async ({ run, received, arrived = [], due: mustSay, before }) => {
+    calls++;
+    if (calls === 1) { await run({ command: 'checkBooks', said: '', unseen: true }, 'Bestand prüfen'); return 'Läuft.'; }
+    if (calls === 2) { await held; return 'Gut.'; }
+    if (arrived.length > 0) { received?.(); due.push(mustSay?.()); assert.match(JSON.stringify(before), /Antworte ihm darauf/); }
+    return 'Die Miete ist gebucht.';
+  } });
+  await say('Prüf meinen Bestand');
+  const second = say('Was kostet Porto?');
+  await finish();
+  await new Promise((r) => setTimeout(r, 20));
+  const third = say('Ist die Miete schon gebucht?');
+  release();
+  await Promise.all([second, third]);
+  await chat.settled();
+  assert.deepEqual(due, [true]);
+});
+
+test('schreibt der Nutzer, während etwas fertig wird, bekommt der Assistent das Ergebnis genau einmal', async (t) => {
   const got: { arrived: number; due: boolean; hint: string }[] = [];
   const { say, chat, finish } = setUp(t, { assistant: async ({ run, arrived = [], received, due, before }) => {
     received?.();

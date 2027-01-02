@@ -1,4 +1,4 @@
-import { isAside, type Contact, type Entry, type Taxed } from '../core/books.ts';
+import { isAside, unpaid, type Contact, type Entry, type Taxed } from '../core/books.ts';
 import { german } from '../core/day.ts';
 import type { CategoryShare, ShareStore } from '../storage/shareStore.ts';
 import type { PublicApi } from './publicApi.ts';
@@ -148,7 +148,7 @@ export const readShares = async (api: Reader, entry: Pick<Entry, 'id' | 'updated
   (entry.updated ? known?.of(entry.id, entry.updated) : undefined) ?? (await readRecorded(api, entry, known)).shares;
 
 /** Einen offenen Beleg kann der Nutzer eben erst in Lexware berichtigt haben, und die Liste nennt dann noch bis zu einer Minute das alte Änderungsdatum. Gemerktes zählt für Summen deshalb erst danach. Eigene Rechnungen sind nach dem Fertigstellen fest. */
-export const settled = (entry: Pick<Entry, 'status'>): boolean => !['open', 'overdue'].includes(entry.status);
+export const settled = (entry: Pick<Entry, 'status'>): boolean => !unpaid.includes(entry.status);
 
 /** Die Belegliste nennt keine Steuer. Jeder Beleg, den er noch nicht kennt, kostet deshalb eine Anfrage, rund zwei je Sekunde. */
 export async function readTaxCents(api: Reader, entries: Entry[], known?: Known): Promise<Map<string, Taxed>> {

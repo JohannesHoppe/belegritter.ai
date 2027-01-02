@@ -233,6 +233,8 @@ const advisorFolder = 'steuerberater';
 const reportFolder = 'auswertungen';
 /** Einen Vorschlag ohne Regel gibt es nur, wenn der Absender bisher ausnahmslos unter derselben Kategorie stand. */
 const onlyConfirm = ({ questions, shares }: Decision): boolean => shares.length > 0 && questions.length > 0 && (questions.every((q) => q.reason === 'notAutonomous' || q.reason === 'fewComparisons') || (questions.length === 1 && questions[0]!.reason === 'noRule'));
+/** Ein Auftrag, wie ihn der Server selbst erteilt. `onlyAsk`: Auch was eine Regel allein buchen dürfte, wird zur Rückfrage. */
+export type InnerJob = NewJob & { onlyAsk?: true };
 const writing: Job[] = ['uploadReceipts', 'bookReceipts', 'fetchFromBank', 'linkTransactions', 'reviewBookings', 'exportMonth'];
 
 /** Danach ist es keine Unterbrechung mehr, sondern geht so nicht. */
@@ -2381,11 +2383,15 @@ export class Workbench {
   /** Nennt der Nutzer keinen Steuersatz, gilt der aus der letzten Rechnung an diesen Kunden, sonst aus der letzten überhaupt. */
   async #usualTax(customer: string): Promise<{ percent: 7 | 19; number: string } | undefined> {
     const past = this.#entries.filter((e) => e.type === 'invoice' && !['draft', 'voided'].includes(e.status)).sort((a, b) => (b.date ?? b.created).localeCompare(a.date ?? a.created));
-    const last = past.find((e) => containsName(e.name, customer)) ?? past[0];
-    if (!last || isTaxFree(await this.#tools.api.get<TaxSettings>('/profile'))) return undefined;
-    const percent = await taxRateOf(this.#tools.api, last.id), number = last.number ?? '';
-    if (percent) return { percent, number };
-    throw new Refused('missing', `In deiner Rechnung ${number} steht mehr als ein Steuersatz. Sag mir bitte für jede Position, ob 7 oder 19 % gelten.`);
+    if (past.length === 0 || isTaxFree(await this.#tools.api.get<TaxSettings>('/profile'))) return undefined;
+    const own = past.filter((e) => containsName(e.name, customer)), others = past.filter((e) => !own.includes(e));
+    // Eine Rechnung ganz ohne Umsatzsteuer sagt über die nächste nichts. Dann gilt die davor, aber weit zurück sucht er nicht.
+    for (const { id, number = '' } of [...own.slice(0, 3), ...others.slice(0, 3)]) {
+      const percent = await taxRateOf(this.#tools.api, id);
+      if (percent === 'several') throw new Refused('missing', `In deiner Rechnung ${number} steht mehr als ein Steuersatz. Sag mir bitte für jede Position, ob 7 oder 19 % gelten.`);
+      if (percent !== 'none') return { percent, number };
+    }
+    throw new Refused('missing', 'In deinen letzten Rechnungen steht keine Umsatzsteuer. Sag mir bitte, ob diesmal 7 oder 19 % gelten.');
   }
 
   async createSales(draft: string): Promise<void> {
@@ -2504,7 +2510,7 @@ export class Workbench {
   }
 
   /** Beginnt den Auftrag. Wirft sofort, wenn er nicht beginnen kann; danach steht im Ergebnis, wie er ausging. */
-  begin(order: NewJob): Promise<Outcome> {
+  begin(order: InnerJob): Promise<Outcome> {
     const { job } = order;
     if (this.over && !withoutSubscription.includes(job)) throw new Refused('subscription', this.over);
     if (writing.includes(job)) this.#mustMayWrite();
@@ -2556,7 +2562,7 @@ export class Workbench {
     });
   }
 
-  #run({ job, month = '', receipt, receipts, binder, seen }: NewJob): Promise<void> {
+  #run({ job, month = '', receipt, receipts, onlyAsk, binder, seen }: InnerJob): Promise<void> {
     switch (job) {
       case 'loadReading': return this.#loadReading();
       case 'signIn': return this.#signIn();
@@ -2564,7 +2570,7 @@ export class Workbench {
       case 'checkTariff': return this.#checkTariff();
       case 'uploadReceipts': return this.#uploadReceipts();
       case 'previewReceipts': return this.#receiptsJob(false);
-      case 'bookReceipts': return this.#receiptsJob(true, receipts ?? (receipt === undefined ? undefined : [receipt]));
+      case 'bookReceipts': return this.#receiptsJob(true, receipts ?? (receipt === undefined ? undefined : [receipt]), undefined, onlyAsk);
       case 'fetchFromBank': return this.#fetchFromBank();
       case 'readTransactions': return this.#readTransactions().then((page) => this.#readMoney(page));
       case 'linkTransactions': return this.#linkTransactions(undefined, seen);
@@ -2849,14 +2855,16 @@ export class Workbench {
   }
 
   /** `listed`: die Belegliste, wenn sie gerade eben gelesen wurde. */
-  async #receiptsJob(write: boolean, only?: string[], listed?: Entry[]): Promise<void> {
+  async #receiptsJob(write: boolean, only?: string[], listed?: Entry[], onlyAsk?: true): Promise<void> {
     const { live, api, rules, questions, logbook, texts, today } = this.#tools;
     this.#tools.checkReading();
     if (write) await resolveOpen(api, logbook, this.#lookingAt());
     this.#looked = new Set();
     const readFile = (file: Uint8Array, of?: string) => live.step('local', of ? `Ich lese den Beleg von ${of.replace(/\.$/, '')}.` : 'Ich lese den Text auf dem Beleg.', () => this.#tools.readFile(file));
+    // Was er eben gelöscht hat, nennt die Liste noch eine Weile.
+    const known = (listed ?? (this.#deleted.size > 0 ? await readEntries(api) : undefined))?.filter((e) => !this.#deleted.has(e.id));
     const results = await processReceipts({ api, rules, questions, logbook, texts, shares: this.#shares, readFile, today: today() }, {
-      write, ...(only ? { only: new Set(only) } : {}), ...(listed ? { listed } : {}), mayContinue: () => live.mayContinue(),
+      write, ...(only ? { only: new Set(only) } : {}), ...(known ? { listed: known } : {}), ...(onlyAsk ? { onlyAsk } : {}), mayContinue: () => live.mayContinue(),
       report: (result) => {
         this.#tools.note?.('decision', { ...result, text: texts.ofVoucher(result.receipt.id) });
         const row = receiptRow(result, this.#taxFree);

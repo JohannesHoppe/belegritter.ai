@@ -4,7 +4,7 @@ import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
 import { answered, appears } from './loading.ts';
 import { steady } from './sendSales.ts';
-import { lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
+import { leavePage, lookAgain, openLexware, unknown, type Assigned } from './transactions.ts';
 
 /** Die E-Mail an den Lieferanten, wie Lexware sie verschicken würde. Genau das bestätigt der Nutzer. */
 export interface Complaint {
@@ -23,7 +23,7 @@ const version = async (api: Api, id: string) => (await api.get<{ version: number
 /** Öffnet die Belegprüfung. Zurück kommt nichts, wenn Lexware an der E-Rechnung keinen Fehler sieht, der eine Korrektur braucht. */
 async function openCheck(page: Page, voucherId: string, hintMs: number): Promise<{ form: FrameLocator; askedAt?: string } | undefined> {
   // Zwischen zwei Belegen ändert sich nur der Teil hinter dem „#“, dann lüde der Browser nichts neu.
-  await page.goto('about:blank');
+  await leavePage(page);
   const checked = answered(page, (url) => url.pathname.endsWith('/rectificationprocess/hint'), hintMs + 30_000);
   await openLexware(page, `/permalink/vouchers/edit/${encodeURIComponent(voucherId)}`);
   const form = page.frameLocator('iframe[src*="voucher-editor"]');

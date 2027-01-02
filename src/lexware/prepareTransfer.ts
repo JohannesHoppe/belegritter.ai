@@ -7,7 +7,7 @@ import { brokenOff } from '../core/neverPress.ts';
 import type { Transfer } from '../core/transfer.ts';
 import type { Logbook, Trigger } from '../storage/logbook.ts';
 import type { PublicApi } from './publicApi.ts';
-import { openLexware, unknown, type Assigned } from './transactions.ts';
+import { leavePage, openLexware, unknown, type Assigned } from './transactions.ts';
 
 /** Eine Überweisung zu einem Beleg, so wie der Nutzer sie gesehen hat oder seine Regel sie verlangt. */
 export interface TransferOrder { voucherId: string; supplier: string; number?: string; transfer: Transfer }
@@ -31,7 +31,7 @@ export function preparedBefore(logbook: Logbook): Map<string, string> {
 /** Öffnet den Beleg. Die Maske liegt in einem eigenen Rahmen. */
 async function openVoucher(page: Page, voucherId: string): Promise<FrameLocator> {
   // Zwischen zwei Belegen ändert sich nur der Teil hinter dem „#“, dann lüde der Browser nichts neu.
-  await page.goto('about:blank');
+  await leavePage(page);
   // Auch die Seite um die Maske herum fragt danach. Es zählt nur die Auskunft, aus der die Maske zeichnet.
   const transfers = answered(page, (url, r) => url.pathname.endsWith(`/bankTransfers/voucher/${voucherId}`) && r.frame() !== page.mainFrame());
   await openLexware(page, `/permalink/vouchers/edit/${encodeURIComponent(voucherId)}`);

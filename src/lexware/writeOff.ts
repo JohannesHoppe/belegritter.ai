@@ -22,7 +22,9 @@ export async function writeOff(page: Page, api: Pick<PublicApi, 'get'>, logbook:
   await entry.click({ timeout: 10_000 });
   const window = page.frameLocator('iframe[src*="irrecoverablereceivables"]').getByRole('dialog').filter({ hasText: number });
   await window.waitFor({ timeout: 30_000 }).catch(() => unknown(`Fenster „${words}“`));
-  if (!(await window.innerText()).replace(/\s/g, ' ').includes(euro(openCents).replace(/\s/g, ' '))) refuse('Im Fenster von Lexware steht ein anderer Betrag.');
+  // „500,00 €“ steckt auch in „1.500,00 €“.
+  const amounts: string[] = (await window.innerText()).replace(/\s/g, ' ').match(/[\d.]+,\d\d €/g) ?? [];
+  if (!amounts.includes(euro(openCents).replace(/\s/g, ' '))) refuse('Im Fenster von Lexware steht ein anderer Betrag.');
   const day = window.getByRole('textbox', { name: 'Buchungsdatum' });
   await day.fill(german(date), { timeout: 10_000 });
   await day.press('Tab');

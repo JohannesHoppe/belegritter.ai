@@ -183,7 +183,13 @@ export async function serve({ connection, postbox, phones, thinker, workbench: c
       case 'POST reports': workbench.setTaxShare(taxShare.parse(await body(req)).incomeTaxPercent); return empty();
       case 'GET questions': return json(workbench.questions());
       case 'POST questions/:id': await workbench.answer(number(), answer.parse(await body(req))); chat().answered(number()); return empty();
-      case 'POST reading/:id': sendReceipt.parse(await body(req)); return json(await workbench.readAgain(number()));
+      case 'POST reading/:id': {
+        sendReceipt.parse(await body(req));
+        const again = await workbench.readAgain(number());
+        // Dieselbe Frage kann auch im Gespräch warten.
+        chat().answered(number());
+        return json(again);
+      }
       case 'GET transactions': return json(workbench.transactions());
       case 'POST transactions/:id': {
         const { shown, asPrivate } = confirmation.parse(await body(req));

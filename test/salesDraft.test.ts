@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { itemCents, paymentTerms, performed, salesTotals, taxShares, type SalesWish } from '../src/core/salesDraft.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError, paymentConditions, type PublicApi } from '../src/lexware/publicApi.ts';
-import { createSalesDraft, planSales } from '../src/lexware/salesDraft.ts';
+import { createSalesDraft, planSales, taxRateOf } from '../src/lexware/salesDraft.ts';
 import { Logbook } from '../src/storage/logbook.ts';
 import { full, FullLogbook } from './fixtures/watchedLogbook.ts';
 
@@ -58,6 +58,13 @@ test('der Kunde muss eindeutig sein und im Inland sitzen, die Steuer folgt den E
   assert.deepEqual((await plan(small.api)).tax, { type: 'vatfree', percent: 0 });
   await assert.rejects(plan(small.api, { taxPercent: 19 }), /keine Umsatzsteuer/);
   await assert.rejects(plan(small.api, { items: [{ ...wish.items[0]!, taxPercent: 7 }] }), /keine Umsatzsteuer/);
+});
+
+test('der übliche Steuersatz: Was ohne Umsatzsteuer dasteht, zählt nicht mit', async () => {
+  for (const [rates, expected] of [[[19, 19], 19], [[7, 0], 7], [[0, 0], 'none'], [[], 'none'], [[7, 19], 'several'], [[16], 'several']] as const) {
+    const api = { get: async <T>() => ({ lineItems: [{ type: 'text', name: 'Hinweis' }, ...rates.map((taxRatePercentage) => ({ type: 'custom', name: 'x', unitPrice: { currency: 'EUR', taxRatePercentage } }))] }) as T };
+    assert.equal(await taxRateOf(api, 'r1'), expected, String(rates));
+  }
 });
 
 test('angelegt wird nur ein Entwurf, einmal, mit Logbuch und Nachsehen', async (t) => {

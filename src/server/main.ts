@@ -213,7 +213,7 @@ try {
     await practice?.close();
     await lexware.close();
     chat.close();
-    for (const store of [rhythmStore, searches, shares, requests, prompts, business, company, tariff, license, ports, folders, taxes, papers, ...Object.values(stores)]) store.close();
+    for (const store of [rhythmStore, searches, shares, requests, prompts, business, company, tariff, license, ports, folders, taxes, papers, remarks, ...Object.values(stores)]) store.close();
     lock.close();
     process.exit();
   };
