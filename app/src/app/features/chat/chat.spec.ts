@@ -406,6 +406,46 @@ describe('Gespräch', () => {
     expect(document.body.textContent).not.toContain('Datum und Leistungsdatum');
   });
 
+  it('nennt in der Vorschau, was ohne Umsatzsteuer ist, statt 0 % auszurechnen', async () => {
+    const item = { quantity: 1, unit: 'Stück', unitCents: 6000, cents: 6000 };
+    const sales = {
+      draft: 'd1',
+      kind: 'invoice' as const,
+      customer: 'Mühle Grünwald',
+      items: [{ ...item, name: 'Stornokosten' }],
+      prices: 'net' as const,
+      taxes: [{ percent: 0, cents: 0 }],
+      netCents: 6000,
+      taxCents: 0,
+      grossCents: 6000,
+      date: '2026-12-24',
+    };
+    const mixed = {
+      ...sales,
+      draft: 'd2',
+      items: [
+        { ...item, name: 'Stornokosten', taxPercent: 0 },
+        { ...item, name: 'Material', taxPercent: 19 },
+      ],
+      taxes: [
+        { percent: 19, cents: 1140 },
+        { percent: 0, cents: 0 },
+      ],
+      netCents: 12000,
+      taxCents: 1140,
+      grossCents: 13140,
+    };
+    await open([message(1, { state: 'waiting', yes: 'Anlegen', sales })]);
+    expect(document.body.textContent).toContain('Ohne Umsatzsteuer');
+    expect(document.body.textContent).not.toContain('0 % Umsatzsteuer');
+    TestBed.resetTestingModule();
+    await open([message(1, { state: 'waiting', yes: 'Anlegen', sales: mixed })]);
+    const text = document.body.textContent.replace(/\s+/g, ' ');
+    expect(text).toContain('ohne Umsatzsteuer');
+    expect(text).toContain('Dazu 19 % Umsatzsteuer');
+    expect(text).not.toMatch(/(?:Dazu|mit) 0 %/);
+  });
+
   it('kopiert eine Antwort samt Liste und zeigt, dass es geklappt hat', async () => {
     const { fixture } = await open([message(1, { text: 'Offen sind:', items: ['Strom', 'Holz'] })]);
     const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);

@@ -14,7 +14,9 @@
           @if (i.discountPercent; as percent) {
             abzüglich {{ amount(percent) }} % Rabatt
           }
-          @if (i.taxPercent; as percent) {
+          @if (i.taxPercent === 0) {
+            ohne Umsatzsteuer
+          } @else if (i.taxPercent; as percent) {
             mit {{ percent }} % Umsatzsteuer
           }
         </span>
@@ -42,12 +44,18 @@
         p.taxNote || 'Ohne Umsatzsteuer. Den Hinweis darauf setzt Lexware selbst ein.'
       }}</span>
     </li>
+  } @else if (p.taxCents === 0) {
+    <li class="muted"><span>Ohne Umsatzsteuer</span></li>
   } @else {
     @for (tax of p.taxes; track tax.percent) {
-      <li class="muted">
-        <span>{{ p.prices === 'gross' ? 'Darin' : 'Dazu' }} {{ tax.percent }} % Umsatzsteuer</span>
-        <span class="sum">{{ euro(tax.cents) }}</span>
-      </li>
+      @if (tax.percent > 0) {
+        <li class="muted">
+          <span
+            >{{ p.prices === 'gross' ? 'Darin' : 'Dazu' }} {{ tax.percent }} % Umsatzsteuer</span
+          >
+          <span class="sum">{{ euro(tax.cents) }}</span>
+        </li>
+      }
     }
   }
   <li class="total">
