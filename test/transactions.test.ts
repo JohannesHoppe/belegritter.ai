@@ -126,6 +126,8 @@ const api = { get: async <T>(path: string) => {
 } };
 const line = (id: string, amount: string, more: Partial<Line> = {}): Line => ({ id, date: '12.10.2026', name: 'Turmfunk', purpose: 'Danke', amount: `${amount}\u00a0€`, ...more });
 let chosenReason: string | null = null;
+/** So lange sieht er nach dem Klick nach. Der Klick schickt erst eine Anfrage los, und auf einem vollen Rechner ist sie beim ersten Blick noch unterwegs. */
+const patience = () => (fake.ignoreClick ? 0 : 3000);
 const set = (f: Fake) => { fake = f; clicks = automated = 0; };
 const user = { kind: 'user', device: 'desktop' } as const;
 /** Ein ganz zugeordneter Umsatz: Unter der Maus führt er zu den Details. Das Fenster lädt die Zuordnungen nach. */
@@ -309,7 +311,7 @@ test('klickt nicht, wenn etwas nicht passt, und merkt sich Unklares', async () =
   set({ lines: [line('a', '-39,90')], vouchers: [{ id: '1', number: 'T-1', cents: 3990 }, { id: 'x', number: 'T-1', cents: 3990 }, { id: '2', number: 'T-2', cents: 100 }, { id: '3', number: 'T-3', cents: 3990 }] });
   const logbook = newLogbook();
   const [transaction] = await readTransactions(page);
-  const go = (ids: string[], t = transaction!) => assignTransaction(page, api, logbook, { transaction: t, voucherIds: ids, trigger: user, reason: '', waitMs: 0 });
+  const go = (ids: string[], t = transaction!) => assignTransaction(page, api, logbook, { transaction: t, voucherIds: ids, trigger: user, reason: '', waitMs: patience() });
   await assert.rejects(go(['2']), /nicht genau den gezahlten Betrag/);
   await assert.rejects(go(['1']), /mehrfach/);
   await assert.rejects(go(['3'], { ...transaction!, name: 'Ganz Anders' }), /nicht mehr so da/);
@@ -409,7 +411,7 @@ test('CSV-Import: Spalten und Vorzeichen richten, zurücklesen, nichts doppelt',
 test('Kasse: mit Kategorie, mit Beleg, und was sie ablehnt', async () => {
   set({ lines: [], cash: [], vouchers: [{ id: '1', number: 'T-1', cents: 3990 }] });
   const logbook = newLogbook();
-  const go = (cents: number, what: Parameters<typeof enterCash>[3]['for']) => enterCash(page, api, logbook, { date: '2026-12-15', cents, trigger: user, for: what, waitMs: 0 });
+  const go = (cents: number, what: Parameters<typeof enterCash>[3]['for']) => enterCash(page, api, logbook, { date: '2026-12-15', cents, trigger: user, for: what, waitMs: patience() });
   assert.equal((await go(1000, { category: 'Privateinlagen', note: 'Wechselgeld' })).outcome, 'done');
   assert.deepEqual(fake.cash, [{ date: '15.12.2026', name: 'Privateinlagen (2180)', note: 'Wechselgeld', amount: '10,00 €' }]);
   await assert.rejects(go(1000, { category: 'Privateinlagen', note: 'Wechselgeld' }), /steht genau das schon im Kassenbuch.*anderen Zweck/);
@@ -420,7 +422,7 @@ test('Kasse: mit Kategorie, mit Beleg, und was sie ablehnt', async () => {
   await assert.rejects(go(-100, { category: 'Porto', note: '' }), /braucht es einen Beleg/);
   await assert.rejects(go(-3990, { voucherId: '1', reason: '' }), /T-1 ist in Lexware bezahlt/);
   assert.equal(clicks, 2);
-  assert.equal((await enterCash(page, api, logbook, { date: '2026-12-15', cents: 1000, trigger: user, again: true, for: { category: 'Privateinlagen', note: 'Wechselgeld' }, waitMs: 0 })).outcome, 'done');
+  assert.equal((await enterCash(page, api, logbook, { date: '2026-12-15', cents: 1000, trigger: user, again: true, for: { category: 'Privateinlagen', note: 'Wechselgeld' }, waitMs: patience() })).outcome, 'done');
   assert.equal(fake.cash!.length, 2, 'ein zweites Mal nur, wenn der Nutzer es so will');
   logbook.close();
 });
@@ -527,7 +529,7 @@ test('unklares Lösen hält ein zweites auf und klärt sich beim nächsten Start
   set({ lines: [line('a', '-79,80', { assignment: linked('a', two) })], vouchers: [], ignoreClick: true });
   const logbook = newLogbook();
   const [transaction] = await readTransactions(page);
-  const release = () => releaseTransaction(page, logbook, { transaction: transaction!, was: shown, trigger: user, reason: '', waitMs: 0 });
+  const release = () => releaseTransaction(page, logbook, { transaction: transaction!, was: shown, trigger: user, reason: '', waitMs: patience() });
   assert.equal((await release()).outcome, 'unclear');
   await assert.rejects(release(), /unklarem Ergebnis/);
   assert.deepEqual((await resolveMovements(page, logbook)).map((r) => r.outcome), ['unclear']);
@@ -559,9 +561,9 @@ test('Zuordnungen ansehen: wartet, bis auch die Nummer der Kategorie da ist', as
 const booking = 'Privatentnahmen allgemein';
 const voucher = (more: Partial<Fake['vouchers'][number]> = {}) => ({ id: '1', number: 'T-1', cents: 3990, ...more });
 const first = async () => (await readTransactions(page))[0]!;
-const link = async (logbook: Logbook, voucherIds = ['1'], discountCents = 0) => assignTransaction(page, api, logbook, { transaction: await first(), voucherIds, discountCents, trigger: user, reason: '', waitMs: 0 });
-const categorize = async (logbook: Logbook, category = booking, cents?: number) => assignCategory(page, logbook, { transaction: await first(), category, ...(cents === undefined ? {} : { cents }), trigger: user, reason: '', waitMs: 0 });
-const release = async (logbook: Logbook) => releaseTransaction(page, logbook, { transaction: await first(), was: shown, trigger: user, reason: '', waitMs: 0 });
+const link = async (logbook: Logbook, voucherIds = ['1'], discountCents = 0) => assignTransaction(page, api, logbook, { transaction: await first(), voucherIds, discountCents, trigger: user, reason: '', waitMs: patience() });
+const categorize = async (logbook: Logbook, category = booking, cents?: number) => assignCategory(page, logbook, { transaction: await first(), category, ...(cents === undefined ? {} : { cents }), trigger: user, reason: '', waitMs: patience() });
+const release = async (logbook: Logbook) => releaseTransaction(page, logbook, { transaction: await first(), was: shown, trigger: user, reason: '', waitMs: patience() });
 test('CSV-Import: ein PayPal-Konto bekommt die verlangte Spalte, aber keine Adressen', async () => {
   set({ lines: [], vouchers: [], wantsMail: true });
   assert.deepEqual(await importTransactions(page, newLogbook(), { account: 'Übungskonto', lines: [typed], trigger: user }), { outcome: 'done', detail: '' });
@@ -574,8 +576,8 @@ test('zum Einlesen bietet er nur Konten an, die nicht selbst abrufen und deren N
   assert.deepEqual(await readFileAccounts(page), []);
 });
 
-const bringIn = (logbook: Logbook, lines = [typed]) => importTransactions(page, logbook, { account: 'Übungskonto', lines, trigger: user, waitMs: 0 });
-const cash = (logbook: Logbook, cents: number, what: Parameters<typeof enterCash>[3]['for']) => enterCash(page, api, logbook, { date: '2026-12-15', cents, trigger: user, waitMs: 0, for: what });
+const bringIn = (logbook: Logbook, lines = [typed]) => importTransactions(page, logbook, { account: 'Übungskonto', lines, trigger: user, waitMs: patience() });
+const cash = (logbook: Logbook, cents: number, what: Parameters<typeof enterCash>[3]['for']) => enterCash(page, api, logbook, { date: '2026-12-15', cents, trigger: user, waitMs: patience(), for: what });
 
 /** Alles, womit Belegritter an Umsätzen und in der Kasse etwas ändert. */
 const ways: Record<string, [() => Fake, (logbook: Logbook) => Promise<unknown>]> = {
