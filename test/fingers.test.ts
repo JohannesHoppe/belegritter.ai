@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { checkLostTap } from './fixtures/fingers.ts';
+import { checkLostTap, lastTap, loadedPage } from './fixtures/fingers.ts';
 import { openTestBrowser } from './fixtures/testBrowser.ts';
 
 const at = (...events: string[]) => events.map((event) => `2.8 s ${event} bei 100,270 auf Handy koppeln`);
@@ -12,6 +12,24 @@ test('ein Fingertipp ohne Wirkung ist nur in Ordnung, wenn Safari ihn abgebroche
   assert.throws(() => { checkLostTap(at('pointerdown', 'pointercancel', 'pointerdown', 'pointerup', 'click')); }, /App tat nichts/);
   assert.throws(() => { checkLostTap(['0.9 s pageshow']); }, /Angekommen: nichts/);
   assert.throws(() => { checkLostTap(at('pointerdown')); }, /Angekommen: pointerdown/);
+});
+
+test('fertig geladen ist nur die Seite, die gerade offen ist', () => {
+  const old = ['0.0 s Seite beginnt [aaaaa]', '2.3 s pageshow [aaaaa]', '21.2 s hashchange [aaaaa]'];
+  assert.equal(loadedPage(old), 'aaaaa');
+  assert.equal(loadedPage([...old, '22.8 s pagehide [aaaaa]']), undefined);
+  const fresh = [...old, '22.8 s pagehide [aaaaa]', '0.0 s Seite beginnt [bbbbb]'];
+  assert.equal(loadedPage(fresh), undefined, 'das pageshow der alten Seite zählt nicht');
+  assert.equal(loadedPage([...fresh, '2.4 s pageshow [bbbbb]']), 'bbbbb');
+  assert.equal(loadedPage([]), undefined);
+});
+
+test('der Abstand zwischen Laden und Fingertipp, auch wenn der Finger schneller war', () => {
+  const start = ['0.0 s Seite beginnt [bbbbb]'], down = (at: string) => `${at} s pointerdown bei 100,294 auf Handy koppeln [bbbbb]`;
+  assert.deepEqual(lastTap([...start, '0.4 s pageshow [bbbbb]', down('2.0')]), { page: 'bbbbb', afterLoading: 1.6 });
+  assert.deepEqual(lastTap([...start, down('2.1'), '2.4 s pageshow [bbbbb]']), { page: 'bbbbb', afterLoading: -0.3 });
+  assert.deepEqual(lastTap([...start, down('2.1')]), { page: 'bbbbb', afterLoading: undefined });
+  assert.equal(lastTap(start), undefined);
 });
 
 test('die Mitschrift zeigt, ob die Seite selbst den Fingertipp verschluckt hat', async (t) => {
@@ -38,6 +56,7 @@ test('die Mitschrift zeigt, ob die Seite selbst den Fingertipp verschluckt hat',
   const has = (said: string[], what: RegExp) => { assert.ok(said.some((line) => what.test(line)), `Es fehlt ${what} in:\n${said.join('\n')}`); };
 
   const calm = await tap('');
+  assert.ok(loadedPage(calm)); assert.equal(lastTap(calm)?.page, loadedPage(calm));
   has(calm, / click bei /); has(calm, /touchend auf Handy koppeln, \d+ ms nach pointerdown, defaultPrevented false/);
   has(calm, /Loslassen, .*dasselbe Element, das erste hängt noch/); has(calm, /nach pointerup, 0 Änderungen/);
 

@@ -24,6 +24,7 @@ Was es gibt, was als Nächstes kommt und in welcher Reihenfolge. Grundlagen: [ar
 
 - **Sammelauszahlungen** weiterer Zahlungsdienste, sobald es Beispiele gibt.
 - **Weitere Bildformate:** Andere Bilder als JPEG und PNG, etwa HEIC vom iPhone, soll der Belegritter vor dem Hochladen selbst umwandeln, auf jedem Betriebssystem gleich. Programme, die nur ein System mitbringt, kommen dafür nicht infrage.
+- **Offen, verlorener Fingertipp:** Auf einem überlasteten Mac kam im iPhone-Simulator zweimal ein Tipp auf *Handy koppeln* ohne Wirkung an, beide Male höchstens 0,3 Sekunden vor oder nach dem Ende des Ladens. Auf sehr langsamen iPhones ist das auch bei Nutzern denkbar. Der Knopf bleibt dann stehen, und ein zweiter Tipp hilft. Die Ursache ist unbekannt.
 
 ## Was dabei immer gilt
 

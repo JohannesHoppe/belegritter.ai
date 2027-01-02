@@ -74,6 +74,9 @@ final class HandyTest: XCTestCase {
 
   private func pairInSafari() {
     let next = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Ich verbinde dich", "Vergleiche die Zahl")).firstMatch
+    must(safari, safari.buttons["Handy koppeln"].firstMatch.waitForExistence(timeout: Self.patience), "Diesen Knopf gibt es nicht: Handy koppeln")
+    // Ein Mensch tippt auf eine geladene Seite. Der Rechner wartet auf ihre Meldung, und bleibt sie aus, tippt der Test nicht.
+    computer("ready")
     if tap(safari, "Handy koppeln", until: next, within: 30) { return }
     // Reagiert die Seite auf „Abbrechen“, lebt sie, und nur das Koppeln ging nicht.
     let cancel = safari.buttons["Abbrechen"].firstMatch

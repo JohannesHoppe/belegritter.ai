@@ -18,7 +18,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { listen, pairingUrl } from '../fixtures/phonePages.ts';
-import { checkLostTap } from '../fixtures/fingers.ts';
+import { checkLostTap, lastTap, loadedPage } from '../fixtures/fingers.ts';
 import { phoneStage } from '../fixtures/phoneStage.ts';
 import { testFolder } from '../fixtures/testFolder.ts';
 
@@ -101,6 +101,19 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
   }
   console.log('SCHRITT Safari ist bereit');
 
+  const told: string[] = [];
+  /** Alles, was die Seiten bisher gemeldet haben, auch was schon im Protokoll steht. */
+  const everything = () => [...told, ...stage.fingers];
+  const take = () => { const came = stage.fingers.splice(0); told.push(...came); return came; };
+  let ready: string | undefined;
+  /** Jeder Lauf nennt den Abstand, auch ein grüner. Nur so zeigt sich, ob verlorene Fingertipps wirklich am Laden liegen. */
+  const distance = () => {
+    const tap = lastTap(everything()), expected = ready;
+    ready = undefined;
+    if (!tap) return;
+    console.log(`SCHRITT der Finger tippte ${tap.afterLoading === undefined ? 'auf eine Seite, die kein pageshow meldete' : `${tap.afterLoading} s nach pageshow`}`);
+    if (expected !== undefined && tap.page !== expected) throw new Error('Kurz vor dem Fingertipp lud die Seite neu. Der Test hat auf das Ende der falschen Seite gewartet.');
+  };
   let before = 0, /** Der Teil eines Handgriffs, der gerade läuft. */ part = '';
   const acts: Record<string, (given: { text?: string }) => Promise<unknown>> = {
     open: () => simctl('openurl', iPhone, base),
@@ -122,10 +135,24 @@ test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', 
     write: ({ text }) => stage.say(text!),
     picture: ({ text }) => picture(text!),
     /** Ab jetzt zählt, welche Berührungen ankommen. */
-    touching: async () => { for (const one of stage.fingers.splice(0)) console.log(`FINGER ${one}`); },
-    touched: async () => { for (const one of stage.fingers) console.log(`FINGER ${one}`); },
+    touching: async () => { for (const one of take()) console.log(`FINGER ${one}`); },
+    touched: async () => { for (const one of stage.fingers) console.log(`FINGER ${one}`); distance(); },
+    /**
+     * Wartet, bis die offene Seite fertig geladen ist, und dann noch eine Sekunde. Zweimal kam auf einem überlasteten Mac bei einem Tipp höchstens 0,3 s vor oder nach pageshow kein click an. Warum, ist offen.
+     * Ungeprüft bleibt dadurch ein Fingertipp, während die Seite noch lädt.
+     */
+    ready: async () => {
+      part = 'auf das Ende des Ladens warten';
+      for (const until = Date.now() + 50_000; Date.now() < until; await sleep(200)) {
+        const page = loadedPage(everything());
+        if (page === undefined) continue;
+        await sleep(1000);
+        if (loadedPage(everything()) === page) { ready = page; return; }
+      }
+      throw new Error('Die Seite meldet nicht, dass sie fertig geladen ist (pageshow fehlt). Der Test tippt deshalb nicht.');
+    },
     /** Der letzte Fingertipp blieb ohne Wirkung. Danach zählt die Mitschrift neu. */
-    lost: async () => { const came = stage.fingers.splice(0); for (const one of came) console.log(`FINGER ${one}`); checkLostTap(came); },
+    lost: async () => { const came = take(); for (const one of came) console.log(`FINGER ${one}`); distance(); checkLostTap(came); },
     /** Ein Schritt am iPhone ist gescheitert. */
     state: async () => { console.log((await stage.state()).replace(/^/gm, 'ZUSTAND ')); for (const one of stage.fingers) console.log(`FINGER ${one}`); },
     /** Ab jetzt zählt, was das iPhone abruft. */

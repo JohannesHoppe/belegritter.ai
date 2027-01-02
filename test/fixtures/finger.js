@@ -1,7 +1,9 @@
 /** Nur im Test auf dem iPhone: Die Seite schreibt mit, welche Berührungen bei ihr ankommen. So lässt sich ein verlorener Fingertipp von einer Seite unterscheiden, die nicht reagiert. */
 (() => {
   const started = Date.now();
-  const tell = (what) => { fetch('finger', { method: 'POST', body: `${((Date.now() - started) / 1000).toFixed(1)} s ${what}`, keepalive: true }).catch(() => undefined); };
+  // Jede geladene Seite hat ihr eigenes Kennzeichen. So gehört das Ende des Ladens nachweislich zu der Seite, auf die der Finger tippt.
+  const mark = Math.random().toString(36).slice(2, 7).padEnd(5, '0');
+  const tell = (what) => { fetch('finger', { method: 'POST', body: `${((Date.now() - started) / 1000).toFixed(1)} s ${what} [${mark}]`, keepalive: true }).catch(() => undefined); };
   // Zeichnet die App den Knopf neu, bekommt er eine andere Nummer.
   const numbers = new WeakMap(); let last = 0;
   const numberOf = (one) => { if (!numbers.has(one)) numbers.set(one, ++last); return numbers.get(one); };
