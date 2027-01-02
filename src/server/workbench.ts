@@ -133,7 +133,7 @@ import type { RuleStore, StoredRule } from '../storage/ruleStore.ts';
 import type { TextStore } from '../storage/textStore.ts';
 import { Busy, type Live } from './live.ts';
 import { neverAlone, Recovery, type RecoveryTools } from './recovery.ts';
-import type { Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, OutlookRow, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TaxInfo, NewTaxes, TransactionRow, Task, Viewable } from './protocol.ts';
+import type { LiveEvent, Share, Answer, BinderWish, DocumentView, Inbox, Job, LogRow, MailSetup, MissingRow, Mode, NewJob, OutlookRow, Overview, PaypalPreview, PaypalResult, QuestionRow, ReadAgain, ReceiptRow, Reports, RuleDraft, RuleRow, SalesPreview, SaveRule, Stage, SuggestionRow, TaxInfo, NewTaxes, TransactionRow, Task, Viewable } from './protocol.ts';
 import { documentLabel, readDetails, readFileOf, readFiles, readSold, stateName, typeName, type ViewedFile } from '../flow/viewDocument.ts';
 import type { Situation } from '../core/nextSteps.ts';
 import { dueForSearch } from '../core/mailSearch.ts';
@@ -1377,6 +1377,17 @@ export class Workbench {
   }
   readonly #notTransferred = new Set<string>();
 
+  /** Jede Änderung auf ein Ja des Nutzers: Sie scheitert mit einem Satz für ihn, wenn sie nicht nachweislich geklappt hat, und danach lädt die Oberfläche neu, was sich geändert haben kann. */
+  async #change(what: Extract<LiveEvent, { type: 'changed' }>['what'], work: () => Promise<{ outcome: string; detail: string }>, not: string, unclear = (detail: string) => `Unklar, ob es geklappt hat: ${detail}`): Promise<void> {
+    this.#mustMayWrite();
+    try {
+      const { outcome, detail } = await work();
+      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `${not}: ${detail}` : unclear(detail));
+    } finally {
+      this.#tools.live.send({ type: 'changed', what });
+    }
+  }
+
   /** `rebuilt`: Diese Seite ist auch im Übungsbetrieb nachgebaut. */
   async #inWindow<T>(text: string, work: (page: Page) => Promise<T>, { rebuilt = false, goesOn = false, after }: { rebuilt?: boolean; goesOn?: boolean; after?: () => Promise<void> } = {}): Promise<T> {
     const { live, practice } = this.#tools;
@@ -1917,14 +1928,8 @@ export class Workbench {
 
   /** Verschickt an einen Kunden. Dafür gibt es keine Regel und keinen Auftrag im Takt, nur das Ja des Nutzers zu genau dieser E-Mail. */
   async sendMail(mail: MailPreview): Promise<void> {
-    this.#mustMayWrite();
-    const { live, api, logbook } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#inWindow(`Ich verschicke ${mail.number} an ${mail.customer}.`, (page) => sendMail(page, api, logbook, mail, { kind: 'user', device: 'desktop' }));
-      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht verschickt: ${detail}` : `Unklar, ob die E-Mail hinausging: ${detail} Frag im Zweifel den Kunden, bevor du sie noch einmal schickst.`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
-    }
+    const { api, logbook } = this.#tools;
+    await this.#change(['overview', 'reports', 'log'], () => this.#inWindow(`Ich verschicke ${mail.number} an ${mail.customer}.`, (page) => sendMail(page, api, logbook, mail, { kind: 'user', device: 'desktop' })), 'Nicht verschickt', (detail) => `Unklar, ob die E-Mail hinausging: ${detail} Frag im Zweifel den Kunden, bevor du sie noch einmal schickst.`);
   }
 
   /** Liest die Reklamation, wie Lexware sie dem Lieferanten schicken würde. Zurück kommt nichts, wenn Lexware an der E-Rechnung keinen Fehler sieht. */
@@ -1939,14 +1944,8 @@ export class Workbench {
 
   /** Schreibt einem Lieferanten. Wie beim Verschicken gibt es dafür keine Regel, nur das Ja des Nutzers zu genau dieser E-Mail. */
   async sendComplaint(complaint: Complaint): Promise<void> {
-    this.#mustMayWrite();
-    const { live, api, logbook } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#inWindow(`Ich reklamiere ${complaint.number} bei ${complaint.supplier}.`, (page) => sendComplaint(page, api, logbook, complaint, { kind: 'user', device: 'desktop' }));
-      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht verschickt: ${detail}` : `Unklar, ob die E-Mail hinausging: ${detail} Sieh bitte in Lexware am Beleg nach, bevor du sie noch einmal schickst.`);
-    } finally {
-      live.send({ type: 'changed', what: ['log'] });
-    }
+    const { api, logbook } = this.#tools;
+    await this.#change(['log'], () => this.#inWindow(`Ich reklamiere ${complaint.number} bei ${complaint.supplier}.`, (page) => sendComplaint(page, api, logbook, complaint, { kind: 'user', device: 'desktop' })), 'Nicht verschickt', (detail) => `Unklar, ob die E-Mail hinausging: ${detail} Sieh bitte in Lexware am Beleg nach, bevor du sie noch einmal schickst.`);
   }
 
   /** Liest eine Rechnung und sagt, was gegen das Stornieren oder Gutschreiben spricht. Ohne Betrag geht es ums Stornieren. */
@@ -1975,27 +1974,16 @@ export class Workbench {
 
   /** Storniert einen Eintrag im Kassenbuch, den der Nutzer gesehen und bestätigt hat. */
   async cancelCash(line: CashLine, why: string): Promise<void> {
-    this.#mustMayWrite();
-    const { live, logbook } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#inWindow(`Ich storniere ${euro(line.cents)} im Kassenbuch.`, (page) => cancelCash(page, logbook, line, why, { kind: 'user', device: 'desktop' }), { rebuilt: true, after: () => this.#reload() });
-      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht storniert', 'ob der Eintrag storniert ist')}: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
-    }
+    const { logbook } = this.#tools;
+    await this.#change(['overview', 'transactions', 'log'], () => this.#inWindow(`Ich storniere ${euro(line.cents)} im Kassenbuch.`, (page) => cancelCash(page, logbook, line, why, { kind: 'user', device: 'desktop' }), { rebuilt: true, after: () => this.#reload() }), 'Nicht storniert', (detail) => `Unklar, ob der Eintrag storniert ist: ${detail}`);
   }
 
   /** Trägt eine Barzahlung ein, die der Nutzer gesehen und bestätigt hat, auch wenn das Gleiche schon einmal dasteht. */
   async enterCash(entry: { date: string; cents: number; for: { voucherId: string } | { category: string; note: string } }): Promise<void> {
     this.#mustMayWrite();
     if ('category' in entry.for) this.#refusePrivate(entry.for.category);
-    const { live, api, logbook } = this.#tools, { date, cents } = entry;
-    try {
-      const { outcome, detail } = await this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true, after: () => this.#reload() });
-      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht in die Kasse eingetragen', 'ob es in der Kasse steht')}: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
-    }
+    const { api, logbook } = this.#tools, { date, cents } = entry;
+    await this.#change(['overview', 'transactions', 'log'], () => this.#inWindow(`Ich trage ${euro(cents)} ins Kassenbuch ein.`, (page) => enterCash(page, api, logbook, { date, cents, again: true, trigger: { kind: 'user', device: 'desktop' }, for: 'voucherId' in entry.for ? { ...entry.for, reason: 'Du hast gesagt, dass er bar bezahlt ist.' } : entry.for }), { rebuilt: true, after: () => this.#reload() }), 'Nicht in die Kasse eingetragen', (detail) => `Unklar, ob es in der Kasse steht: ${detail}`);
   }
 
   planTakings(takings: Takings): Promise<TakingsPlan> {
@@ -2021,17 +2009,11 @@ export class Workbench {
 
   /** Erfasst einen offenen Eingangsbeleg als privat bezahlt. */
   async payPrivately(voucherId: string, cents: number, date: string): Promise<void> {
-    this.#mustMayWrite();
     const { live, api, logbook } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#safely(async () => {
-        const page = await this.#openToWrite();
-        return live.step('browser', 'Ich erfasse den Beleg als privat bezahlt.', () => payPrivately(page, api, logbook, { voucherId, cents, date, trigger: { kind: 'user', device: 'desktop' } }));
-      }, { after: () => this.#reload() });
-      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht als bezahlt erfasst')}: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
-    }
+    await this.#change(['overview', 'transactions', 'log'], () => this.#safely(async () => {
+      const page = await this.#openToWrite();
+      return live.step('browser', 'Ich erfasse den Beleg als privat bezahlt.', () => payPrivately(page, api, logbook, { voucherId, cents, date, trigger: { kind: 'user', device: 'desktop' } }));
+    }, { after: () => this.#reload() }), 'Nicht als bezahlt erfasst');
   }
 
   /** Die private Zahlung an einem Beleg. Fehlt sie, kam das Geld von Bank oder Kasse. */
@@ -2039,17 +2021,11 @@ export class Workbench {
 
   /** Nimmt eine private Zahlung zurück. Der Beleg ist danach wieder offen. */
   async undoPrivate(payment: OwnPayment): Promise<void> {
-    this.#mustMayWrite();
     const { live, api, logbook } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#safely(async () => {
-        const page = await this.#openToWrite();
-        return live.step('browser', 'Ich nehme die private Zahlung zurück.', () => undoPrivatePayment(page, api, logbook, payment, { kind: 'user', device: 'desktop' }));
-      }, { after: () => this.#reload() });
-      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht zurückgenommen')}: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'transactions', 'log'] });
-    }
+    await this.#change(['overview', 'transactions', 'log'], () => this.#safely(async () => {
+      const page = await this.#openToWrite();
+      return live.step('browser', 'Ich nehme die private Zahlung zurück.', () => undoPrivatePayment(page, api, logbook, payment, { kind: 'user', device: 'desktop' }));
+    }, { after: () => this.#reload() }), 'Nicht zurückgenommen');
   }
 
   get companyName(): string { return this.#company; }
@@ -2117,14 +2093,8 @@ export class Workbench {
 
   /** Bucht eine Fahrt mit dem privaten Auto. Bleibt sie auf halbem Weg stehen, führt derselbe Plan sie zu Ende. */
   async bookTrip(plan: TripPlan): Promise<void> {
-    this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#inWindow(`Ich buche die Fahrt vom ${german(plan.trip.date)}.`, (page) => bookTrip(page, api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }), { rebuilt: true, after: () => this.#refresh() });
-      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gebucht: ${detail}` : `Die Fahrt ist noch nicht fertig gebucht: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'log'] });
-    }
+    await this.#change(['overview', 'log'], () => this.#inWindow(`Ich buche die Fahrt vom ${german(plan.trip.date)}.`, (page) => bookTrip(page, api, logbook, { plan, company: this.#company, today: today(), trigger: { kind: 'user', device: 'desktop' }, mayContinue: () => live.mayContinue() }), { rebuilt: true, after: () => this.#refresh() }), 'Nicht gebucht', (detail) => `Die Fahrt ist noch nicht fertig gebucht: ${detail}`);
   }
 
   async viewDraft(order: Pick<DraftView, 'id' | 'kind'>): Promise<DraftView> {
@@ -2149,14 +2119,8 @@ export class Workbench {
 
   /** Ändert Positionen, Preise oder Rabatt eines Entwurfs. Er bleibt ein Entwurf. */
   async changeDraft(change: DraftChange): Promise<void> {
-    this.#mustMayWrite();
-    const { live, api, logbook } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#inWindow(`Ich ändere den Entwurf für ${change.customer}.`, (page) => changeDraft(page, api, logbook, change, { kind: 'user', device: 'desktop' }));
-      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht geändert: ${detail}` : `Unklar, ob der Entwurf geändert ist: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
-    }
+    const { api, logbook } = this.#tools;
+    await this.#change(['overview', 'reports', 'log'], () => this.#inWindow(`Ich ändere den Entwurf für ${change.customer}.`, (page) => changeDraft(page, api, logbook, change, { kind: 'user', device: 'desktop' })), 'Nicht geändert', (detail) => `Unklar, ob der Entwurf geändert ist: ${detail}`);
   }
 
   /** Schließt einen Entwurf ab, ohne ihn zu verschicken. Fehlt Lexware dafür etwas, kommt `lacks` zurück, und der Entwurf bleibt einer. */
@@ -2177,14 +2141,8 @@ export class Workbench {
 
   /** Löscht einen Entwurf endgültig, nur nach dem Ja des Nutzers zu genau diesem. */
   async deleteDraft(draft: DraftView): Promise<void> {
-    this.#mustMayWrite();
-    const { live, api, logbook } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#inWindow(`Ich lösche den Entwurf für ${draft.customer}.`, (page) => deleteDraft(page, api, logbook, draft, { kind: 'user', device: 'desktop' }));
-      if (outcome !== 'done') throw new Refused('notBooked', outcome === 'failed' ? `Nicht gelöscht: ${detail}` : `Unklar, ob der Entwurf gelöscht ist: ${detail} Sieh bitte in Lexware nach.`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
-    }
+    const { api, logbook } = this.#tools;
+    await this.#change(['overview', 'reports', 'log'], () => this.#inWindow(`Ich lösche den Entwurf für ${draft.customer}.`, (page) => deleteDraft(page, api, logbook, draft, { kind: 'user', device: 'desktop' })), 'Nicht gelöscht', (detail) => `Unklar, ob der Entwurf gelöscht ist: ${detail} Sieh bitte in Lexware nach.`);
   }
 
   /** Eingangsbelege, die mehrfach da sind. Was Belegritter selbst vom Beleg las, zählt vor dem, was Lexware dort erkannt hat. */
@@ -2219,29 +2177,17 @@ export class Workbench {
 
   /** Trägt an einem Angebot ein, was der Kunde geantwortet hat. */
   async markQuote(quote: { id: string; number: string; customer: string; as: QuoteAnswer }): Promise<void> {
-    this.#mustMayWrite();
-    const { live, api, logbook } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#inWindow(`Ich trage die Antwort am Angebot ${quote.number} ein.`, (page) => markQuote(page, api, logbook, quote, { kind: 'user', device: 'desktop' }), { after: () => this.#refresh() });
-      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht eingetragen')}: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'reports', 'log'] });
-    }
+    const { api, logbook } = this.#tools;
+    await this.#change(['overview', 'reports', 'log'], () => this.#inWindow(`Ich trage die Antwort am Angebot ${quote.number} ein.`, (page) => markQuote(page, api, logbook, quote, { kind: 'user', device: 'desktop' }), { after: () => this.#refresh() }), 'Nicht eingetragen');
   }
 
   /** Bucht aus, was an einer eigenen Rechnung offen ist und nicht mehr kommt. `openCents` ist der Betrag, den der Nutzer gesehen hat. */
   async writeOff(id: string, openCents: number, why: string): Promise<void> {
-    this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#safely(async () => {
-        const page = await this.#openToWrite();
-        return live.step('browser', 'Ich buche die Forderung aus.', () => writeOff(page, api, logbook, { id, openCents, why, date: today(), trigger: { kind: 'user', device: 'desktop' } }));
-      }, { after: () => this.#reload() });
-      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht ausgebucht')}: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'transactions', 'reports', 'log'] });
-    }
+    await this.#change(['overview', 'transactions', 'reports', 'log'], () => this.#safely(async () => {
+      const page = await this.#openToWrite();
+      return live.step('browser', 'Ich buche die Forderung aus.', () => writeOff(page, api, logbook, { id, openCents, why, date: today(), trigger: { kind: 'user', device: 'desktop' } }));
+    }, { after: () => this.#reload() }), 'Nicht ausgebucht');
   }
 
   /** Storniert endgültig. Wie beim Verschicken gibt es dafür weder Regel noch Takt. */
@@ -2307,17 +2253,11 @@ export class Workbench {
 
   /** Legt eine bestätigte Abschlags- oder Schlussrechnung als Entwurf an. */
   async createProjectInvoice(plan: DownPaymentPlan | ClosingPlan): Promise<void> {
-    this.#mustMayWrite();
     const { live, api, logbook, today } = this.#tools, order = { today: today(), trigger: { kind: 'user', device: 'desktop' } } as const;
-    try {
-      const { outcome, detail } = await this.#safely(async () => {
-        const page = await this.#openToWrite();
-        return live.step('browser', `Ich lege die ${'claimCents' in plan ? 'Schlussrechnung' : 'Abschlagsrechnung'} als Entwurf an.`, () => ('claimCents' in plan ? createClosing(page, api, logbook, plan, order) : createDownPayment(page, api, logbook, plan, order)));
-      }, { after: () => this.#refresh() });
-      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht angelegt')}: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['overview', 'log'] });
-    }
+    await this.#change(['overview', 'log'], () => this.#safely(async () => {
+      const page = await this.#openToWrite();
+      return live.step('browser', `Ich lege die ${'claimCents' in plan ? 'Schlussrechnung' : 'Abschlagsrechnung'} als Entwurf an.`, () => ('claimCents' in plan ? createClosing(page, api, logbook, plan, order) : createDownPayment(page, api, logbook, plan, order)));
+    }, { after: () => this.#refresh() }), 'Nicht angelegt');
   }
 
   planSeries(invoiceId: string, wish: SeriesWish): Promise<SeriesPlan> {
@@ -2333,14 +2273,8 @@ export class Workbench {
 
   /** Hält eine Serie an oder setzt sie ab `next` fort. */
   async changeSeries(series: RunningSeries, next?: string): Promise<void> {
-    this.#mustMayWrite();
-    const { live, api, logbook, today } = this.#tools;
-    try {
-      const { outcome, detail } = await this.#inWindow(next ? 'Ich setze die Serie fort.' : 'Ich halte die Serie an.', (page) => changeSeries(page, api, logbook, series, next, { today: today(), trigger: { kind: 'user', device: 'desktop' } }));
-      if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht geändert')}: ${detail}`);
-    } finally {
-      live.send({ type: 'changed', what: ['log'] });
-    }
+    const { api, logbook, today } = this.#tools;
+    await this.#change(['log'], () => this.#inWindow(next ? 'Ich setze die Serie fort.' : 'Ich halte die Serie an.', (page) => changeSeries(page, api, logbook, series, next, { today: today(), trigger: { kind: 'user', device: 'desktop' } })), 'Nicht geändert');
   }
 
   /** Legt eine bestätigte Serienvorlage an. Zurück kommt, was Lexware für eine E-Rechnung fehlt. Dann ist noch nichts gespeichert. */
