@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { LexwareView } from '../../data/lexware-view';
 import { MatSnackBar, MatSnackBarRef, TextOnlySnackBar } from '@angular/material/snack-bar';
 
@@ -35,6 +35,9 @@ const TOAST_STYLES: Record<UiToastKind, UiToastStyle> = {
 export class UiToast {
   private readonly snack = inject(MatSnackBar);
   private readonly lexware = inject(LexwareView);
+  private readonly failure = signal<MatSnackBarRef<TextOnlySnackBar> | null>(null);
+  /** Ob gerade ein Fehler zu lesen ist. */
+  readonly failing = computed(() => this.failure() !== null);
 
   show(
     message: string,
@@ -63,6 +66,8 @@ export class UiToast {
   }
 
   error(message: string): void {
-    this.show(message, { kind: 'error' });
+    const shown = this.show(message, { kind: 'error' });
+    this.failure.set(shown);
+    shown.afterDismissed().subscribe(() => this.failure.update((f) => (f === shown ? null : f)));
   }
 }

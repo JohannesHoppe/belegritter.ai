@@ -181,6 +181,17 @@
   font: var(--mat-sys-title-medium);
 }
 
+.shell-knight {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+/* Das Eingabefeld im Gespräch bleibt frei. */
+.above-input {
+  bottom: 136px;
+}
+
 .shell-spacer {
   flex: 1;
 }

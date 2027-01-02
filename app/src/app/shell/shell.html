@@ -114,6 +114,18 @@
         }
         <span class="shell-company ellipsis">{{ company() }}</span>
         <span class="shell-spacer"></span>
+        @if (talk.area()) {
+          <button
+            type="button"
+            matIconButton
+            aria-label="Diesen Bereich vom Belegritter erklären lassen"
+            title="Diesen Bereich vom Belegritter erklären lassen"
+            data-testid="knight-play"
+            (click)="talk.clip() ? talk.close() : talk.play()"
+          >
+            <img class="shell-knight" src="logo-klein.png" alt="" />
+          </button>
+        }
         @if (working() && !onPhone) {
           <app-stage-switch />
         }
@@ -151,6 +163,9 @@
       <div #scroller class="shell-scroller">
         <main class="shell-main"><ng-content /></main>
       </div>
+      @if (talk.clip(); as clip) {
+        <app-knight-clip [clip]="clip" [class.above-input]="clip === 'gespraech'" />
+      }
     </mat-sidenav-content>
   </mat-sidenav-container>
   @if (state.split()) {

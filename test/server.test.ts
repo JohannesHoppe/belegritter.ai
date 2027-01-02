@@ -132,7 +132,7 @@ test('erreichbar ist der Server nur von diesem Rechner, und das Geheimnis bleibt
   assert.deepEqual(addresses, ['127.0.0.1']);
   const start = await fetch(url, { redirect: 'manual' });
   assert.match(start.headers.get('set-cookie')!, /^belegritter-\d+=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/$/);
-  assert.equal((await call('/')).headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'");
+  assert.equal((await call('/')).headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'");
 });
 
 test('vor der Verbindung mit Lexware gibt es nur die Einrichtung', async (t) => {

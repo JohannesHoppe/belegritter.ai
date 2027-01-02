@@ -49,6 +49,15 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 - **Lexware zeigt immer seine volle Ansicht** und erscheint im schmalen Bereich verkleinert. Für schmale Fenster lässt es selbst Knöpfe weg, die der Nutzer und der Belegritter brauchen.
 - **Nichts aus der Oberfläche liegt über Lexware.** Das Betriebssystem zeichnet es immer obenauf. Solange ein Dialog offen ist, steht deshalb ein Bild davon an der Stelle (`data/lexware-view.ts`). Kurze Meldungen erscheinen links.
 
+### Der Belegritter erklärt einen Bereich
+
+Öffnet der Nutzer einen Bereich zum ersten Mal, erscheint der Belegritter unten in der Ecke und erklärt ihn in wenigen Sekunden (`shell/knight-talk.ts`, Filme unter `public/clips/`).
+
+- **Von selbst nur einmal je Bereich,** und stumm: Was er sagt, steht daneben. _Ton an_ beginnt von vorn.
+- **Nie, während etwas läuft, und nie neben einem Fehler.** Beginnt eine Aufgabe, verschwindet er.
+- **Das Kreuz schließt ihn, _Nicht mehr zeigen_ stellt alle ab.** Über den kleinen Ritter in der Kopfzeile kommt jede Erklärung wieder, dann mit Ton.
+- **Nicht am Handy** und nicht von selbst, wenn das Gerät Bewegung reduzieren soll.
+
 ## Seitentypen
 
 | Die Seite zeigt                            | Typ             | Vorbild                                                        |

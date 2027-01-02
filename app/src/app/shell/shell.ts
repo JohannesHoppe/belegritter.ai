@@ -21,6 +21,8 @@ import { Viewer } from '../features/viewer/viewer';
 import { ON_PHONE } from '../phone/on-phone';
 import { UiBreakpoints } from '../ui/breakpoints';
 import { Divider } from './divider';
+import { KnightClip } from './knight-clip';
+import { KnightTalk } from './knight-talk';
 import { LexwarePanel } from './lexware-panel';
 import { LiveAnnouncer } from './live-announcer';
 import { LivePanel } from './live-panel';
@@ -50,6 +52,7 @@ interface NavSection {
     MatButtonModule,
     MatIconModule,
     Divider,
+    KnightClip,
     LexwarePanel,
     LiveAnnouncer,
     LivePanel,
@@ -68,6 +71,7 @@ export class Shell {
   readonly bp = inject(UiBreakpoints);
   readonly state = inject(ShellState);
   readonly live = inject(Live);
+  readonly talk = inject(KnightTalk);
   private readonly books = inject(Books);
   /** Umschalten geht nur am Rechner. */
   readonly onPhone = inject(ON_PHONE);
