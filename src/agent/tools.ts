@@ -28,7 +28,7 @@ import { ruleFields, ruleFrom } from './ruleTool.ts';
 /** `ritter`: die Worte des Modells. `program`: was der Code schrieb. Das Modell muss beides unterscheiden, sonst hält es fremde Meldungen für eigene unbelegte Behauptungen und nimmt sie zurück. */
 export type Said = { by: 'user' | 'ritter' | 'program'; text: string }[];
 /** Warum ein Auftrag so nicht geht: Nichts passt, mehreres passt, oder eine Angabe fehlt. */
-export type Lacks = 'none' | 'several' | 'missing';
+export type Lacks = 'none' | 'several' | 'missing' | 'practice';
 /** Was ein Auftrag im Gespräch gezeigt hat. */
 export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer nichts gesehen hat. */ id?: number; text: string; items?: string[]; /** Die Frage wartet auf ein Ja des Nutzers. */ waiting: boolean; /** Das hat nur der Assistent erfahren, nicht der Nutzer. */ failed?: true; /** Eine Auskunft, die er nur für sich geholt hat. */ unseen?: true; /** Auch das hat nur der Assistent erfahren. */ lacks?: Lacks; /** Das Ergebnis kommt später. */ later?: true }
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
@@ -216,7 +216,7 @@ const catalog: Record<string, Tool> = {
     { tool: 'zahlungserinnerung', say: 'Ist etwas überfällig und das Geld noch nicht da, leg jetzt als Vorschlag die Erinnerung an einen dieser Kunden vor, den dringendsten, noch vor deiner Antwort. Nicht, wenn er das heute schon abgelehnt hat oder etwas anderes vorhat.' },
     { tool: 'zahlung_zuordnen', say: 'Ist das Geld für eine Rechnung schon auf dem Konto, erinnere diesen Kunden nie. Muss niemand erinnert werden, leg stattdessen mit „zahlung_zuordnen“ jetzt die Zuordnung vor, noch vor deiner Antwort.' },
   ] },
-  starten: orders('fragt', 'Auftrag', 'Startet einen festen Auftrag. bank_abrufen: Lexware holt neue Umsätze bei der Bank. umsaetze_lesen: zeigt, zu welchen Zahlungen Belege fehlen. postfach_durchsuchen und amazon_durchsuchen: fehlende Belege suchen. bestand_pruefen: doppelte Belege und Kontakte, alte Entwürfe. belege_ansehen: zeigt nur, wie neue Belege gebucht würden. regeln_vorschlagen: aus früheren Buchungen. belege_buchen: alle neuen, bei denen es eindeutig ist, was im Ordner liegt, lädt er dabei mit hoch. belege_hochladen: nur, wenn der Nutzer hochladen und noch nicht buchen will. zahlungen_zuordnen: Zahlungen mit Belegen verknüpfen. buchungen_vergleichen: frühere Buchungen mit den heutigen Regeln.',
+  starten: orders('fragt', 'Auftrag', 'Startet einen festen Auftrag. bank_abrufen: Lexware holt neue Umsätze bei der Bank. umsaetze_lesen: zeigt, zu welchen Zahlungen Belege fehlen. postfach_durchsuchen und amazon_durchsuchen: fehlende Belege suchen. bestand_pruefen: doppelte Belege und Kontakte, alte Entwürfe. belege_ansehen: zeigt nur, wie neue Belege gebucht würden. regeln_vorschlagen: aus früheren Buchungen. belege_buchen: bucht die neuen Belege. Dateien im Belegordner lädt er vorher hoch. Was nicht eindeutig ist, wird zur Rückfrage. belege_hochladen: nur, wenn der Nutzer hochladen und noch nicht buchen will. zahlungen_zuordnen: Zahlungen mit Belegen verknüpfen. buchungen_vergleichen: frühere Buchungen mit den heutigen Regeln.',
     z.object({ auftrag: z.enum(names(jobs)), nurNachsehen }), ({ auftrag }) => ({ command: jobs[auftrag] })),
 
   // Auswertungen

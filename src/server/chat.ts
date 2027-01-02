@@ -825,7 +825,7 @@ export class Chat {
     if (workbench.over) return this.#say({ text: workbench.over, page: 'overview' });
     if (order.command === 'taxNumber') return this.#ask({ text: `Ist ${order.number} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: order.number });
     if (commands[order.command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
-    if (workbench.stage === 'practice' && onlyReal.has(order.command)) return this.#say({ text: `Das geht erst in deinem eigenen Lexware, denn hier ist alles erfunden: ${commands[order.command].what}.` });
+    if (workbench.stage === 'practice' && onlyReal.has(order.command)) return this.#lack('practice', { text: `Das geht erst in deinem eigenen Lexware, denn hier ist alles erfunden: ${commands[order.command].what}.` });
     this.#last = order.command;
     switch (order.command) {
       case 'help': return this.#help();
@@ -872,7 +872,7 @@ export class Chat {
       case 'bookReceipts': {
         const { waiting } = await workbench.inbox(), inbox = waiting.length, book: NewJob = { job: 'bookReceipts' };
         // Wer das Buchen schon verlangt hat, soll an der Frage etwas Neues sehen, nämlich welche Belege es sind.
-        const fresh = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named), how = 'Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.';
+        const fresh = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named), how = 'Was ich schon sicher kenne, buche ich gleich. Den Rest zeige ich dir vorher mit der Kategorie.';
         if (inbox > 0) {
           return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. ${how}`, items: cut([...fresh, ...waiting.map((file) => `Im Ordner: ${file}`)]), yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
         }

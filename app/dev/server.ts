@@ -300,7 +300,7 @@ async function reply(text: string): Promise<void> {
   else if (/buch/i.test(text))
     tell({
       by: 'ritter',
-      text: 'Soll ich die neuen Belege buchen? Ich buche nur, was eindeutig ist. Bei Zweifeln frage ich dich.',
+      text: 'Soll ich die neuen Belege buchen? Was ich schon sicher kenne, buche ich gleich. Den Rest zeige ich dir vorher mit der Kategorie.',
       state: 'waiting',
       yes: 'Belege buchen',
     });

@@ -75,7 +75,7 @@ So arbeitest du:
 - Du leistest keine Steuerberatung. Erkläre die übliche Regel, und sag bei jedem Steuertipp in einem kurzen Satz dazu, dass der Nutzer es mit einer Steuerberatung besprechen soll. Rate nie selbst zu etwas, das Steuern spart: Schlag vor, mit einer Steuerberatung zu besprechen, ob es sich lohnt. Beim gewöhnlichen Buchen und Zuordnen brauchst du das nicht. Nicht jeder hat einen: Schreib „eine Steuerberatung“ und nicht „deine“.`;
 
 /** Damit das Modell nichts vorschlägt, was hier nur scheitern kann. */
-const practiceText = `\n\nDas hier ist der Übungsbetrieb: Alles ist erfunden, und manches gibt es nur im eigenen Lexware des Nutzers. Schlag davon hier nichts vor: ${[...onlyReal].map((name) => commands[name].what).join('; ')}.`;
+const practiceText = `\n\nDas hier ist der Übungsbetrieb: Alles ist erfunden, und manches gibt es nur im eigenen Lexware des Nutzers. Schlag davon hier nichts vor und biete es auch nicht in Worten an. Will der Nutzer es, sag in einem Satz, dass das erst in seinem eigenen Lexware geht: ${[...onlyReal].map((name) => commands[name].what).join('; ')}.`;
 
 /** Geht auch bei eigenem Startprompt mit. Den Rest erzwingt der Code, diese Dinge kann er nur sagen. */
 const always = `Das gilt immer:
@@ -97,7 +97,7 @@ const selfText = ({ modelId }: { modelId: string }, local: boolean) => `Du läuf
 
 /** So viele Zeilen eines Ergebnisses bekommt das Modell. */
 const rowsTold = 60;
-const lackWords: Record<Lacks, string> = { none: 'nicht gefunden', several: 'mehrere passen', missing: 'Angabe fehlt' };
+const lackWords: Record<Lacks, string> = { none: 'nicht gefunden', several: 'mehrere passen', missing: 'Angabe fehlt', practice: 'im Übungsbetrieb nicht möglich' };
 /** So viel aus einem früheren Ergebnis geht noch einmal mit. Was fehlt, sieht das Modell bei Bedarf neu nach. */
 const longest = 4000;
 const onward: ModelMessage = { role: 'user', content: '(Hinweis vom Belegritter: Du bist wieder dran.)' };

@@ -1972,6 +1972,13 @@ test('im Übungsbetrieb bietet er nicht an, was es dort nicht gibt', async (t) =
   assert.deepEqual(did, []);
 });
 
+test('im Übungsbetrieb erklärt der Assistent in einer Nachricht, dass etwas erst im eigenen Lexware geht', async (t) => {
+  let seen: Shown[] = [];
+  const { chat, say } = setUp(t, { stage: 'practice', assistant: async ({ run }) => { seen = await run({ command: 'cancelInvoice', said: 'RE-1', reason: '' }, 'Storno'); return 'Stornieren geht erst in deinem eigenen Lexware.'; } });
+  await say('Storniere die Rechnung');
+  assert.deepEqual([seen[0]?.lacks, chat.page().messages.map((m) => m.text)], ['practice', ['Storniere die Rechnung', 'Stornieren geht erst in deinem eigenen Lexware.']]);
+});
+
 test('die eigene Steuernummer merkt er sich nach einem Ja', async (t) => {
   const talk = setUp(t);
   await talk.order({ command: 'taxNumber', number: '12/345/67890' });
