@@ -309,7 +309,7 @@ Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht
 | `positionen[].menge` | Zahl |  |
 | `positionen[].einheit` | Text | In der Einzahl, etwa Tag, Stunde, km, pauschal |
 | `positionen[].preisJeEinheit` | Zahl | In Euro |
-| `positionen[].steuersatz` | `7`, `19`, `wie üblich` | Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung |
+| `positionen[].steuersatz` | `0`, `7`, `19`, `wie üblich` | 7 oder 19 nur, wenn der Nutzer es sagt. 0 nur für etwas, worauf keine Umsatzsteuer kommt, etwa Stornokosten als Schadensersatz oder Kurtaxe. Sonst „wie üblich“: der Satz aus der letzten Rechnung |
 | `leistungstag` | Tag, `JJJJ-MM-TT` oder `null` | Nur bei Rechnungen: Tag der Lieferung oder Leistung, bei mehreren der erste. null: heute. Nennt der Nutzer mehrere Termine ohne Tage, frag erst nach dem ersten und dem letzten |
 | `leistungsende` | Tag, `JJJJ-MM-TT` oder `null` | Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag |
 | `zahlungsziel` | ganze Zahl, ab 0, bis 365 oder `null` | Tage bis zur Zahlung, 0 heißt sofort fällig. null: wie in Lexware eingestellt |

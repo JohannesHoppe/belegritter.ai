@@ -248,7 +248,7 @@ const catalog: Record<string, Tool> = {
   // Angebote und Rechnungen
   entwurf: orders('fragt', 'Neuer Entwurf', 'Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht vorher alles.', z.object({
     art: z.enum(['angebot', 'rechnung']), kunde: z.string().min(1),
-    positionen: z.array(z.object({ bezeichnung: z.string(), beschreibung: z.string().describe('Einzelheiten wie eine Agenda, mit Zeilenumbrüchen, sonst leer'), menge: z.number(), einheit, preisJeEinheit: z.number().describe('In Euro'), steuersatz: z.enum(['wie üblich', '7', '19']).describe('Nur 7 oder 19, wenn der Nutzer es sagt. Sonst „wie üblich“: der Satz aus der letzten Rechnung') })),
+    positionen: z.array(z.object({ bezeichnung: z.string(), beschreibung: z.string().describe('Einzelheiten wie eine Agenda, mit Zeilenumbrüchen, sonst leer'), menge: z.number(), einheit, preisJeEinheit: z.number().describe('In Euro'), steuersatz: z.enum(['wie üblich', '0', '7', '19']).describe('7 oder 19 nur, wenn der Nutzer es sagt. 0 nur für etwas, worauf keine Umsatzsteuer kommt, etwa Stornokosten als Schadensersatz oder Kurtaxe. Sonst „wie üblich“: der Satz aus der letzten Rechnung') })),
     ...leistung, ...ziel, preise: z.enum(['netto', 'brutto', 'wie eingestellt']).describe('An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer für eine Firma nur einen Betrag, ist er netto: Frag nicht nach, denn in der Karte sieht er beides. Sagt er ausdrücklich Endpreis, brutto oder „inklusive Steuer“, frag nach dem Nettopreis'), rabattProzent: z.number().describe('Auf alles, sonst 0'), einleitung: z.string().describe('Leer: der Text aus Lexware'), schluss: z.string().describe('Leer: der Text aus Lexware'),
   }), ({ art, kunde, positionen, leistungstag, leistungsende, preise, rabattProzent, einleitung, schluss, ...f }) => {
     if (positionen.length === 0) throw new Error('Es fehlt eine Position.');
@@ -256,7 +256,7 @@ const catalog: Record<string, Tool> = {
     if (!(rabattProzent >= 0 && rabattProzent < 100)) throw new Error('Der Rabatt muss zwischen 0 und 100 liegen.');
     return { command: 'draftSales', wish: {
       kind: art === 'angebot' ? 'quotation' : 'invoice', customer: kunde, ...(preise === 'wie eingestellt' ? {} : { prices: preise === 'netto' ? 'net' as const : 'gross' as const }), ...(rabattProzent > 0 ? { discount: { percent: rabattProzent } } : {}),
-      items: positionen.map((p) => ({ name: p.bezeichnung, ...given({ description: filled(p.beschreibung) && p.beschreibung }), quantity: p.menge, unit: p.einheit.trim() || 'pauschal', unitCents: unitPrice(p.preisJeEinheit), ...(p.steuersatz === 'wie üblich' ? {} : { taxPercent: p.steuersatz === '7' ? 7 as const : 19 as const }) })),
+      items: positionen.map((p) => ({ name: p.bezeichnung, ...given({ description: filled(p.beschreibung) && p.beschreibung }), quantity: p.menge, unit: p.einheit.trim() || 'pauschal', unitCents: unitPrice(p.preisJeEinheit), ...(p.steuersatz === 'wie üblich' ? {} : { taxPercent: Number(p.steuersatz) }) })),
       ...performed(leistungstag ?? undefined, leistungsende ?? undefined), ...termsOf(f), ...given({ introduction: filled(einleitung) && einleitung, remark: filled(schluss) && schluss }),
     } };
   }),

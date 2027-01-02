@@ -328,11 +328,11 @@ test('ruft ein Modell trotz Verbots noch ein Werkzeug auf, bleibt die Frage steh
 });
 
 test('ein Angebot mit Agenda kommt Feld für Feld an, Unvollständiges geht zurück', async () => {
-  const wishes: SalesWish[] = [], input = { art: 'angebot', kunde: 'Burg Zinne GmbH', positionen: [{ bezeichnung: 'Workshop', beschreibung: 'Tag 1: Grundlagen\nTag 2: Übungen', menge: 2, einheit: 'Tag', preisJeEinheit: 1500, steuersatz: '7' }], leistungstag: null, leistungsende: null, zahlungsziel: 14, skonto: { prozent: 2, tage: 7 }, preise: 'netto', rabattProzent: 0, einleitung: 'Guten Tag, [Person 1],', schluss: '' };
+  const wishes: SalesWish[] = [], input = { art: 'angebot', kunde: 'Burg Zinne GmbH', positionen: [{ bezeichnung: 'Workshop', beschreibung: 'Tag 1: Grundlagen\nTag 2: Übungen', menge: 2, einheit: 'Tag', preisJeEinheit: 1500, steuersatz: '7' }, { bezeichnung: 'Stornokosten', beschreibung: '', menge: 1, einheit: '', preisJeEinheit: 60, steuersatz: '0' }], leistungstag: null, leistungsende: null, zahlungsziel: 14, skonto: { prozent: 2, tage: 7 }, preise: 'netto', rabattProzent: 0, einleitung: 'Guten Tag, [Person 1],', schluss: '' };
   const { seen, assistant } = played([{ tool: 'entwurf', input: { ...input, positionen: [{ ...input.positionen[0]!, preisJeEinheit: 0 }] } }, { tool: 'entwurf', input }, 'Passt es so?']);
   await assistant(turn('Angebot für Zita Amboss', { run: async (order) => { if (order.command === 'draftSales' && 'wish' in order) wishes.push(order.wish); return [{ text: 'Soll ich?', waiting: true }]; } }));
   assert.match(seen[1]!, /Menge und Preis über 0/);
-  assert.deepEqual(wishes, [{ kind: 'quotation', customer: 'Burg Zinne GmbH', terms: { days: 14, discount: { percent: 2, days: 7 } }, prices: 'net', introduction: 'Guten Tag, Zita Amboss,', items: [{ name: 'Workshop', description: 'Tag 1: Grundlagen\nTag 2: Übungen', quantity: 2, unit: 'Tag', unitCents: 150000, taxPercent: 7 }] }]);
+  assert.deepEqual(wishes, [{ kind: 'quotation', customer: 'Burg Zinne GmbH', terms: { days: 14, discount: { percent: 2, days: 7 } }, prices: 'net', introduction: 'Guten Tag, Zita Amboss,', items: [{ name: 'Workshop', description: 'Tag 1: Grundlagen\nTag 2: Übungen', quantity: 2, unit: 'Tag', unitCents: 150000, taxPercent: 7 }, { name: 'Stornokosten', quantity: 1, unit: 'pauschal', unitCents: 6000, taxPercent: 0 }] }]);
 });
 
 test('ein Preis mit Bruchteilen eines Cents geht mit einem Vorschlag zurück, statt gerundet auf der Rechnung zu landen', async () => {

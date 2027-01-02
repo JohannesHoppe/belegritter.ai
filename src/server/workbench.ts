@@ -2302,7 +2302,7 @@ export class Workbench {
   /** Zeigt, was im Entwurf stünde. In Lexware ändert sich noch nichts. */
   async proposeSales(wish: SalesWish, sentence: string): Promise<SalesPreview> {
     this.#mustMayWrite();
-    const { api, today } = this.#tools, usual = wish.taxPercent === undefined && wish.items.some((i) => !i.taxPercent) ? await this.#usualTax(wish.customer) : undefined;
+    const { api, today } = this.#tools, usual = wish.taxPercent === undefined && wish.items.some((i) => i.taxPercent === undefined) ? await this.#usualTax(wish.customer) : undefined;
     const plan = await planSales(api, usual ? { ...wish, taxPercent: usual.percent } : wish, today());
     const draft = randomUUID();
     this.#sales.set(draft, { plan, sentence });

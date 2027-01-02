@@ -355,6 +355,12 @@ test('Rechnung ohne genannten Steuersatz: Es gilt der aus der letzten Rechnung, 
   assert.deepEqual([mixed.taxes.map((x) => x.percent), mixed.taxFrom!.percent], [[19, 7], 7], 'genannt wird der übernommene Satz, nicht der höchste');
   const said = await workbench.proposeSales({ kind: 'invoice', customer, items: [item, { ...item, name: 'Getränke', taxPercent: 19 }] }, '');
   assert.deepEqual([said.taxes, said.items.map((i) => i.taxPercent)], [[{ percent: 19, cents: 1900 }, { percent: 7, cents: 700 }], [7, 19]]);
+  const free = await workbench.proposeSales({ kind: 'invoice', customer, items: [{ ...item, name: 'Stornokosten', taxPercent: 0 }] }, '');
+  assert.deepEqual([free.taxes, free.taxFrom, free.grossCents], [[{ percent: 0, cents: 0 }], undefined, 10000]);
+  await workbench.createSales(free.draft);
+  await workbench.freshen();
+  const [made] = workbench.documentsLike((e) => e.status === 'draft' && e.name === customer), { preview } = await workbench.viewDocument(made!.id);
+  assert.deepEqual([preview?.taxes, preview?.grossCents], [[], 10000]);
 });
 
 test('Sammelauszahlung eines Lieferdienstes: Seine Provision liegt als eigener Beleg vor und mindert sie', async (t) => {
