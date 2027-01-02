@@ -18,12 +18,13 @@ concurrency:
 
 jobs:
   kern:
-    name: Kern und Server (${{ matrix.os }})
-    # Auf dem Mac laufen dieselben Prüfungen beim Bau einer Version (release.yml). Macs sind auf GitHub knapp.
+    name: Kern und Server (${{ matrix.os }}, ${{ matrix.teil }} von 3)
+    # Drei Rechner teilen sich die Tests, zusammen laufen alle. Auf dem Mac laufen dieselben Prüfungen beim Bau einer Version (release.yml). Macs sind auf GitHub knapp.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        teil: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -36,10 +37,12 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
+        if: matrix.teil == 1
       - run: npm run pruefen
+        if: matrix.teil == 1
       # Die nachgebauten Lexware-Seiten laufen im Chrome des Runners, ohne sichtbares Fenster.
       # test/e2e braucht ein Testkonto oder Modelle und läuft nur von Hand.
-      - run: npm test
+      - run: npm test -- --teil ${{ matrix.teil }}/3
 
   oberflaeche:
     name: Oberfläche

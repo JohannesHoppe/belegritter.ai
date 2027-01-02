@@ -1,5 +1,6 @@
 /**
  * `npm test`: alle Tests, die kein Testkonto brauchen. `npm run test:betroffen`: nur die Dateien, die von Änderungen seit dem letzten Commit betroffen sind, oder seit einem Stand, der dahinter steht.
+ * `npm test -- --teil 1/3`: nur ein Drittel, wenn sich mehrere Rechner die Tests teilen.
  * Höchstens zwei Browser laufen zugleich, sonst bremsen sich die Tests gegenseitig aus. Was ohne Browser auskommt, läuft daneben. Ein zweiter Lauf auf demselben Rechner wartet deshalb, bis der erste fertig ist.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -9,8 +10,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { holdLock } from '../src/storage/lock.ts';
 import { affected } from './affected.ts';
+import { share } from './share.ts';
 
-interface Task { name: string; file: string; filter: string[]; browser: boolean }
+export interface Task { name: string; file: string; filter: string[]; browser: boolean }
 const root = join(import.meta.dirname, '..'), timesFile = join(root, 'data', 'testzeiten.json');
 /** Dateien, die länger dauern als alle anderen, laufen in so vielen Teilen. */
 const parts: Record<string, number> = { 'test/transactions.test.ts': 6, 'test/practice.test.ts': 4 };
@@ -25,7 +27,7 @@ if (first === '--betroffen') {
   files = affected(changed, all, root);
   console.log(`${changed.length} geänderte Dateien betreffen ${files.length} von ${all.length} Testdateien. Vor dem Commit läuft alles: npm test`);
   if (changed.some((file) => file.startsWith('app/'))) console.log('Die Tests der Oberfläche laufen für sich: npm --prefix app test');
-} else if (first) files = process.argv.slice(2);
+} else if (first && first !== '--teil') files = process.argv.slice(2);
 
 const escaped = (name: string) => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 function tasksOf(file: string): Task[] {
@@ -44,7 +46,10 @@ let times: Record<string, number> = {};
 try { times = JSON.parse(readFileSync(timesFile, 'utf8')) as Record<string, number>; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
 // Das Längste zuerst, damit am Ende nicht alle auf eine Datei warten. Beim ersten Mal sagt die Größe der Datei, was lange dauert.
 const length = ({ name, file }: Task) => times[name] ?? statSync(join(root, file)).size;
-const waiting = files.flatMap(tasksOf).sort((a, b) => length(b) - length(a));
+/** Sekunden je Aufgabe auf einem Entwicklungsrechner, nur zum gleichmäßigen Verteilen. Neu schreiben lohnt erst, wenn die Teile auf GitHub weit auseinanderliegen. */
+const usual = () => JSON.parse(readFileSync(join(root, 'scripts', 'testzeiten.json'), 'utf8')) as Record<string, number>;
+const [part = NaN, of = NaN] = (since ?? '').split('/').map(Number), tasks = files.flatMap(tasksOf);
+const waiting = (first === '--teil' ? share(tasks, usual(), part, of) : tasks).sort((a, b) => length(b) - length(a));
 
 /** Die Sperre gilt für alle Arbeitskopien auf diesem Rechner. Stürzt ein Lauf ab, gibt das Betriebssystem sie frei. */
 async function myTurn(): Promise<{ close(): void }> {
