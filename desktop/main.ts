@@ -1,9 +1,9 @@
 /** Die Hülle: ein Fenster für die Oberfläche und der Server als eigener Prozess. Fachlich entscheidet sie nichts. */
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import type { FromShell, ToShell } from '../src/server/accessStore.ts';
 import type { Place } from '../src/server/protocol.ts';
-import { clearPhones, noSafeStore, readAccess, readPhones, writeAccess, writePhones } from './access.ts';
+import { clearPhones, noSafeStore, readAccess, readPhones, safeLock, writeAccess, writePhones } from './access.ts';
 import { LexwareArea } from './lexwareArea.ts';
 import { linuxAutostart } from './linuxAutostart.ts';
 import { besideClock, windowMenu } from './menu.ts';
@@ -28,7 +28,7 @@ const reachable = new Reachable({
     else linuxAutostart(on, process.env['APPIMAGE'] ?? process.execPath, [quietly]).catch((error: unknown) => { console.error(`Kein Start mit dem Rechner: ${(error as Error).message}`); });
   },
 });
-const lexware = new LexwareArea(() => window, (news) => { server?.postMessage({ lexware: news } satisfies FromShell); }, (shown) => { if (window && !window.isDestroyed()) window.webContents.send('lexware', shown); }, () => (noSafeStore() ? undefined : safeStorage));
+const lexware = new LexwareArea(() => window, (news) => { server?.postMessage({ lexware: news } satisfies FromShell); }, (shown) => { if (window && !window.isDestroyed()) window.webContents.send('lexware', shown); }, () => (noSafeStore() ? undefined : safeLock));
 const showWindow = () => { window?.show(); window?.focus(); };
 const startedByComputer = () => process.argv.includes(quietly) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 

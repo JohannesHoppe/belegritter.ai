@@ -5,14 +5,25 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { PhoneAccess } from '../src/remote/host.ts';
 import type { Access } from '../src/server/connection.ts';
+import type { Lock } from './keptSignIn.ts';
 
 /** Unter Linux verschlüsselt Electron ohne Schlüsselspeicher mit einem Kennwort, das in seinem Quellcode steht. Das schützt nichts. */
 export const noSafeStore = (): boolean => process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
 
+/** Bleibt der Schlüsselbund unter Linux gesperrt, scheitert Electron nicht, sondern nimmt dasselbe bekannte Kennwort. Zu erkennen ist das nur am Anfang des Ergebnisses. */
+export const safeLock: Lock = {
+  encryptStringAsync: async (text) => {
+    const locked = await safeStorage.encryptStringAsync(text);
+    if (process.platform === 'linux' && locked.subarray(0, 3).toString('latin1') === 'v10') throw new Error('Schlüsselbund gesperrt');
+    return locked;
+  },
+  decryptStringAsync: (stored) => safeStorage.decryptStringAsync(stored),
+};
+
 async function encrypt(text: string): Promise<Buffer> {
   try {
     if (noSafeStore()) throw new Error('kein Schlüsselspeicher');
-    return await safeStorage.encryptStringAsync(text);
+    return await safeLock.encryptStringAsync(text);
   } catch (error) {
     // Auch ein gesperrter Schlüsselbund zeigt sich erst hier.
     console.error('Schlüssel nicht abgelegt:', (error as Error).message);

@@ -141,3 +141,19 @@ test('nur wo es nie einen sicheren Speicher gibt, sagt die Hülle das dazu', asy
   await assert.rejects(phones.write(two), NoSafeStore);
   await assert.rejects(store.write(everything), /keinen sicheren Speicher/);
 });
+
+test('unter Linux zählt das bekannte Ersatzkennwort bei gesperrtem Schlüsselbund nicht als Speicher', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!, { safeStorage } = await import('electron');
+  t.after(() => { Object.defineProperty(process, 'platform', platform); });
+  const path = join(await testFolder(t), 'zugang');
+  await writeAccess(path, everything);
+  const before = await readFile(path);
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  const encrypt = t.mock.method(safeStorage, 'encryptStringAsync', async () => Buffer.from('v10geheim'));
+  await assert.rejects(writeAccess(path, { ...everything, key: 'neu' }), /keinen sicheren Speicher/);
+  assert.deepEqual(await readFile(path), before, 'das Alte bleibt liegen');
+  encrypt.mock.mockImplementation(async () => Buffer.from('v11geheim'));
+  await writeAccess(path, everything);
+  assert.equal(await readFile(path, 'utf8'), 'v11geheim');
+});
