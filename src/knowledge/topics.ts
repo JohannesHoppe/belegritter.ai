@@ -279,9 +279,9 @@ export const topics = {
   },
   anschaffungen: {
     title: 'Geräte und andere Anschaffungen',
-    words: 'Waschmaschine Kühlschrank Möbel Maschine Werkzeug neu kaufen gekauft kaputt ersetzen absetzen',
-    text: 'Bis 952 € auf der Rechnung (800 € plus 19 %) darf ein Gerät im Kaufjahr ganz abgeschrieben werden, auch bei Kleinunternehmern. Denn die Umsatzsteuer rechnet man für die Grenze immer heraus. Kleinunternehmer schreiben dann den vollen Preis ab. Ohne Umsatzsteuer gilt: Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte), bis 800 € ein geringwertiges Wirtschaftsgut, das auch im Kaufjahr ganz zählt. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Über 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer am Beleg selbst die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
-    sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor', 'estg/__6'],
+    words: 'Waschmaschine Rasenmäher Objektiv Kühlschrank Möbel Maschine Werkzeug neu kaufen gekauft gekostet kaputt ersetzen absetzen',
+    text: 'Bis 952 € auf der Rechnung (800 € plus 19 %) darf ein Gerät im Kaufjahr ganz abgeschrieben werden, auch bei Kleinunternehmern. Kleinunternehmer schreiben dann den vollen Preis ab. Ohne Umsatzsteuer gilt: Bis 250 € ist es sofort Ausgabe (Werkzeuge und Kleingeräte), bis 800 € ein geringwertiges Wirtschaftsgut, das auch im Kaufjahr ganz zählt. Über 800 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör wahlweise auch sofort. Kleinere Betriebe können oft 40 % vorziehen. Über 250 € kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer am Beleg selbst die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
+    sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor', 'estg/__6', 'estg/__7g'],
   },
   mindestlohn: {
     title: 'Mindestlohn und Minijob: Beträge ab 2027',
@@ -350,6 +350,12 @@ export const topics = {
     words: 'Jahresende Gewinn senken Steuern sparen Ausgaben vorziehen Lieferantenrechnung Dezember Abfluss Zufluss Kreditkarte Karte Überweisung Abbuchung Januar',
     text: 'Nur bei Einnahmenüberschussrechnung: Eine Ausgabe zählt in dem Jahr, in dem du sie bezahlst. Bei der Kreditkarte ist das der Tag des Bezahlens, auch wenn erst im Januar abgebucht wird. Bei der Überweisung ist es der Tag, an dem deine Bank den Auftrag bekommt, wenn genug Geld auf dem Konto ist. Bezahl also offene Rechnungen bis 31.12. und zieh vor, was du nächstes Jahr ohnehin brauchst, etwa Material oder Software. Die Steuer darauf sparst du ein Jahr früher. Größere Anschaffungen wirken erst über die Abschreibung. Regelmäßige Zahlungen rund um den Jahreswechsel, etwa Miete oder Versicherung, zählen zu dem Jahr, zu dem sie gehören. Beim Gewerbe hilft es auch, unter 80.000 € Gewinn zu bleiben: Darüber kann das Finanzamt ab dem Jahr nach seiner Mitteilung eine Bilanz verlangen. Ob und wie viel sich lohnt, besprich mit deinem Steuerberater.',
     sources: ['estg/__11', 'https://datenbank.nwb.de/Dokument/1077356_11/', 'https://www.iww.de/bbp/quellenmaterial/id/72212', 'ao_1977/__141', 'estg/__7'],
+  },
+  rechnung_privatkunde: {
+    title: 'Rechnung an Privatleute: wann Pflicht',
+    words: 'ohne Rechnung bar bekommen bezahlt brauche ich muss ich schreiben Privatkunde Hecke Garten Maler Putzen Handwerker schwarz',
+    text: 'Wer an einem Haus, einer Wohnung oder einem Garten arbeitet, muss auch Privatleuten eine Rechnung schreiben, und zwar innerhalb von sechs Monaten. Das gilt etwa für Maler, Klempner, Gerüstbau, Fensterputzen, Gartenpflege und Heckenschneiden, auch wenn der Kunde bar bezahlt und keine will. Auf diese Rechnung gehört der Hinweis, dass der Kunde sie zwei Jahre aufbewahren muss. Für anderes, etwa einen Haarschnitt oder ein Brot, ist bei Privatleuten keine Rechnung nötig. Unternehmen und Vereine bekommen dagegen in der Regel immer eine. Die Einnahme wird in jedem Fall gebucht, mit oder ohne Rechnung. Ob für Kleinunternehmer etwas anderes gilt, klärt eine Steuerberatung.',
+    sources: ['ustg_1980/__14', 'ustg_1980/__14b'],
   },
   erechnung_pflicht: {
     title: 'E-Rechnung: ab wann Pflicht',

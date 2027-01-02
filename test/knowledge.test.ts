@@ -53,6 +53,7 @@ test('die Suche findet Themen auch mit Tippfehlern und in Alltagsworten, und erf
     ['Soll ich eine Statusfeststellung beantragen?', 'scheinselbststaendig'],
     ['Wie prüfe ich die USt-IdNr von meinem Kunden in Österreich?', 'ustid_pruefen'],
     ['Muss ich für das Trinkgeld von meinen Leuten Steuern zahlen?', 'trinkgeld'],
+    ['Ich hab 380 Euro bar fürs Heckenschneiden bekommen, brauche ich da eine Rechnung?', 'rechnung_privatkunde'], ['Muss ich einem Privatkunden eine Rechnung schreiben?', 'rechnung_privatkunde'], ['Mein Rasenmäher hat 950 Euro gekostet, kann ich den ganz absetzen?', 'anschaffungen'],
   ];
   for (const [question, topic] of asked) assert.equal(searchTopics(question)[0], topic, question);
   assert.ok(searchTopics('Ich kann die Steuern gerade nicht zahlen').includes('steuer_stunden'), 'es passt so gut wie die Zahlung vor Silvester');
