@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import type { TransactionRow } from '@protocol';
 import { Books } from '../../data/books';
 import { Live } from '../../data/live';
+import { fitsTo } from '../../shared/fits-to';
 import { day, euro } from '../../shared/format';
 import { plural } from '../../shared/plural';
 import { UiCol, UiRowActions } from '../../ui/data-list/ui-col';
@@ -53,6 +54,7 @@ export class TransactionsPage {
   readonly asking = this.live.asking;
   readonly euro = euro;
   readonly day = day;
+  readonly fitsTo = fitsTo;
   readonly views: { key: View; label: string }[] = [
     { key: 'open', label: 'Offen' },
     { key: 'missing', label: 'Beleg fehlt' },

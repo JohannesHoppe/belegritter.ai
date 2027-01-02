@@ -39,7 +39,10 @@ describe('Laden am Handy', () => {
     const { http } = connect('work', [], true);
     TestBed.createComponent(LogLike).destroy();
     http.expectOne('/api/log').flush(null, { status: 502, statusText: '' });
+    const { log } = TestBed.inject(Books);
+    expect(log.failed()).toBe(true);
     TestBed.createComponent(LogLike).destroy();
+    expect([log.failed(), log.loading()]).toEqual([false, true]);
     http.expectOne('/api/log').flush([]);
     TestBed.createComponent(LogLike);
     http.verify();

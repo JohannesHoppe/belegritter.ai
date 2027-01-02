@@ -7,6 +7,7 @@ import type { DocumentView, Viewable } from '@protocol';
 import { firstValueFrom } from 'rxjs';
 import { Api, blobMessage } from '../../data/api';
 import { Books } from '../../data/books';
+import { fitsTo } from '../../shared/fits-to';
 import { day, euro } from '../../shared/format';
 import { LoadError } from '../shared/load-error';
 import { SalesPreviewView } from '../shared/sales-preview';
@@ -48,6 +49,7 @@ export class ViewerDialog {
 
   readonly euro = euro;
   readonly day = day;
+  readonly fitsTo = fitsTo;
   readonly view = signal<DocumentView | null>(null);
   readonly file = signal<ShownFile | null>(null);
   readonly index = signal(0);

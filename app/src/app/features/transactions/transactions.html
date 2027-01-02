@@ -61,14 +61,7 @@
       <span class="muted small line">{{ t.purpose }}</span>
     </ng-template>
     <ng-template uiCol="match" label="Passt zu" role="secondary" let-t>
-      {{
-        t.match?.message ??
-          (t.state === 'assigned'
-            ? 'Schon zugeordnet.'
-            : t.settled
-              ? 'Schon woanders gebucht.'
-              : 'Noch kein passender Beleg gefunden.')
-      }}
+      {{ fitsTo(t) }}
       @if (t.remark) {
         <span class="line" data-testid="transaction-remark">Notiz: {{ t.remark }}</span>
       }

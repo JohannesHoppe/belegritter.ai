@@ -23,7 +23,8 @@ class Corner {
 @Component({ template: '' })
 class Page {}
 
-async function open(address = '/', onPhone = false) {
+async function open(address = '/', onPhone = false, inFront = true) {
+  vi.spyOn(document, 'hasFocus').mockReturnValue(inFront);
   const server = connect('work', [], onPhone);
   TestBed.inject(Router).resetConfig([{ path: '**', component: Page }]);
   const fixture = await mount(Corner);
@@ -113,6 +114,26 @@ describe('Der Belegritter erklärt einen Bereich', () => {
     await go('/');
     await settle(fixture);
     expect(find('knight-line')).toBeNull();
+  });
+
+  it('ein Glücksmoment wartet, solange eine Warnung dasteht, und im Hintergrund beginnt nichts', async () => {
+    TestBed.overrideProvider(CLIPS, { useValue: new Set(['erster-beleg']) });
+    const { serve, fixture } = await open('/regeln', false, false);
+    const warning = document.createElement('p');
+    warning.setAttribute('role', 'alert');
+    document.body.append(warning);
+    serve('overview', { ...overviewOf('work', 0), done: { receipts: 1, transactions: 0 } });
+    await settle(fixture);
+    window.dispatchEvent(new Event('focus'));
+    await settle(fixture);
+    expect(find('knight-line')).toBeNull();
+    warning.remove();
+    serve('overview', { ...overviewOf('work', 0), done: { receipts: 2, transactions: 0 } });
+    TestBed.inject(Books).receipts.failed.set(true);
+    await settle(fixture);
+    TestBed.inject(Books).receipts.failed.set(false);
+    await settle(fixture);
+    expect(find('knight-line')).not.toBeNull();
   });
 
   it('nie neben einer Liste, die nicht geladen werden konnte', async () => {

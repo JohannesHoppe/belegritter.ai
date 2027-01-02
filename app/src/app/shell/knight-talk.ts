@@ -2,6 +2,8 @@ import {
   DOCUMENT,
   Injectable,
   InjectionToken,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -11,7 +13,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { NavigationEnd, Router } from '@angular/router';
-import { filter, map, merge } from 'rxjs';
+import { EMPTY, filter, fromEvent, map, merge } from 'rxjs';
 import { Books } from '../data/books';
 import { Live } from '../data/live';
 import { ON_PHONE } from '../phone/on-phone';
@@ -50,6 +52,7 @@ export class KnightTalk {
   private readonly onPhone = inject(ON_PHONE);
   private readonly clips = inject(CLIPS);
   private readonly dialog = inject(MatDialog);
+  private readonly injector = inject(Injector);
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -83,6 +86,16 @@ export class KnightTalk {
       this.dialog.afterAllClosed.pipe(map(() => false)),
     ),
     { initialValue: false },
+  );
+
+  /** Ob der Nutzer das Fenster vor sich hat. Läuft Belegritter nur im Hintergrund, spielte ein Film sonst ungesehen ab. */
+  private readonly inFront = toSignal(
+    merge(
+      ...['focus', 'pointerdown'].map((name) =>
+        this.document.defaultView ? fromEvent(this.document.defaultView, name) : EMPTY,
+      ),
+    ).pipe(map(() => true)),
+    { initialValue: this.document.hasFocus() },
   );
 
   private readonly shown = signal<string | null>(null);
@@ -120,16 +133,20 @@ export class KnightTalk {
       const moment = this.moment();
       // Er erklärt dort den Beleg, der gerade fraglich ist.
       const nothingToExplain = area === 'rueckfragen' && !this.asked();
-      const free = !this.covered() && (this.shell.liveBeside() || !this.shell.liveOpen());
+      const free =
+        this.inFront() && !this.covered() && (this.shell.liveBeside() || !this.shell.liveOpen());
       untracked(() => {
         const shown = this.shown();
         if (!calm || (shown !== area && !this.isMoment(shown))) this.shown.set(null);
         if (!calm || !free) return;
         if (moment) {
+          // Steht gerade eine Warnung da, wartet der Glücksmoment. Sonst fiele er für immer aus.
+          if (this.warned()) return;
           this.moment.set(null);
-          if (!this.onPhone && this.clips.has(moment) && this.mayBegin(moment)) this.begin(moment);
+          if (!this.onPhone && this.clips.has(moment) && this.mayBegin(moment))
+            this.beginByItself(moment);
         } else if (area && !nothingToExplain && !this.shown() && this.mayBegin(area))
-          this.begin(area);
+          this.beginByItself(area);
       });
     });
   }
@@ -166,11 +183,28 @@ export class KnightTalk {
     this.shown.set(clip);
   }
 
+  /** Kommt mit demselben Abruf auch eine Warnung, steht sie erst nach dem Zeichnen da. Dann hat ihn noch niemand gesehen. */
+  private beginByItself(clip: string): void {
+    this.begin(clip);
+    afterNextRender(
+      () => {
+        if (this.shown() !== clip || !this.warned()) return;
+        writeStored(`knightSeen.${clip}`, null);
+        this.shown.set(null);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private warned(): boolean {
+    return this.document.querySelector('[role="alert"]') !== null;
+  }
+
   private mayBegin(clip: string): boolean {
     return (
       this.byItself() &&
       readStored(`knightSeen.${clip}`) === null &&
-      !this.document.querySelector('[role="alert"]') &&
+      !this.warned() &&
       !this.document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     );
   }

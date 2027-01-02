@@ -173,7 +173,7 @@ export class KnightClip {
     const film = this.film().nativeElement;
     film.currentTime = 0;
     // Lässt ein Browser Ton ohne Klick nicht zu, spricht er stumm weiter. Der Text steht daneben.
-    film.play().catch((error: unknown) => {
+    const failed = (error: unknown): void => {
       const why = error instanceof DOMException ? error.name : '';
       // Ein neuer Film oder der eingeschaltete Ton hat diesen Beginn nur abgelöst.
       if (why === 'AbortError') return;
@@ -183,7 +183,8 @@ export class KnightClip {
       }
       this.talk.sound.set(false);
       film.muted = true;
-      film.play().catch(() => this.talk.close());
-    });
+      film.play().catch(failed);
+    };
+    film.play().catch(failed);
   }
 }

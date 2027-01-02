@@ -156,7 +156,7 @@
         <dd>
           <strong>{{ euro(t.cents) }}</strong>
         </dd>
-        @if (t.openCents !== undefined) {
+        @if (t.openCents !== undefined && !t.settled) {
           <dt>Noch offen</dt>
           <dd>{{ euro(t.openCents) }}</dd>
         }
@@ -168,11 +168,12 @@
         <dd>{{ t.purpose || 'keiner' }}</dd>
         <dt>Passt zu</dt>
         <dd>
-          {{
-            t.match?.message ??
-              (t.state === 'assigned' ? 'Schon zugeordnet.' : 'Noch kein passender Beleg gefunden.')
-          }}
+          {{ fitsTo(t) }}
         </dd>
+        @if (t.remark) {
+          <dt>Notiz</dt>
+          <dd data-testid="viewer-remark">{{ t.remark }}</dd>
+        }
       </dl>
       @if (t.match?.show; as show) {
         <app-show-buttons [items]="show" />

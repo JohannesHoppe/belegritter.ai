@@ -44,7 +44,7 @@ describe('Rückfragen', () => {
     expect(get('proposal').textContent).toContain('Buchführungskosten');
   });
 
-  it('sagt, wenn im Gespräch schon ein Vorschlag zu diesem Beleg wartet', async () => {
+  it('sagt, wenn im Gespräch schon eine Frage zu diesem Beleg wartet', async () => {
     const { settle } = await render();
     expect(find('in-chat')).toBeNull();
     TestBed.inject(Talk).waiting.set([
@@ -57,7 +57,7 @@ describe('Rückfragen', () => {
       },
     ]);
     await settle();
-    expect(get('in-chat').textContent).toContain('Im Gespräch wartet schon ein Vorschlag');
+    expect(get('in-chat').textContent).toContain('Im Gespräch wartet schon eine Frage');
   });
 
   it('zeigt die Posten nur, wenn es mehrere sind', async () => {

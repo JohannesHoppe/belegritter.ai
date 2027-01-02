@@ -40,6 +40,8 @@ export class Loaded<T> {
   /** Lädt neu, was sich geändert hat, während niemand hinsah. Bis es da ist, darf niemand „Alles gebucht.“ lesen. */
   renew(): void {
     this.outdated.set(true);
+    // Was beim letzten Mal scheiterte, sagt über diesen Abruf nichts.
+    this.failed.set(false);
     this.reload();
   }
 

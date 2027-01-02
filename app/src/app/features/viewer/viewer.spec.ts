@@ -134,6 +134,32 @@ describe('Ansicht im Großen', () => {
     http.expectNone('/api/documents/u9');
   });
 
+  it('sagt zu einer abgehakten Zahlung dasselbe wie die Liste und zeigt die Notiz', async () => {
+    const { http, events } = connect('work', [], true);
+    events.send({ type: 'changed', what: ['transactions'] });
+    await TestBed.inject(Viewer).open({ kind: 'transaction', id: 'u9', label: 'Burgbank' });
+    TestBed.tick();
+    http.expectOne('/api/transactions').flush([
+      {
+        id: 'u9',
+        name: 'Burgbank',
+        date: '2026-12-01',
+        purpose: '',
+        account: 'Giro',
+        cents: -5000,
+        openCents: -2000,
+        state: 'open',
+        settled: true,
+        remark: 'Hat die Kanzlei gebucht',
+      },
+    ]);
+    TestBed.tick();
+    const text = get('viewer-transaction').textContent;
+    expect(text).toContain('Schon woanders gebucht.');
+    expect(text).toContain('Hat die Kanzlei gebucht');
+    expect(text).not.toContain('Noch offen');
+  });
+
   it('am Handy behauptet das Fenster nicht, ein Umsatz fehle, solange die Liste noch lädt', async () => {
     const { http, events } = connect('work', [], true);
     events.send({ type: 'changed', what: ['transactions'] });
