@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { qrCode } from '../src/core/qr.ts';
@@ -10,15 +8,16 @@ import { PhoneLine, readCode } from '../src/remote/phone.ts';
 import { phoneAddresses, Phones } from '../src/server/phones.ts';
 import { memoryPhones, NoSafeStore, type PhoneStore } from '../src/server/phoneStore.ts';
 import { relay } from '../vermittler/server.ts';
+import { listen } from './fixtures/phonePages.ts';
 import { pushService } from './fixtures/pushService.ts';
+import { until } from './fixtures/until.ts';
+
+const online = (phones: Phones) => until(() => { const { setup } = phones; return 'online' in setup && setup.online; });
 
 test('koppeln, merken, nach dem Neustart wieder da sein, entfernen und vergessen', async (t) => {
-  const server = relay().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const server = relay(), address = await listen(server);
   const store = memoryPhones(), stored = () => store.read();
   const begin = async () => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example' }, store, changed: () => undefined, today: () => '2026-12-29', retryMs: 20 }); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
-  const online = async (phones: Phones) => { for (let i = 0; i < 200; i++) { const { setup } = phones; if ('online' in setup && setup.online) return; await sleep(10); } assert.fail('nicht verbunden'); };
   const first = await begin();
   t.after(() => { first.close(); second?.close(); server.close(); server.closeAllConnections(); });
   let second: Phones | undefined;
@@ -32,7 +31,7 @@ test('koppeln, merken, nach dem Neustart wieder da sein, entfernen und vergessen
   const own = await newPair();
   // Erst abgelehnt, dann mit einem neuen Code bestätigt.
   let seen = '';
-  const shows = async (code: string) => { const { secret, ...computer } = readCode(new URL(code).hash)!; seen = ''; const line = PhoneLine.open({ relay: address, computer, own, secret, name: 'Pixel', compare: (n) => { seen = n; } }); line.catch(() => undefined); for (let i = 0; i < 200 && !('asking' in first.setup); i++) await sleep(10); assert.deepEqual('asking' in first.setup && first.setup.asking, { name: 'Pixel', number: seen }); return { line, computer }; };
+  const shows = async (code: string) => { const { secret, ...computer } = readCode(new URL(code).hash)!; seen = ''; const line = PhoneLine.open({ relay: address, computer, own, secret, name: 'Pixel', compare: (n) => { seen = n; } }); line.catch(() => undefined); await until(() => 'asking' in first.setup); assert.deepEqual('asking' in first.setup && first.setup.asking, { name: 'Pixel', number: seen }); return { line, computer }; };
   const no = await shows(setup.code.url);
   await assert.rejects(first.confirm('nein'), /neuen QR-Code/);
   assert.deepEqual(await first.cancel(), { state: 'off', online: false, phones: [] });
@@ -60,9 +59,7 @@ test('koppeln, merken, nach dem Neustart wieder da sein, entfernen und vergessen
 
 /** Der Zugang über einen echten Vermittler. Der Speicher lässt sich beim Schreiben und Löschen stören. */
 async function setUp(t: TestContext, { limitMs }: { limitMs?: number } = {}) {
-  const server = relay().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, open: Phones[] = [];
+  const server = relay(), address = await listen(server), open: Phones[] = [];
   /** `full`: Schreiben scheitert, wie bei voller Platte oder gesperrtem Schlüsselbund. `stuck`: Löschen scheitert. `readOnly`: beides. `slow`: Schreiben wartet darauf. */
   const disk: { stored: PhoneAccess | undefined; full: boolean; stuck: boolean; readOnly: boolean; slow: Promise<void> | undefined; writes: number } = { stored: undefined, full: false, stuck: false, readOnly: false, slow: undefined, writes: 0 };
   let latest = 0;
@@ -79,7 +76,6 @@ async function setUp(t: TestContext, { limitMs }: { limitMs?: number } = {}) {
   };
   t.mock.method(console, 'error', () => undefined);
   t.after(async () => { disk.full = disk.stuck = disk.readOnly = false; for (const phones of open) await phones.end(); server.close(); server.closeAllConnections(); });
-  const until = async (done: () => boolean) => { for (let i = 0; i < 300; i++) { if (done()) return; await sleep(10); } assert.fail('Es ist nichts geschehen.'); };
   const now = (phones: Phones) => { const { setup } = phones; assert.ok('phones' in setup); return setup; };
   const names = (phones: Phones) => now(phones).phones.map((p) => p.name), kept = () => disk.stored?.phones.map((p) => p.name) ?? [];
   const start = async () => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example/app/' }, store, changed: () => undefined, retryMs: 20, ...(limitMs === undefined ? {} : { limitMs }) }); open.push(phones); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
@@ -301,15 +297,13 @@ test('mit nur einer eigenen Adresse gibt es den Zugang nicht', async () => {
 });
 
 test('Benachrichtigungen: vom Handy eingeschaltet, nur wenn es ihn nicht zeigt, und wieder aus', async (t) => {
-  const server = relay().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, service = pushService(), store = memoryPhones();
+  const server = relay(), address = await listen(server), service = pushService(), store = memoryPhones();
   const phones = new Phones({ addresses: { relay: address, app: 'https://app.example' }, store, changed: () => undefined, retryMs: 20, push: service });
   t.after(() => { phones.close(); server.close(); server.closeAllConnections(); });
   await phones.open(() => Promise.resolve(new Response('Server')));
   const setup = await phones.pair();
   assert.ok('code' in setup && setup.code);
-  for (let i = 0; i < 200 && !('online' in phones.setup && phones.setup.online); i++) await sleep(10);
+  await online(phones);
   const { secret, ...computer } = readCode(new URL(setup.code.url).hash)!, own = await newPair();
   const line = await PhoneLine.open({ relay: address, computer, own, secret, name: 'Pixel', compare: (n) => void (async () => { while (!('asking' in phones.setup)) await sleep(5); await phones.confirm(n); })() });
   const send = (method: string, path: string, body?: string) => line.request(path, { method, ...(body === undefined ? {} : { body: new TextEncoder().encode(body) }) });
@@ -346,7 +340,8 @@ test('Benachrichtigungen: vom Handy eingeschaltet, nur wenn es ihn nicht zeigt, 
   assert.equal(service.shown.length, 1);
   assert.equal(await (await send('GET', '/api/chat')).text(), 'Server', 'Alles andere geht weiter an den Server.');
   phones.reconnect();
+  // Die Lücke ist kurz, deshalb sieht er öfter nach als `until`.
   for (let i = 0; i < 200 && 'online' in phones.setup && phones.setup.online; i++) await sleep(5);
-  for (let i = 0; i < 200 && !('online' in phones.setup && phones.setup.online); i++) await sleep(5);
+  await online(phones);
   assert.ok('online' in phones.setup && phones.setup.online, 'Nach dem Aufwachen gleich wieder verbunden.');
 });

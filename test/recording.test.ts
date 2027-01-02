@@ -2,7 +2,6 @@ import { generateText } from 'ai';
 import assert from 'node:assert/strict';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { localModel } from '../src/agent/localModel.ts';
@@ -11,7 +10,9 @@ import type { Recorded } from '../src/debug/recorder.ts';
 import { startRecording } from '../src/debug/startRecording.ts';
 import { showEvent } from '../src/recording.ts';
 import { Live } from '../src/server/live.ts';
+import { listen } from './fixtures/phonePages.ts';
 import { testFolder } from './fixtures/testFolder.ts';
+import { until } from './fixtures/until.ts';
 
 async function setUp(t: TestContext) {
   const closeFirst: (() => unknown)[] = [];
@@ -21,6 +22,9 @@ async function setUp(t: TestContext) {
   const everything = async () => (await Promise.all((await readdir(recording.folder)).map((f) => readFile(join(recording.folder, f), 'latin1')))).join('\n');
   return { dir, recording, events, everything, closeFirst };
 }
+
+/** Wartet, bis es im Mitschnitt steht. Sonst nennt der Fehler alles, was dort steht. */
+const recorded = async (ready: () => Promise<boolean>, events: () => Promise<unknown>) => { await until(ready).catch(async (cause: unknown) => { throw new Error(JSON.stringify(await events(), null, 1), { cause }); }); };
 
 test('jeder Aufruf steht mit Eingabe, Ergebnis und Fehler im Mitschnitt, Dateien liegen daneben', async (t) => {
   const { recording, events } = await setUp(t);
@@ -71,25 +75,24 @@ test('im Fenster: was zu sehen war und was geklickt wurde, aber nie ein Kennwort
     '/umsaetze': '<h1>Umsätze</h1><label>Suche <input name="suche"></label><button onclick="this.after(\'Turmfunk 39,90 €\')">Zuordnen</button><script>const geheim = "im-skript"</script>',
   };
   const server = createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(pages[req.url!.split('?')[0]!] ?? ''); });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = await listen(server);
   closeFirst.push(() => server.close());
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
   closeFirst.push(() => browser.close());
   await recording.prepare(browser.context);
-  const until = async (ready: () => Promise<boolean>) => { for (const deadline = Date.now() + 10_000; !await ready();) { assert.ok(Date.now() < deadline, JSON.stringify(await events(), null, 1)); await new Promise((r) => setTimeout(r, 100)); } };
   const page = browser.context.pages()[0]!;
-  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/anmelden`);
+  await page.goto(`${address}anmelden`);
   await page.locator('[type=password]').fill('streng-geheim');
-  await until(async () => (await events()).some((e) => e['signIn'] === true));
+  await recorded(async () => (await events()).some((e) => e['signIn'] === true), events);
   await page.getByRole('button').click();
   await page.getByLabel('Suche').fill('T-1');
   await page.getByRole('button', { name: 'Zuordnen' }).click();
   await page.getByText('Turmfunk').waitFor();
   assert.equal(await page.evaluate(() => 'belegritterTell' in globalThis || 'belegritterWatching' in globalThis), false, 'die Seite merkt nichts');
-  await until(async () => (await everything()).includes(Buffer.from('Turmfunk 39,90 €').toString('latin1')));
+  await recorded(async () => (await everything()).includes(Buffer.from('Turmfunk 39,90 €').toString('latin1')), events);
   const failing = recording.watch({ click: () => { throw new Error('Knopf fehlt'); } }, 'lexware');
   assert.throws(() => failing.click(), /Knopf fehlt/);
-  await until(async () => (await readdir(recording.folder)).some((f) => f.endsWith('.html')));
+  await recorded(async () => (await readdir(recording.folder)).some((f) => f.endsWith('.html')), events);
 
   const all = await events();
   assert.deepEqual(all.filter((e) => e.kind === 'action').map((e) => [e['did'], e['name'], e['value']]), [['click', '', undefined], ['change', 'Suche', 'T-1'], ['click', 'Zuordnen', undefined]]);
@@ -105,24 +108,22 @@ test('eingebettete Rahmen stehen dabei, und jede weitere Seite bekommt ihr eigen
     '/geheim': '<h1>Freigabe nötig</h1><iframe src="/pin"></iframe>', '/pin': '<p>Kontostand 12</p><input name="pin" value="4711">',
   };
   const server = createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(pages[req.url!] ?? ''); });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = await listen(server);
   closeFirst.push(() => server.close());
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
   closeFirst.push(() => browser.close());
   await recording.prepare(browser.context);
-  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const until = async (ready: () => Promise<boolean>) => { for (const deadline = Date.now() + 10_000; !await ready();) { assert.ok(Date.now() < deadline, JSON.stringify(await events(), null, 1)); await new Promise((r) => setTimeout(r, 100)); } };
   const second = await browser.context.newPage();
-  await second.goto(`${at}/bank`);
+  await second.goto(`${address}bank`);
   let nr = '';
-  await until(async () => {
+  await recorded(async () => {
     for (const f of (await readdir(recording.folder)).filter((name) => name.endsWith('.txt'))) if ((await readFile(join(recording.folder, f), 'utf8')).includes('/rahmen:\nWähle dein Konto')) nr = f.slice(0, -4);
     return nr !== '';
-  });
+  }, events);
   assert.ok(!(await readFile(join(recording.folder, `${nr}.txt`), 'utf8')).includes('/leer'));
-  await until(async () => (await readdir(recording.folder)).includes(`${nr}.jpg`));
-  await second.goto(`${at}/geheim`);
-  await until(async () => (await events()).some((e) => e['signIn'] === true));
+  await recorded(async () => (await readdir(recording.folder)).includes(`${nr}.jpg`), events);
+  await second.goto(`${address}geheim`);
+  await recorded(async () => (await events()).some((e) => e['signIn'] === true), events);
   for (const secret of ['4711', 'Kontostand']) assert.ok(!(await everything()).includes(secret), secret);
 });
 
@@ -130,8 +131,8 @@ test('was an das Modell geht und was es antwortet, steht im Wortlaut da, auch ei
   const { recording, events } = await setUp(t);
   const answer = { id: '1', model: 'm', created: 1, choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Belege buchen' } }] };
   const server = createServer((_req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(answer)); });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const model = localModel(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, 'm', (talk) => { recording.note('model', talk); });
+  const address = await listen(server);
+  const model = localModel(`${address}v1`, 'm', (talk) => { recording.note('model', talk); });
   assert.equal((await generateText({ model, prompt: 'Buch die Belege' })).text, 'Belege buchen');
   await new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); });
   await assert.rejects(generateText({ model, prompt: 'Noch einmal', maxRetries: 0 }));

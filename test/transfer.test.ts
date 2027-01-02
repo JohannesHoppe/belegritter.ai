@@ -46,7 +46,7 @@ test('eine verlesene Bankverbindung heißt nicht, dass keine auf dem Beleg steht
   assert.ok(p.action === 'ask' && p.transfer?.iban === iban);
   assert.match(p.why.join(), /kann nicht stimmen.*früheren Belegen/);
   const none = plan({}, { ibans: [] });
-  assert.ok(none.action === 'ask');
+  assert.ok(none.action === 'ask' && none.transfer?.iban === iban, 'die von früher ist nur ein Vorschlag');
   assert.match(none.why.join(), /finde ich keine Bankverbindung/);
 });
 
@@ -61,8 +61,6 @@ test('im Zweifel wird gefragt, bei fehlenden Angaben ohne Vorschlag', () => {
     assert.match(p.why.join(' '), why);
   }
   assert.equal(plan({}, { ibans: [other, iban] }).action, 'prepare', 'eine bekannte darunter genügt');
-  const before = plan({}, { ibans: [] });
-  assert.ok(before.action === 'ask' && before.transfer?.iban === iban, 'die von früher ist nur ein Vorschlag');
 });
 
 test('Umsatzsteuer ans Finanzamt: Regel mit eigenem Verwendungszweck, Steuernummer und IBAN', () => {

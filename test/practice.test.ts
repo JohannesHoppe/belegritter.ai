@@ -38,6 +38,7 @@ import type { Job, TransactionRow } from '../src/server/protocol.ts';
 import { testFolder } from './fixtures/testFolder.ts';
 
 const today = '2026-12-24';
+const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
 
 test('was erst später eintrifft, kommt genau einmal dazu, der neueste Umsatz zuerst', async () => {
   let minutes = 0;
@@ -95,7 +96,7 @@ test('zu einem Angebot nennt er Menge und Einzelpreis, zu einem Eingangsbeleg ni
 test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüpfen, erinnern', async (t) => {
   const live = new Live();
   const { workbench } = await practise(t, { live });
-  const run = async (job: Job) => { workbench.begin({ job }); while (live.busy) await new Promise((r) => setTimeout(r, 20)); };
+  const run = async (job: Job) => { await workbench.begin({ job }); };
   const failed = () => live.activity.steps.filter((s) => s.state === 'failed').map((s) => s.text);
   assert.deepEqual([workbench.overview().stage, workbench.overview().open], ['practice', { receipts: 6, questions: 0, transactions: 0, left: 0 }]);
 
@@ -557,7 +558,6 @@ test('eine neue Regel sieht nur die Belege an, auf die sie passt, und bucht die 
 });
 
 test('steckt die Zahlung einer Rechnung schon in einer früheren Tageseinnahme, warnt er vor dem Buchen', async (t) => {
-  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
   const orders: Order[] = [{ command: 'bookTakings', said: '', takings: { date: today, cash: { ...none, at7: 41230 }, card: none, provider: '' } }, { command: 'cashEntry', said: '', move: 'paid', name: 'Kanzlei Siegelring' }];
   const { chat } = await practise(t, { business: businesses.baeckerei!, minds: { assistant: async ({ run }) => { await run(orders.shift()!, 'Kasse'); return 'NICHTS'; } } });
   for (const sentence of ['Heute hatte ich 412,30 € in der Kasse', 'Die Kanzlei hat bar bezahlt']) {
@@ -573,7 +573,6 @@ test('steckt die Zahlung einer Rechnung schon in einer früheren Tageseinnahme, 
 });
 
 test('der Monatsbericht nennt, was nur im Kassenbuch steht', async (t) => {
-  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
   const { workbench } = await practise(t, { business: businesses.baeckerei! });
   await workbench.bookTakings(await workbench.planTakings({ date: today, cash: { ...none, at7: 9230 }, card: none, provider: '' }));
   await workbench.begin({ job: 'readTransactions' });
@@ -854,7 +853,7 @@ for (const [how, answer] of [['scheitert nur das Nachsehen', () => Promise.rejec
 });
 
 test('Tageseinnahmen: Bargeld steht danach im Kassenbuch, die Kartenzahlungen warten auf die Auszahlung', async (t) => {
-  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 }, takings = { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: { ...none, at7: 10000 }, provider: 'Kartenritter' };
+  const takings = { date: '2026-12-23', cash: { ...none, at7: 23100 }, card: { ...none, at7: 10000 }, provider: 'Kartenritter' };
   const { workbench } = await practise(t, { business: { ...electrician, cash: { openingCents: 1000, entries: [] }, transactions: [{ daysAgo: 0, name: 'Kartenritter', purpose: 'Auszahlung', cents: 9800 }] } });
   await workbench.bookTakings(await workbench.planTakings(takings));
   assert.equal((await workbench.cashBook()).balance, 24100);
@@ -1116,7 +1115,6 @@ test('eine Praxis mit steuerfreien Leistungen gilt nicht als Kleinunternehmer', 
   const { workbench, chat } = await practise(t, { business: businesses.praxis! });
   assert.deepEqual([workbench.taxFree, workbench.smallBusiness], [true, false]);
   assert.equal(workbench.companyFacts?.legalForm, 'Freiberufler');
-  const none = { at19: 0, at7: 0, untaxed: 0, tips: 0 };
   await chat.order({ command: 'bookTakings', said: '', takings: { date: today, cash: { ...none, untaxed: 6415 }, card: none, provider: '' } });
   const asked = chat.page().waiting.at(-1)!;
   assert.match(asked.items!.join(' '), /Einnahmen 64,15.€/);

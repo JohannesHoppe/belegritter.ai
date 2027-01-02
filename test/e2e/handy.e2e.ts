@@ -117,7 +117,14 @@ async function scanned(prepare?: (() => void) | string, device: BrowserContextOp
     await openCode(one, await pairingUrl(computer));
     await one.getByTestId('pair-accept').click();
   };
-  return { one, packets, scan, end: () => fresh.close() };
+  /** Scannen, am Rechner bestätigen und warten, bis das Gespräch da ist. */
+  const pair = async () => {
+    await scan();
+    await one.getByTestId('pair-number').waitFor();
+    await computer.getByTestId('phone-accept').click();
+    await one.getByTestId('chat-text').waitFor();
+  };
+  return { one, packets, scan, pair, end: () => fresh.close() };
 }
 const notPaired = 'Das Handy konnte nicht gekoppelt werden. Versuch es bitte noch einmal.';
 
@@ -139,7 +146,7 @@ test('kann das Handy seinen Schlüssel nicht speichern, erfährt der Rechner nic
 });
 
 test('lehnt der Rechner ab, ist das Handy nicht gekoppelt, und der nächste Versuch klappt', async () => {
-  const { one, scan, end } = await scanned();
+  const { one, scan, pair, end } = await scanned();
   await scan();
   await one.getByTestId('pair-number').waitFor();
   await computer.getByTestId('phone-decline').click();
@@ -154,10 +161,7 @@ test('lehnt der Rechner ab, ist das Handy nicht gekoppelt, und der nächste Vers
   await one.getByRole('heading', { name: 'Kopple dein Handy' }).waitFor();
   assert.equal(await computer.getByTestId('phone').count(), 0);
 
-  await scan();
-  await one.getByTestId('pair-number').waitFor();
-  await computer.getByTestId('phone-accept').click();
-  await one.getByTestId('chat-text').waitFor();
+  await pair();
   await computer.getByTestId('phone').waitFor();
   assert.deepEqual(await kept(), ['rechner']);
   await end();
@@ -197,17 +201,14 @@ test('am iPhone koppelt der Browser, und die App auf dem Startbildschirm überni
 
 test('Benachrichtigungen lassen sich einschalten, erscheinen auf dem Handy und lassen sich ausschalten', async () => {
   // Den Push-Dienst gibt es hier nicht. Erlaubnis und Empfänger sind echt, nur die Adresse ist erfunden.
-  const { one, scan, end } = await scanned(() => {
+  const { one, pair, end } = await scanned(() => {
     const address = { endpoint: 'https://web.push.apple.com/probe', keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } };
     let now: object | null = null;
     PushManager.prototype.subscribe = () => { now = { ...address, toJSON: () => address, unsubscribe: async () => { now = null; return true; } }; return Promise.resolve(now as PushSubscription); };
     PushManager.prototype.getSubscription = () => Promise.resolve(now as PushSubscription | null);
   });
   await one.context().grantPermissions(['notifications'], { origin: new URL(base).origin });
-  await scan();
-  await one.getByTestId('pair-number').waitFor();
-  await computer.getByTestId('phone-accept').click();
-  await one.getByTestId('chat-text').waitFor();
+  await pair();
   await one.goto(new URL('uebersicht', base).href);
   await one.getByTestId('push-on').click();
   await one.getByTestId('push-off').waitFor();
@@ -229,11 +230,8 @@ test('Benachrichtigungen lassen sich einschalten, erscheinen auf dem Handy und l
 for (const name of ['Galaxy S9+', 'Pixel 7', 'Pixel 7 landscape', 'Galaxy Tab S4', 'iPhone SE', 'iPhone 15 Pro Max', 'iPad Mini']) test(`${name}: jede Seite passt, und alles Wichtige ist erreichbar`, async () => {
   const device = devices[name];
   assert.ok(device, name);
-  const { one, scan, end } = await scanned(undefined, device);
-  await scan();
-  await one.getByTestId('pair-number').waitFor();
-  await computer.getByTestId('phone-accept').click();
-  await one.getByTestId('chat-text').waitFor();
+  const { one, pair, end } = await scanned(undefined, device);
+  await pair();
   // Solange das Gespräch lädt, rutscht das Feld noch.
   const at = () => one.getByTestId('chat-text').boundingBox();
   let field = await at();
@@ -291,10 +289,8 @@ test('scheitert ein Schritt am Rechner, zeigt das Protokoll, ob der Server steht
 
 /** Steht am Schluss, denn danach liegt die zweite Fassung auf dem Server. */
 test('geht eine neue Fassung online, während die App offen ist, lädt sie sich beim nächsten Tippen neu und bleibt gekoppelt', async () => {
-  const { one, scan, end } = await scanned(undefined, devices['iPhone 15']!);
-  await scan();
-  await computer.getByTestId('phone-accept').click();
-  await one.getByTestId('chat-text').waitFor();
+  const { one, pair, end } = await scanned(undefined, devices['iPhone 15']!);
+  await pair();
   const toReceipts = async () => { await one.getByTestId('nav-toggle').click(); await one.getByTestId('nav-belege').click(); };
   const script = () => one.evaluate(() => document.querySelector('script[src*="main-"]')?.getAttribute('src'));
   const first = await script(), cannot = one.getByText('Diese Seite lässt sich gerade nicht öffnen.');

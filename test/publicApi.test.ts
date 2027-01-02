@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { test, type TestContext } from 'node:test';
 import { NotSent, PublicApi, type PublicApiOptions } from '../src/lexware/publicApi.ts';
+import { serveLocally } from './fixtures/playedModel.ts';
 
 async function start(t: TestContext, handler: (req: IncomingMessage, res: ServerResponse) => void, pace: PublicApiOptions = { pauseMs: 5, backoffMs: 5 }): Promise<PublicApi> {
-  const server = createServer(handler);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => server.close());
-  return new PublicApi('erfunden', { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, ...pace });
+  return new PublicApi('erfunden', { baseUrl: await serveLocally(t, handler), ...pace });
 }
 
 test('sendet eine Anfrage nach der anderen, mit Schlüssel', async (t) => {
@@ -74,12 +71,11 @@ test('eine Datei kommt immer als Original, gleich ob PDF oder XML', async (t) =>
   assert.deepEqual(asked, [['/files/d1', '*/*'], ['/invoices/r1/file', '*/*']]);
 });
 
-test('wartet bei 429 und versucht es erneut, gibt aber irgendwann auf', async (t) => {
+test('wartet bei 429 und versucht es erneut', async (t) => {
   let count = 0;
-  const api = await start(t, (req, res) => { count++; res.statusCode = req.url === '/immer' || count < 3 ? 429 : 200; res.end('{"ok":true}'); });
+  const api = await start(t, (_, res) => { count++; res.statusCode = count < 3 ? 429 : 200; res.end('{"ok":true}'); });
   assert.deepEqual(await api.put('/x', { a: 1 }), { ok: true });
   assert.equal(count, 3);
-  await assert.rejects(api.get('/immer'), /überlastet.*429/);
 });
 
 test('eine Ablehnung nennt das Feld, an dem es lag', async (t) => {

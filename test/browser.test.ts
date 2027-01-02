@@ -9,6 +9,7 @@ import { browserPaths, openBrowser } from '../src/browser.ts';
 import type { Page } from 'playwright-core';
 import { LexwareWindow } from '../src/server/lexwareWindow.ts';
 import { Live } from '../src/server/live.ts';
+import { listen } from './fixtures/phonePages.ts';
 import { testFolder } from './fixtures/testFolder.ts';
 
 /** `test/e2e/fenster.e2e.ts` führt dieselben Prüfungen mit dem Lexware-Bereich der Anwendung aus. Dort gibt es weder ein fremdes Programm noch einen Port. */
@@ -22,8 +23,7 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
     res.setHeader('content-type', 'text/html; charset=utf-8');
     res.end(`<h1>${loggedIn ? 'Angemeldet' : 'Abgemeldet'}</h1>`);
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const url = await listen(server);
   const dir = await testFolder(t, () => { server.close(); });
   const settings = { visible: false, profileDir: join(dir, 'profil') };
   const open = async () => {
@@ -40,7 +40,7 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
   assert.equal(await page.evaluate(() => navigator.webdriver), false, 'verhält sich wie der Browser des Nutzers');
   assert.match(await page.evaluate(() => navigator.language), /^de\b/);
 
-  await page.goto(`${url}/anmelden`);
+  await page.goto(`${url}anmelden`);
   if (inShell) await first.close();
   else {
     const same = await openBrowser(settings);
@@ -62,8 +62,7 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
 
 test('offene Eingaben halten ihn nicht auf, weder beim Weitergehen noch beim Schließen', { timeout: 60_000 }, async (t) => {
   const server = createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end('<input><script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = "x"; });</script>'); });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const url = await listen(server);
   const dir = await testFolder(t, async () => {
     server.close();
     // Scheitert der Test, darf kein Fenster stehen bleiben, das sich nicht schließen lässt.
@@ -82,7 +81,7 @@ test('offene Eingaben halten ihn nicht auf, weder beim Weitergehen noch beim Sch
 
 test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein Fenster trotzdem', { ...onlyChrome, timeout: 60_000 }, async (t) => {
   const taken = createServer((_, res) => { res.end('{}'); });
-  await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
+  await listen(taken);
   const dir = await testFolder(t, async () => { await browser.close(); taken.close(); });
   const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') }, async () => (taken.address() as AddressInfo).port);
   assert.equal(await (await browser.context.newPage()).evaluate(() => 1 + 1), 2);
