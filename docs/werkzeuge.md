@@ -120,7 +120,7 @@ Sucht Umsätze auf den Konten heraus und zeigt sie dem Nutzer.
 
 ## offene_rechnungen
 
-Zeigt, welche Kunden noch Geld schulden.
+Zeigt, welche Kunden noch Geld schulden. Fragt der Nutzer, welche Rechnungen offen sind oder wer ihm Geld schuldet, will er die Liste selbst sehen: nurNachsehen false.
 
 **Wirkung:** Zeigt dem Nutzer etwas, ändert in Lexware nichts.
 

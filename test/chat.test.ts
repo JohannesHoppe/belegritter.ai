@@ -2262,6 +2262,14 @@ test('Mahnung mit Gebühr: Er zeigt Text und frühere Schreiben, und verschickt 
   assert.equal(mail.did.at(-1), 'sendMail l2 3');
 });
 
+test('zahlt ein Kunde zwei Rechnungen auf einmal, steht das Geld nicht als Teil der einzelnen Rechnung da', async (t) => {
+  const { workbench, order, last } = setUp(t), { reports } = workbench;
+  workbench.reports = () => { const r = reports(); return { ...r, invoices: r.invoices.map((i) => ({ ...i, receivedCents: i.id === '1' ? 23800 : 5000 })) }; };
+  await order({ command: 'openInvoices' });
+  assert.match(last().items![0]!, /119,00.€, seit 12 Tagen überfällig\. Von diesem Kunden sind zusammen 238,00.€ schon auf dem Konto/);
+  assert.match(last().items![1]!, /119,00.€, seit 3 Tagen überfällig\. Davon sind 50,00.€ schon auf dem Konto/);
+});
+
 test('wer schon bezahlt hat, bekommt kein Mahnschreiben, auch wenn das Geld erst nach der Frage kam', async (t) => {
   const letter = { command: 'sendDocument', name: 'Schmiede Amboss', letter: true, types: ['invoice', 'quotation'], what: 'keine Rechnung' } as const;
   const before = setUp(t), after = setUp(t), closed = setUp(t);

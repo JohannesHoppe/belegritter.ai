@@ -237,6 +237,18 @@ test('was Kunden trifft, geht auf Wunsch des Nutzers oder als begründeter Vorsc
   assert.equal((await talk(cancel('', why), wish, 'Gut.', true)).ran, 1);
 });
 
+test('hat er die Liste schon gezeigt, begründet er seinen Vorschlag nur noch', async () => {
+  for (const [nurNachsehen, expected] of [[false, /Die Liste davor beantwortet die Frage schon/], [true, /Die Antwort selbst fehlt noch/]] as const) {
+    const { seen, assistant } = played([
+      { tool: 'offene_rechnungen', input: { name: '', nurNachsehen } },
+      { tool: 'zahlungserinnerung', input: { auftrag: '', begruendung: 'Sie ist seit Wochen überfällig.', art: 'erinnerung', kunde: 'Burg Zinne', rechnungsnummer: '', gebuehr: 0, zahlbarBis: null, hinweis: null } },
+      'Sie ist seit Wochen überfällig.',
+    ]);
+    await assistant(turn('Welche Rechnungen sind offen?', { run: async (order) => [order.command === 'openInvoices' ? { ...(order.unseen ? { unseen: true as const } : { id: 1 }), text: 'Eine Rechnung ist offen.', items: ['Burg Zinne: 119,00 €'], waiting: false } : { id: 2, text: 'Soll ich?', waiting: true }] }));
+    assert.match(seen.at(-1)!, expected);
+  }
+});
+
 test('abgestellte Vorschläge lässt der Code nicht durch, einen Auftrag schon', async () => {
   const step = (auftrag: string) => ({ tool: 'zahlungserinnerung', input: { auftrag, begruendung: 'Die Rechnung ist seit Wochen überfällig.', art: 'erinnerung', kunde: 'Burg Zinne', rechnungsnummer: '', gebuehr: 0, zahlbarBis: null, hinweis: null } });
   let muted: Proposal[] = [];
