@@ -72,14 +72,14 @@ export async function catchUp(api: Reader, entries: Entry[], booked: (id: string
   return result;
 }
 
-/** Diese Belege, die es noch nicht lange gibt. Er blättert vom neuesten zurück, bis er alle hat oder alles Übrige vor `since` entstand. */
+/** Diese Belege, die es noch nicht lange gibt, der älteste zuerst wie bei `readEntries`. Er blättert vom neuesten zurück, bis er alle hat oder alles Übrige vor `since` entstand. */
 export async function readNew(api: Reader, ids: string[], since: Date): Promise<Entry[]> {
   const found = new Map<string, Entry>();
   for await (const page of newestFirst(api, since)) {
     for (const v of page) if (ids.includes(v.id)) found.set(v.id, entryOf(v));
     if (found.size === ids.length) break;
   }
-  return [...found.values()];
+  return [...found.values()].toReversed();
 }
 
 async function* newestFirst(api: Reader, since: Date): AsyncGenerator<ListedVoucher[]> {
@@ -153,7 +153,8 @@ export async function readTaxCents(api: Reader, entries: Entry[], known?: Known)
   const recorded = entries.some((e) => !documents[e.type]);
   const aside = new Set(recorded ? (await api.get<{ id: string; name: string }[]>('/posting-categories')).filter((c) => isAside(c.name)).map((c) => c.id) : []);
   for (const entry of entries) {
-    const { id, type, grossCents, updated } = entry, resource = documents[type], kept = updated ? known?.taxOf(id, updated) : undefined;
+    // Einen offenen Beleg kann der Nutzer eben erst in Lexware berichtigt haben, und die Liste nennt dann noch bis zu einer Minute das alte Änderungsdatum. Eigene Rechnungen sind nach dem Fertigstellen fest.
+    const { id, type, grossCents, updated } = entry, resource = documents[type], kept = updated && (resource || !['open', 'overdue'].includes(entry.status)) ? known?.taxOf(id, updated) : undefined;
     if (!resource) {
       const shares = kept === undefined || !updated ? undefined : known?.of(id, updated);
       const { taxCents, shares: items } = shares ? { taxCents: kept, shares } : await readRecorded(api, entry, known);

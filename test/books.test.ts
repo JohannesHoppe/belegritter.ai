@@ -173,6 +173,10 @@ test('die Umsatzsteuer eines Belegs liest er einmal, und wieder, sobald er sich 
   await ask([undated]);
   await ask([undated]);
   assert.deepEqual(asked, [undated.id], 'ohne Änderungsdatum merkt er sich nichts');
+  const open = { ...shop!, status: 'open' };
+  await ask([open]);
+  await ask([open]);
+  assert.deepEqual(asked, [open.id], 'ein offener kann eben erst in Lexware berichtigt worden sein');
 });
 
 test('nach dem Hochladen sieht er nur so weit zurück, bis er die neuen Belege hat', async () => {
@@ -181,7 +185,7 @@ test('nach dem Hochladen sieht er nur so weit zurück, bis er die neuen Belege h
   let asked: string[] = [];
   const api = { get: async <T>(path: string) => { const page = Number(/&page=(\d+)$/.exec(path)![1]); asked.push(/sort=\w+,\w+/.exec(path)![0]); return { content: pages[page], last: page === pages.length - 1 } as T; } };
   const ask = async (...ids: string[]) => { asked = []; return [(await readNew(api, ids, new Date('2026-12-24T10:00:00Z'))).map((e) => `${e.id} ${e.status}`), asked.length]; };
-  assert.deepEqual(await ask('neu1', 'neu2'), [['neu2 blank', 'neu1 blank'], 1]);
+  assert.deepEqual(await ask('neu1', 'neu2'), [['neu1 blank', 'neu2 blank'], 1]);
   assert.deepEqual(asked, ['sort=createdDate,DESC']);
   assert.deepEqual(await ask('neu0'), [['neu0 blank'], 2]);
   assert.deepEqual(await ask('kommt noch'), [[], 2], 'älter als das Hochladen kann keiner sein');

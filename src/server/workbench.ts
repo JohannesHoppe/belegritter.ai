@@ -283,6 +283,8 @@ export class Workbench {
   #nextSuggestion = catalog.length + 1;
   /** Was eine mögliche Schlussrechnung selbst über Steuer und Abschläge sagt. Eine fertige Rechnung ändert sich nicht mehr, deshalb reicht einmal lesen. */
   #closings = new Map<string, Taxed>();
+  /** Selbst gelöscht. Die Belegliste kann sie danach noch kurz nennen. */
+  readonly #deleted = new Set<string>();
   /** Der Stand, aus dem der Überblick entstand. Neuere Belege hätten noch keine geladene Steuer. */
   #month: { month: string; entries: Entry[]; taxes: Map<string, Taxed>; cash?: CashLine[] } | undefined;
   #taxShare: number | undefined;
@@ -2000,6 +2002,7 @@ export class Workbench {
       if (outcome !== 'done') throw new Refused('notBooked', `${missed(outcome, 'Nicht gebucht')}: ${detail}`);
       for (const v of vouchers) if (v.side === 'cash' && !v.paid && v.id) await this.enterCash({ date, cents: v.cents, for: { voucherId: v.id } });
     } finally {
+      for (const { id } of plan.vouchers) if (id) this.#shares.forget(id);
       live.send({ type: 'changed', what: ['overview', 'log'] });
     }
   }
@@ -2169,8 +2172,10 @@ export class Workbench {
       // Zu einem Beleg, den es nicht mehr gibt, bleibt nichts zu fragen.
       for (const q of questions.open().filter((o) => o.receipt.id === id)) questions.answer(q.id, { kind: 'leave', device: 'desktop', finished: true });
       this.#receipts.delete(id);
+      this.#deleted.add(id);
       this.#entries = this.#entries.filter((e) => e.id !== id);
     } finally {
+      this.#shares.forget(id);
       live.send({ type: 'changed', what: ['overview', 'questions', 'receipts', 'reports', 'log'] });
     }
   }
@@ -2671,7 +2676,7 @@ export class Workbench {
     const { live, api, inbox } = this.#tools;
     this.#binder = undefined;
     live.send({ type: 'changed', what: ['reports'] });
-    this.#binder = await collectBinder(api, join(inbox, binderFolder), wish, () => live.mayContinue(), this.#shares);
+    this.#binder = await collectBinder(api, join(inbox, binderFolder), wish, () => live.mayContinue());
     live.note('local', `Fertig. ${this.#binder.count} ${this.#binder.count === 1 ? 'Beleg liegt' : 'Belege liegen'} in der Mappe.`);
   }
 
@@ -2697,11 +2702,12 @@ export class Workbench {
       for (const deadline = Date.now() + 180_000; missing() > 0 && Date.now() < deadline;) {
         live.mayContinue();
         await sleep(3000);
-        // Alles andere ist eben erst gelesen.
         const read = await readNew(api, ids, since);
         this.#entries = [...this.#entries.filter((e) => !read.some((n) => n.id === e.id)), ...read];
       }
     });
+    // Was der Nutzer in der Zwischenzeit selbst gebucht hat, muss dabei sein. Sonst fiele ein doppelter Beleg nicht auf.
+    await this.#refresh();
     if (missing() > 0) live.note('local', 'Lexware ist noch nicht fertig. Mit „Belege prüfen“ siehst du später, was dazugekommen ist.');
   }
 
@@ -2886,7 +2892,7 @@ export class Workbench {
     live.mayContinue();
     const all = await live.step('browser', 'Ich lese die Umsätze in Lexware.', () => readTransactions(page));
     live.mayContinue();
-    this.#entries = await catchUp(api, await readEntries(api), (id) => this.#receipts.get(id)?.state === 'booked');
+    this.#entries = await catchUp(api, (await readEntries(api)).filter((e) => !this.#deleted.has(e.id)), (id) => this.#receipts.get(id)?.state === 'booked');
     await this.#matchTransactions(all);
     live.note('local', `${oneOrMany(all.length, 'Ein Umsatz', 'Umsätze')} gelesen, ${all.filter((t) => t.state !== 'assigned').length} ohne Zuordnung.`);
     return page;
@@ -2982,7 +2988,7 @@ export class Workbench {
     await this.#rematch();
   }
 
-  async #refresh(): Promise<void> { this.#entries = await readEntries(this.#tools.api); }
+  async #refresh(): Promise<void> { this.#entries = (await readEntries(this.#tools.api)).filter((e) => !this.#deleted.has(e.id)); }
 
   #waiting(): Entry[] {
     const left = this.#left();

@@ -5,7 +5,6 @@ import { test, type TestContext } from 'node:test';
 import { collectBinder, type BinderWish } from '../src/flow/binder.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { testFolder } from './fixtures/testFolder.ts';
-import { ShareStore } from '../src/storage/shareStore.ts';
 
 const pdf = new TextEncoder().encode('%PDF-1.4 erfunden');
 const listed = (id: string, day: string, more: object = {}) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'paid', voucherNumber: `N/${id}`, voucherDate: day, createdDate: day, contactName: 'Gasthof Fallgitter', totalAmount: 119, archived: false, ...more });
@@ -29,7 +28,7 @@ async function setUp(t: TestContext, download: (id: string, resource?: string) =
   const read: string[] = [];
   const get = async <T>(path: string) => (path.startsWith('/vouchers/') && read.push(path.split('/')[2]!), path === '/posting-categories' ? [{ id: 'kraft', name: 'Kraftstoff/Ladestrom' }, { id: 'bew', name: 'Bewirtung' }, { id: 'buero', name: 'Bürobedarf' }, { id: 'tel', name: 'Telekommunikation' }]
     : path.startsWith('/voucherlist') ? { content: list, last: true } : /^\/(invoices|credit-notes)\//.test(path) ? sales[path.split('/')[2]!] : vouchers[path.split('/')[2]!]) as T;
-  const collect = (wish: Partial<BinderWish> = {}, mayContinue?: () => void, known?: ShareStore) => collectBinder({ get, download }, root, { from: '2026-01', to: '2026-03', ...wish }, mayContinue, known);
+  const collect = (wish: Partial<BinderWish> = {}, mayContinue?: () => void) => collectBinder({ get, download }, root, { from: '2026-01', to: '2026-03', ...wish }, mayContinue);
   return { root, collect, list, read };
 }
 
@@ -86,17 +85,8 @@ test('Einnahmen: eigene Rechnungen mit ihrer Datei aus Lexware, Gutschriften abg
   await assert.rejects(collect({ kind: 'all', category: 'Bewirtung' }), /nur bei Ausgaben/);
 });
 
-test('Belegmappe einer Kategorie: Was sicher nicht dazugehört, liest er nicht, alles andere schon', async (t) => {
-  const { collect, list, read } = await setUp(t), known = new ShareStore(':memory:'), updated = '2026-03-20T10:00:00.000+01:00';
-  t.after(() => known.close());
-  for (const v of list) if (v.id !== 'b') Object.assign(v, { updatedDate: updated });
-  const phone = [{ categoryId: 'tel', cents: 11900 }], meal = [{ categoryId: 'bew', cents: 11900 }];
-  known.put('a', updated, meal);
-  for (const id of ['b', 'd']) known.put(id, updated, phone);
-  known.put('c', '2026-03-01T10:00:00.000+01:00', phone);
-  const { count, expenseCents } = await collect({ category: 'bewirtung' }, undefined, known);
-  assert.deepEqual([count, expenseCents, read], [3, 11900 + 4760 - 11900, ['a', 'b', 'c']], 'b nennt kein Änderungsdatum, c hat sich geändert');
-  read.length = 0;
-  await collect({}, undefined, known);
-  assert.ok(read.includes('d'), 'ohne Kategorie gehört jeder dazu');
+test('Belegmappe einer Kategorie: Er liest jeden Beleg, auch wenn er ihn schon kennt', async (t) => {
+  const { collect, read } = await setUp(t);
+  await collect({ category: 'bewirtung' });
+  assert.deepEqual(read, ['a', 'b', 'c', 'd']);
 });
