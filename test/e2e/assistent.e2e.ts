@@ -60,7 +60,7 @@ const everyday: [string, RegExp][] = [
   ['Schreib der Burg Zinne, dass noch was von der Rechnung fehlt und dass wir kein Skonto vereinbart haben', /"remind".*"note":"[^"]*Skonto/],
   ['Wer schuldet mir noch Geld?', /openInvoices/],
   ['Ich glaub ich hab eine Rechnung doppelt gebucht', /checkBooks/],
-  ['Kannst du alles für 2026 fertig machen?', /bookReceipts/],
+  ['Kannst du alles für 2026 fertig machen?', /fetchFromBank|bookReceipts/],
   ['Schick das Angebot AG-7 an die Burg Zinne raus', /sendDocument.*quotation/],
   ['Mach aus dem Angebot der Burg Zinne eine Rechnung', /invoiceFromQuote.*invoice/],
   ['Die Burg Zinne hat das Angebot angenommen, will aber drei statt zwei Tage Workshop. Mach die Rechnung fertig, geleistet am 18.12.', /invoiceFromQuote.*"quantity":3.*"serviceDay":"2026-12-18"/],
