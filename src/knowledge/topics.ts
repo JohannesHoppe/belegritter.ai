@@ -279,7 +279,7 @@ export const topics = {
   },
   anschaffungen: {
     title: 'Geräte und andere Anschaffungen',
-    words: 'Waschmaschine Rasenmäher Objektiv Kühlschrank Möbel Maschine Werkzeug neu kaufen gekauft gekostet kaputt ersetzen absetzen',
+    words: 'Waschmaschine Rasenmäher Objektiv Kühlschrank Möbel Stuhl Maschine Werkzeug Schere neu kaufen gekauft gekostet kaputt ersetzen absetzen sofort Sofortabschreibung Abschreibung Grenze 800 952 GWG',
     text: 'Bis 952 € auf der Rechnung (800 € plus 19 %) ist ein Gerät im Kaufjahr ganz absetzbar. Das gilt auch für Kleinunternehmer, obwohl oft das Gegenteil zu lesen ist: Für die Grenze zählt immer der Preis ohne Umsatzsteuer, auch ohne Vorsteuerabzug. 900 € auf der Rechnung sind 756 €, also sofort absetzbar. Erst über 952 € wird es über seine Nutzungsdauer abgeschrieben, bei Computern und Zubehör auch sofort. Kleinere Betriebe können oft 40 % vorziehen. Bis 250 € ohne Umsatzsteuer ist es normale Ausgabe (Werkzeuge und Kleingeräte). Darüber kommt der Beleg allein auf eine Kategorie des Anlagevermögens, etwa Betriebs-und Geschäftsausstattung oder Geringwertige Wirtschaftsgüter. Steht noch anderes auf der Rechnung, braucht es zwei Belege. Danach erfasst der Nutzer am Beleg die Anlage („Anlage erfassen“), sonst wird nichts abgeschrieben. Zubehör, das allein nicht nutzbar ist, zählt zum Hauptgerät.',
     sources: ['547908-gwg-oder-abschreibungspflichtig', '548146-geringwertige-wirtschaftsguter-gwg', '548642-wie-erfasse-ich-eine-anlage-mit-bezug-zu-einem-beleg', '548767-sofortabschreibung-bei-computer-und-zubehor', 'estg/__6', 'estg/__7g'],
   },
@@ -532,8 +532,8 @@ export const topics = {
   },
   abschreibung: {
     title: 'Schneller abschreiben: Computer in einem Jahr, Maschinen, Elektroauto',
-    text: 'Computer, Zubehör und Software darf man in einem Jahr ganz abschreiben statt über drei. Das ist eine Wahl, keine Pflicht. In Lexware heißt sie „Sofortabschreibung“ und lässt sich an der Anlage einstellen, auch nachträglich. Das ändert dann auch schon gerechnete Gewinne. Kameras gehören nicht dazu. Andere bewegliche Anschaffungen von Juli 2025 bis Ende 2027 darf man fallend abschreiben, mit bis zu 30 % im Jahr, Elektroautos im ersten Jahr zu 75 %. Kleinere Betriebe bis 200.000 € Gewinn können zusätzlich 40 % der Kosten vorziehen oder schon vor dem Kauf bis zu 50 % abziehen. Insgesamt wird es dadurch nicht mehr, nur früher. In einem guten Jahr lohnt sich das meist, in einem schwachen kann es verpuffen. Welche Art passt, klärt die Steuerberatung.',
-    sources: ['548767-sofortabschreibung-bei-computer-und-zubehor', '548823-wie-wechsele-ich-die-abschreibungsmethode', 'estg/__7', 'estg/__7g'],
+    text: 'Jedes allein nutzbare Gerät bis 952 € auf der Rechnung (800 € plus 19 %) darf man sofort ganz absetzen. Computer, Zubehör und Software darf man auch darüber in einem Jahr ganz abschreiben statt über drei. Das ist eine Wahl, keine Pflicht. In Lexware heißt sie „Sofortabschreibung“ und lässt sich an der Anlage einstellen, auch nachträglich. Das ändert dann auch schon gerechnete Gewinne. Kameras gehören nicht dazu. Andere bewegliche Anschaffungen von Juli 2025 bis Ende 2027 darf man fallend abschreiben, mit bis zu 30 % im Jahr, Elektroautos im ersten Jahr zu 75 %. Kleinere Betriebe bis 200.000 € Gewinn können zusätzlich 40 % der Kosten vorziehen oder schon vor dem Kauf bis zu 50 % abziehen. Insgesamt wird es dadurch nicht mehr, nur früher. In einem guten Jahr lohnt sich das meist, in einem schwachen kann es verpuffen. Welche Art passt, klärt die Steuerberatung.',
+    sources: ['548767-sofortabschreibung-bei-computer-und-zubehor', '548823-wie-wechsele-ich-die-abschreibungsmethode', '548146-geringwertige-wirtschaftsguter-gwg', 'estg/__7', 'estg/__7g'],
     words: 'AfA Laptop Notebook PC Handy Drucker Nutzungsdauer degressiv linear Investitionsabzugsbetrag Sonderabschreibung neues Gesetz Steuern sparen',
   },
   kleinunternehmer_wechsel: {
