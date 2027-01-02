@@ -524,7 +524,7 @@ test('kann jemand anders die alten Belege schon gebucht haben, fragt er vor dem 
 test('eine Zahlung bekommt eine Notiz oder ist abgehakt, ohne Ja, denn in Lexware ändert sich nichts', async (t) => {
   const line = { date: '2026-12-20', purpose: 'Anzahlung', cents: 5000, state: 'open' }, lines = [{ ...line, id: 'u9', name: 'Mühle Grünwald' }, { ...line, id: 'u8', name: 'Kistenwerk', cents: -4711 }, { ...line, id: 'u7', name: 'Zinne', date: '2027-01-02' }];
   for (const [wanted, does, answer] of [
-    [{ command: 'remarkPayment', name: 'Mühle', text: 'Wartet auf die Gebührenrechnung' }, ['remark u9 false Wartet auf die Gebührenrechnung'], /steht jetzt an dieser Zahlung: Wartet/],
+    [{ command: 'remarkPayment', name: 'Mühle', text: 'Wartet auf die Gebührenrechnung' }, ['remark u9 false Wartet auf die Gebührenrechnung'], /steht jetzt an dieser Zahlung: „Wartet auf die Gebührenrechnung“\. Zugeordnet oder erledigt ist damit noch nichts\./],
     [{ command: 'remarkPayment', name: 'Mühle', text: '', settled: true }, ['remark u9 true '], /Abgehakt: Diese Zahlung zählt nicht mehr als offen/],
     [{ command: 'remarkPayment', name: 'Gibt es nicht', text: '', settled: true }, [], /keine offene Zahlung/],
     [{ command: 'remarkPayment', name: 'Mühle', text: '', back: true }, [], /keine Zahlung mit einer Notiz/],

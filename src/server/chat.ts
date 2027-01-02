@@ -1397,7 +1397,7 @@ export class Chat {
     else for (const l of found) workbench.remarkPayments([l.id], { text: text || (l.remark ?? ''), settled: settled ?? l.settled ?? false });
     const one = rows.length === 1, these = one ? 'Diese Zahlung' : `Diese ${rows.length} Zahlungen`;
     this.#say({
-      text: back ? `${these} ${one ? 'ist' : 'sind'} wieder offen.` : settled ? `Abgehakt: ${these} ${one ? 'zählt' : 'zählen'} nicht mehr als offen, und ich buche dazu nichts. In Lexware ${one ? 'bleibt sie' : 'bleiben sie'}, wie ${one ? 'sie ist' : 'sie sind'}.` : `Das steht jetzt an ${one ? 'dieser Zahlung' : 'diesen Zahlungen'}: ${text}`,
+      text: back ? `${these} ${one ? 'ist' : 'sind'} wieder offen.` : settled ? `Abgehakt: ${these} ${one ? 'zählt' : 'zählen'} nicht mehr als offen, und ich buche dazu nichts. In Lexware ${one ? 'bleibt sie' : 'bleiben sie'}, wie ${one ? 'sie ist' : 'sie sind'}.` : `Das steht jetzt an ${one ? 'dieser Zahlung' : 'diesen Zahlungen'}: „${text.replace(/\.$/, '')}“. Zugeordnet oder erledigt ist damit noch nichts.`,
       items: cut(rows), page: 'transactions',
     });
   }
