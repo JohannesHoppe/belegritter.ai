@@ -51,7 +51,7 @@ after(() => browser?.close());
 const listed = (r: Row) => ({ id: r.id, archived: r.archived, company: { name: r.name }, roles: { vendor: { number: r.number } } });
 const api = { get: async <T>(path: string): Promise<T> => (path.startsWith('/voucherlist') ? { totalElements: path.includes('contactId=a&') ? 2 : 0 } : path.startsWith('/contacts?') ? { content: rows.map(listed), last: true } : listed(rows.find((r) => path === `/contacts/${r.id}`)!)) as T };
 const set = (silent = false) => { rows = [{ id: 'a', name: 'Rabenpost', number: 70004, archived: false }, { id: 'b', name: 'Rabenpost', number: 700, archived: false }]; clicks = []; ignore = silent; return watched = new Logbook(':memory:'); };
-const act = (contact: ContactCard, back = false) => archiveContact(page, api, watched, { contact, back, reason: 'Doppelt.', trigger: { kind: 'user', device: 'desktop' }, waitMs: 0 });
+const act = (contact: ContactCard, back = false) => archiveContact(page, api, watched, { contact, back, reason: 'Doppelt.', trigger: { kind: 'user', device: 'desktop' }, waitMs: ignore ? 300 : 3000 });
 
 test('kreuzt genau den einen an, archiviert ihn und holt ihn zurück', async () => {
   const logbook = set(), [a, b] = await readContactCards(api);

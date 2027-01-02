@@ -145,12 +145,14 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
   ] as const) test(`schon gezeigt: ${said}`, async () => {
     let answer = '';
     const ran = await ordersFor(said, { lack: { id: 5, waiting: false, text: lack.text, items: [...lack.items] }, heard: (text) => { answer = text; } });
+    assert.match(ran, /readMonth|sumPeriod/);
     // Hat er nur für sich nachgesehen, steht noch nichts da. Dann gehören die Zahlen in die Antwort.
-    if (!ran.includes('"unseen":true')) assert.doesNotMatch(answer, /\d,\d\d/);
+    if (ran.includes('"unseen":true')) assert.match(answer, /168,13/); else assert.doesNotMatch(answer, /\d,\d\d/);
   });
   test('fragt der Nutzer nach offenen Rechnungen, erfährt er alle, auch wenn eine Erinnerung vorgeschlagen wird', async () => {
     let answer = '';
     const ran = await ordersFor('Welche Rechnungen sind noch offen?', { found: '2 Rechnungen sind offen, zusammen 1.844,50 €.\nWeinstube Rebstock, RE-3029: 1.190,00 €, seit 47 Tagen überfällig\nHausverwaltung Dachlatte, RE-3031: 654,50 €, fällig am 08.01.2027', heard: (text) => { answer = text; } });
+    assert.match(ran, /openInvoices/);
     // Hat er die Liste gezeigt, steht dort schon alles.
     if (ran.includes('"unseen":true')) for (const customer of [/Rebstock/, /Dachlatte/]) assert.match(answer, customer);
   });

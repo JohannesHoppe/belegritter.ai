@@ -214,12 +214,21 @@ test('Benachrichtigungen lassen sich einschalten, erscheinen auf dem Handy und l
   await one.getByTestId('push-off').waitFor();
 
   const devtools = await one.context().newCDPSession(one), origin = new URL(base).origin;
-  const worker = new Promise<string>((resolve) => { devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => { const [found] = registrations; if (found) resolve(found.registrationId); }); });
+  // Bleibt die Meldung aus, sagt erst das, ob der Worker fehlte, sie nicht bekam oder nicht anzeigen durfte.
+  const seen: string[] = [];
+  const worker = new Promise<string>((resolve) => { devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+    seen.push(...registrations.map((r) => `Registrierung ${r.registrationId} ${r.scopeURL}${r.isDeleted ? ' gelöscht' : ''}`));
+    const [found] = registrations; if (found) resolve(found.registrationId);
+  }); });
+  devtools.on('ServiceWorker.workerVersionUpdated', ({ versions }) => { seen.push(...versions.map((v) => `Worker ${v.registrationId} ${v.scriptURL} ${v.runningStatus} ${v.status}`)); });
+  devtools.on('ServiceWorker.workerErrorReported', ({ errorMessage: e }) => { seen.push(`Fehler im Worker ${e.registrationId}: ${e.errorMessage}`); });
   await devtools.send('ServiceWorker.enable');
   await devtools.send('ServiceWorker.deliverPushMessage', { origin, registrationId: await worker, data: 'Ich habe 2 Fragen an dich.' });
+  seen.push(`zugestellt an ${await worker}`);
   const shown = () => one.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title));
   for (let i = 0; i < 50 && (await shown()).length === 0; i++) await one.waitForTimeout(100);
-  assert.deepEqual(await shown(), ['Ich habe 2 Fragen an dich.']);
+  if ((await shown()).length === 0) seen.push(`Erlaubnis: ${await one.evaluate(() => Notification.permission)}`);
+  assert.deepEqual(await shown(), ['Ich habe 2 Fragen an dich.'], seen.join('\n'));
 
   await one.getByTestId('push-off').click();
   await one.getByTestId('push-on').waitFor();

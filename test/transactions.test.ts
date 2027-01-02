@@ -127,7 +127,7 @@ const api = { get: async <T>(path: string) => {
 const line = (id: string, amount: string, more: Partial<Line> = {}): Line => ({ id, date: '12.10.2026', name: 'Turmfunk', purpose: 'Danke', amount: `${amount}\u00a0€`, ...more });
 let chosenReason: string | null = null;
 /** So lange sieht er nach dem Klick nach. Der Klick schickt erst eine Anfrage los, und auf einem vollen Rechner ist sie beim ersten Blick noch unterwegs. */
-const patience = () => (fake.ignoreClick ? 0 : 3000);
+const patience = () => (fake.ignoreClick ? 300 : 3000);
 const set = (f: Fake) => { fake = f; clicks = automated = 0; };
 const user = { kind: 'user', device: 'desktop' } as const;
 /** Ein ganz zugeordneter Umsatz: Unter der Maus führt er zu den Details. Das Fenster lädt die Zuordnungen nach. */

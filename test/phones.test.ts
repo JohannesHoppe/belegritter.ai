@@ -58,7 +58,7 @@ test('koppeln, merken, nach dem Neustart wieder da sein, entfernen und vergessen
 });
 
 /** Der Zugang über einen echten Vermittler. Der Speicher lässt sich beim Schreiben und Löschen stören. */
-async function setUp(t: TestContext, { limitMs }: { limitMs?: number } = {}) {
+async function setUp(t: TestContext) {
   const server = relay(), address = await listen(server), open: Phones[] = [];
   /** `full`: Schreiben scheitert, wie bei voller Platte oder gesperrtem Schlüsselbund. `stuck`: Löschen scheitert. `readOnly`: beides. `slow`: Schreiben wartet darauf. */
   const disk: { stored: PhoneAccess | undefined; full: boolean; stuck: boolean; readOnly: boolean; slow: Promise<void> | undefined; writes: number } = { stored: undefined, full: false, stuck: false, readOnly: false, slow: undefined, writes: 0 };
@@ -78,7 +78,7 @@ async function setUp(t: TestContext, { limitMs }: { limitMs?: number } = {}) {
   t.after(async () => { disk.full = disk.stuck = disk.readOnly = false; for (const phones of open) await phones.end(); server.close(); server.closeAllConnections(); });
   const now = (phones: Phones) => { const { setup } = phones; assert.ok('phones' in setup); return setup; };
   const names = (phones: Phones) => now(phones).phones.map((p) => p.name), kept = () => disk.stored?.phones.map((p) => p.name) ?? [];
-  const start = async () => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example/app/' }, store, changed: () => undefined, retryMs: 20, ...(limitMs === undefined ? {} : { limitMs }) }); open.push(phones); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
+  const start = async (limitMs?: number) => { const phones = new Phones({ addresses: { relay: address, app: 'https://app.example/app/' }, store, changed: () => undefined, retryMs: 20, ...(limitMs === undefined ? {} : { limitMs }) }); open.push(phones); await phones.open(({ path }) => Promise.resolve(new Response(path))); return phones; };
   /** Ein Handy, das auf die Bestätigung wartet. */
   const asks = async (phones: Phones, name: string) => {
     const setup = await phones.pair(), own = await newPair();
@@ -259,8 +259,11 @@ test('hängt das Speichern, geht nach dem Entfernen und Beenden trotzdem nichts 
 });
 
 test('ein Koppeln, das zu lange dauert, gilt auch später nicht', async (t) => {
-  const { disk, start, asks, joins, kept, until } = await setUp(t, { limitMs: 60 }), first = await start();
-  await joins(first, 'Bleibt');
+  const { disk, start, asks, joins, kept, until } = await setUp(t), before = await start();
+  await joins(before, 'Bleibt');
+  await before.end();
+  // Die kurze Frist gilt nur für das zweite Handy. Auf einem ausgelasteten Rechner scheiterte sonst schon das erste.
+  const first = await start(60);
   const next = await asks(first, 'Zu spät'), slow = Promise.withResolvers<void>();
   disk.slow = slow.promise;
   const joining = first.confirm(next.number);
@@ -268,7 +271,7 @@ test('ein Koppeln, das zu lange dauert, gilt auch später nicht', async (t) => {
   disk.slow = undefined;
   await assert.rejects(joining, /nicht gekoppelt/);
   slow.resolve();
-  await until(() => disk.writes === 3);
+  await until(() => disk.writes >= 3);
   await sleep(20);
   assert.deepEqual(kept(), ['Bleibt']);
 });

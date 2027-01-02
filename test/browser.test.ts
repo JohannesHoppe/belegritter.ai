@@ -12,6 +12,8 @@ import { Live } from '../src/server/live.ts';
 import { listen } from './fixtures/phonePages.ts';
 import { testFolder } from './fixtures/testFolder.ts';
 
+type OpenBrowser = Awaited<ReturnType<typeof openBrowser>>;
+
 /** `test/e2e/fenster.e2e.ts` führt dieselben Prüfungen mit dem Lexware-Bereich der Anwendung aus. Dort gibt es weder ein fremdes Programm noch einen Port. */
 const inShell = process.env['BELEGRITTER_IN_HUELLE'] === '1', onlyChrome = { skip: inShell };
 
@@ -24,14 +26,11 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
     res.end(`<h1>${loggedIn ? 'Angemeldet' : 'Abgemeldet'}</h1>`);
   });
   const url = await listen(server);
-  const dir = await testFolder(t, () => { server.close(); });
+  const opened: OpenBrowser[] = [];
+  // Läuft auch, wenn eine Prüfung fehlschlägt. Ein offener Browser hielte sonst den ganzen Testlauf fest, und sein Ordner ließe sich nicht löschen.
+  const dir = await testFolder(t, async () => { server.close(); for (const browser of opened) await browser.close(); });
   const settings = { visible: false, profileDir: join(dir, 'profil') };
-  const open = async () => {
-    const browser = await openBrowser(settings);
-    // Läuft auch, wenn eine Prüfung fehlschlägt. Ein offener Browser hielte sonst den ganzen Testlauf fest.
-    t.after(() => browser.close());
-    return browser;
-  };
+  const open = async () => { const browser = await openBrowser(settings); opened.push(browser); return browser; };
 
   const first = await open();
   const page = await first.context.newPage();
@@ -63,13 +62,14 @@ test('die Sitzung bleibt nach dem Schließen im eigenen Profil erhalten', async 
 test('offene Eingaben halten ihn nicht auf, weder beim Weitergehen noch beim Schließen', { timeout: 60_000 }, async (t) => {
   const server = createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end('<input><script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = "x"; });</script>'); });
   const url = await listen(server);
+  let browser: OpenBrowser | undefined;
   const dir = await testFolder(t, async () => {
     server.close();
     // Scheitert der Test, darf kein Fenster stehen bleiben, das sich nicht schließen lässt.
-    for (const open of browser.context.pages()) await open.evaluate(() => { addEventListener('beforeunload', (e) => { e.stopImmediatePropagation(); }, true); }).catch(() => {});
-    await browser.close();
+    for (const open of browser?.context.pages() ?? []) await open.evaluate(() => { addEventListener('beforeunload', (e) => { e.stopImmediatePropagation(); }, true); }).catch(() => {});
+    await browser?.close();
   });
-  const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
+  browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') });
   const page = browser.context.pages()[0]!;
   const type = async () => { await page.goto(url); await page.locator('input').click(); await page.keyboard.type('offen'); };
   await type();
@@ -82,13 +82,15 @@ test('offene Eingaben halten ihn nicht auf, weder beim Weitergehen noch beim Sch
 test('belegt ein anderes Programm den Port, bevor Chrome startet, findet er sein Fenster trotzdem', { ...onlyChrome, timeout: 60_000 }, async (t) => {
   const taken = createServer((_, res) => { res.end('{}'); });
   await listen(taken);
-  const dir = await testFolder(t, async () => { await browser.close(); taken.close(); });
-  const browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') }, async () => (taken.address() as AddressInfo).port);
+  let browser: OpenBrowser | undefined;
+  const dir = await testFolder(t, async () => { taken.close(); await browser?.close(); });
+  browser = await openBrowser({ visible: false, profileDir: join(dir, 'profil') }, async () => (taken.address() as AddressInfo).port);
   assert.equal(await (await browser.context.newPage()).evaluate(() => 1 + 1), 2);
 });
 
 test('stürzt Chrome beim Start ab, versucht er es genau einmal neu, sonst sagt er gleich Bescheid', { skip: inShell || process.platform === 'win32' }, async (t) => {
-  const dir = await testFolder(t);
+  let last: OpenBrowser | undefined;
+  const dir = await testFolder(t, () => last?.close());
   const starts = async () => (await readFile(join(dir, 'starts'), 'utf8')).trim().split('\n').length, settings = { visible: false, profileDir: join(dir, 'profil') };
   for (const [end, expected] of [['kill -ABRT $$', 2], ['exit 0', 1]] as const) {
     await rm(join(dir, 'starts'), { force: true });
@@ -100,15 +102,15 @@ test('stürzt Chrome beim Start ab, versucht er es genau einmal neu, sonst sagt 
   const real = browserPaths().find((p) => existsSync(p));
   assert.ok(real);
   await writeFile(join(dir, 'chrome'), `#!/bin/sh\nif [ ! -f "${join(dir, 'abgestuerzt')}" ]; then touch "${join(dir, 'abgestuerzt')}"; kill -ABRT $$; fi\nexec "${real}" "$@"\n`, { mode: 0o700 });
-  const browser = await openBrowser(settings, undefined, [join(dir, 'chrome')]);
-  t.after(() => browser.close());
-  assert.equal(browser.found, false);
+  last = await openBrowser(settings, undefined, [join(dir, 'chrome')]);
+  assert.equal(last.found, false);
 });
 
 test('ein Profilordner, den es schon gibt, und die Adresse des Fensters gehören danach nur dem Nutzer', { skip: inShell || process.platform === 'win32' }, async (t) => {
-  const dir = await testFolder(t, async () => { await browser.close(); }), profileDir = join(dir, 'profil');
+  let browser: OpenBrowser | undefined;
+  const dir = await testFolder(t, () => browser?.close()), profileDir = join(dir, 'profil');
   await mkdir(profileDir, { mode: 0o755 });
-  const browser = await openBrowser({ visible: false, profileDir });
+  browser = await openBrowser({ visible: false, profileDir });
   const mode = async (path: string) => (await stat(path)).mode & 0o777;
   assert.deepEqual([await mode(profileDir), await mode(join(profileDir, 'belegritter-fenster'))], [0o700, 0o600]);
 });

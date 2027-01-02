@@ -35,12 +35,14 @@ export async function openRealWorkbench(api: PublicApi, logbook: Logbook, lines:
       assert.equal(outcome, 'done', detail);
     } catch (error) { await close(); throw error; }
   }
-  permissions.set((await api.get<{ organizationId: string }>('/profile')).organizationId, true);
-  const workbench = new Workbench({
-    ...extra, live: new Live(), api, inbox: '', rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook, permissions, today: () => '2026-12-25', page: async () => page,
-    readFile: () => Promise.reject(new Error('Hier wird nichts gelesen.')), adaptTexts: async () => ({ left: [] }), checkReading: () => {}, loadReading: async () => {},
-  });
-  await workbench.start();
-  if (lines.length > 0) await workbench.begin({ job: 'readTransactions' });
-  return { page, workbench, close };
+  try {
+    permissions.set((await api.get<{ organizationId: string }>('/profile')).organizationId, true);
+    const workbench = new Workbench({
+      ...extra, live: new Live(), api, inbox: '', rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook, permissions, today: () => '2026-12-25', page: async () => page,
+      readFile: () => Promise.reject(new Error('Hier wird nichts gelesen.')), adaptTexts: async () => ({ left: [] }), checkReading: () => {}, loadReading: async () => {},
+    });
+    await workbench.start();
+    if (lines.length > 0) { const { ok, text } = await workbench.begin({ job: 'readTransactions' }); assert.ok(ok, text); }
+    return { page, workbench, close };
+  } catch (error) { await close(); throw error; }
 }
