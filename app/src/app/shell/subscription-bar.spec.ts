@@ -25,6 +25,8 @@ describe('Testzeit und Abo', () => {
     expect(find('job-checkSubscription')).toBeNull();
     const link = get('subscription-month');
     expect(link.getAttribute('href')).toBe(info.month);
+    expect(link.textContent).toContain('zzgl. USt.');
+    expect(get('subscription-year').textContent).toContain('zzgl. USt.');
     expect(get('subscription-year').getAttribute('href')).toBe(info.year);
     link.addEventListener('click', (event) => event.preventDefault());
     link.click();

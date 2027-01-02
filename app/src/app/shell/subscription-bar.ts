@@ -34,8 +34,8 @@ export class SubscriptionBar {
   readonly info = input.required<NonNullable<Overview['subscription']>>();
 
   readonly offers = computed(() => [
-    { id: 'month', url: this.info().month, text: '9 € im Monat' },
-    { id: 'year', url: this.info().year, text: '90 € im Jahr' },
+    { id: 'month', url: this.info().month, text: '9 € im Monat zzgl. USt.' },
+    { id: 'year', url: this.info().year, text: '90 € im Jahr zzgl. USt.' },
   ]);
 
   /** Der Link öffnet die Bezahlseite. Ab jetzt lohnt es sich nachzufragen, ob bezahlt ist. */
