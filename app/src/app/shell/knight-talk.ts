@@ -1,4 +1,13 @@
-import { DOCUMENT, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  DOCUMENT,
+  Injectable,
+  InjectionToken,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -9,10 +18,14 @@ import { readStored, writeStored } from '../shared/device-storage';
 import { UiToast } from '../ui/toast/ui-toast';
 import { ShellState } from './shell-state';
 
-/** Bereiche mit einem Film unter `public/clips/`. Sie heißen wie ihre Adresse, die Startseite heißt `gespraech`. */
-const CLIPS = new Set(['gespraech']);
+/** Filme unter `public/clips/`. Die zu einem Bereich heißen wie seine Adresse, der zur Startseite heißt `gespraech`. Dazu kommen die Glücksmomente `erster-beleg` und `alles-erledigt`. */
+export const CLIPS = new InjectionToken<ReadonlySet<string>>('Filme des Belegritters', {
+  providedIn: 'root',
+  factory: () => new Set(['gespraech']),
+});
+type Moment = 'erster-beleg' | 'alles-erledigt';
 
-/** Wann der Belegritter einen Bereich erklärt: beim ersten Öffnen von selbst, danach nur auf Wunsch. Er meldet sich nie, während etwas läuft oder ein Fehler zu lesen ist. */
+/** Wann der Belegritter einen Bereich erklärt: beim ersten Öffnen von selbst, danach nur auf Wunsch. Dazu freut er sich je einmal über den ersten gebuchten Beleg und darüber, dass nichts mehr offen ist. Er meldet sich nie, während etwas läuft oder ein Fehler zu lesen ist. */
 @Injectable({ providedIn: 'root' })
 export class KnightTalk {
   private readonly router = inject(Router);
@@ -22,6 +35,7 @@ export class KnightTalk {
   private readonly shell = inject(ShellState);
   private readonly document = inject(DOCUMENT);
   private readonly onPhone = inject(ON_PHONE);
+  private readonly clips = inject(CLIPS);
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -34,7 +48,7 @@ export class KnightTalk {
   readonly area = computed(() => {
     const name = this.url()?.split(/[?#]/)[0]?.slice(1);
     const area = name === '' ? 'gespraech' : name;
-    return area && !this.onPhone && CLIPS.has(area) ? area : null;
+    return area && !this.onPhone && this.clips.has(area) ? area : null;
   });
   private readonly calm = computed(
     () =>
@@ -53,13 +67,40 @@ export class KnightTalk {
   /** Ob er sich von selbst meldet. */
   readonly byItself = signal(readStored('knightQuiet') !== '1');
 
+  /** Ein Glücksmoment, der auf Ruhe wartet: Beim Buchen läuft meist noch etwas. */
+  private readonly moment = signal<Moment | null>(null);
+  private before: { stage: string; booked: number; open: number } | undefined;
+
   constructor() {
+    effect(() => {
+      const now = this.books.overview.value();
+      if (!now) return;
+      const before = this.before;
+      const open = this.books.openCount();
+      this.before = { stage: now.stage, booked: now.done.receipts, open };
+      // Beim Wechsel zwischen Übungsbetrieb und eigener Buchhaltung ist nichts geschehen.
+      if (before?.stage !== now.stage) {
+        this.moment.set(null);
+        return;
+      }
+      if (open > 0 && untracked(this.moment) === 'alles-erledigt') this.moment.set(null);
+      if (before.booked === 0 && now.done.receipts > 0) this.moment.set('erster-beleg');
+      // Bevor er die Umsätze gelesen hat, sagt eine 0 nichts.
+      else if (before.open > 0 && open === 0 && now.transactionsRead)
+        this.moment.set('alles-erledigt');
+    });
     effect(() => {
       const area = this.area();
       const calm = this.calm();
+      const moment = this.moment();
       untracked(() => {
-        if (!calm || this.shown() !== area) this.shown.set(null);
-        if (area && calm && this.mayBegin(area)) this.begin(area);
+        const shown = this.shown();
+        if (!calm || (shown !== area && !this.isMoment(shown))) this.shown.set(null);
+        if (!calm) return;
+        if (moment) {
+          this.moment.set(null);
+          if (!this.onPhone && this.clips.has(moment) && this.mayBegin(moment)) this.begin(moment);
+        } else if (area && !this.shown() && this.mayBegin(area)) this.begin(area);
       });
     });
   }
@@ -87,15 +128,19 @@ export class KnightTalk {
     writeStored('knightSound', on ? '1' : null);
   }
 
-  private begin(area: string): void {
-    writeStored(`knightSeen.${area}`, '1');
-    this.shown.set(area);
+  private isMoment(clip: string | null): boolean {
+    return clip === 'erster-beleg' || clip === 'alles-erledigt';
   }
 
-  private mayBegin(area: string): boolean {
+  private begin(clip: string): void {
+    writeStored(`knightSeen.${clip}`, '1');
+    this.shown.set(clip);
+  }
+
+  private mayBegin(clip: string): boolean {
     return (
       this.byItself() &&
-      readStored(`knightSeen.${area}`) === null &&
+      readStored(`knightSeen.${clip}`) === null &&
       !this.document.querySelector('[role="alert"]') &&
       !this.document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     );

@@ -2,10 +2,10 @@ import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RUNNING, connect, find, get, mount, settle } from '../testing';
+import { RUNNING, connect, find, get, mount, overviewOf, settle } from '../testing';
 import { UiToast } from '../ui/toast/ui-toast';
 import { KnightClip } from './knight-clip';
-import { KnightTalk } from './knight-talk';
+import { CLIPS, KnightTalk } from './knight-talk';
 
 @Component({
   imports: [KnightClip],
@@ -104,6 +104,50 @@ describe('Der Belegritter erklärt einen Bereich', () => {
     await click('knight-quiet');
     expect(find('knight-line')).toBeNull();
     expect(localStorage.getItem('knightQuiet')).toBe('1');
+  });
+
+  it('freut sich einmal über den ersten gebuchten Beleg, sobald nichts mehr läuft', async () => {
+    TestBed.overrideProvider(CLIPS, { useValue: new Set(['erster-beleg']) });
+    const { serve, events, fixture, click } = await open('/regeln');
+    const booked = (receipts: number) => {
+      serve('overview', { ...overviewOf('work', 0), done: { receipts, transactions: 0 } });
+    };
+    events.activity({ running: RUNNING });
+    booked(1);
+    await settle(fixture);
+    expect(find('knight-line')).toBeNull();
+    events.activity({});
+    await settle(fixture);
+    expect(ready).toEqual([true, expect.stringMatching(/clips\/erster-beleg\.mp4$/)]);
+
+    await click('knight-close');
+    booked(0);
+    await settle(fixture);
+    booked(1);
+    await settle(fixture);
+    expect(find('knight-line')).toBeNull();
+  });
+
+  it('freut sich, wenn nichts mehr offen ist, aber nicht beim Wechsel in die eigene Buchhaltung', async () => {
+    TestBed.overrideProvider(CLIPS, { useValue: new Set(['alles-erledigt']) });
+    const { serve, fixture } = await open('/regeln');
+    const left = async (
+      stage: 'work' | 'practice',
+      transactions: number,
+      transactionsRead = true,
+    ) => {
+      const open = { receipts: 0, questions: 0, transactions, left: 0 };
+      serve('overview', { ...overviewOf(stage, 0), open, transactionsRead });
+      await settle(fixture);
+    };
+    await left('practice', 0);
+    expect(find('knight-line')).toBeNull();
+    await left('practice', 1);
+    await left('practice', 0, false);
+    expect(find('knight-line')).toBeNull();
+    await left('practice', 1);
+    await left('practice', 0);
+    expect(ready).toEqual([true, expect.stringMatching(/clips\/alles-erledigt\.mp4$/)]);
   });
 
   it('nicht am Handy', async () => {
