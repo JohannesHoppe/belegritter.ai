@@ -7,7 +7,7 @@ import { otherTax } from './rebook.ts';
 import { collectiveContact, isExpense, settledStates, type Entry } from '../core/books.ts';
 import { companyKey, isPrivate, similarCompany } from '../core/rules.ts';
 import { readText } from '../core/readText.ts';
-import { AlreadyBooked, bookVoucher, NotBooked, readState, resolveOpen, stillUnclear, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
+import { AlreadyBooked, bookVoucher, isPayment, NotBooked, readState, resolveOpen, stillUnclear, type Booked as Booking, paymentUnclear } from '../lexware/bookVoucher.ts';
 import { isStop, LexwareError, type PublicApi } from '../lexware/publicApi.ts';
 import { categoryNames, readEntries } from '../lexware/readBooks.ts';
 import type { Logbook, LogEntry, VoucherState } from '../storage/logbook.ts';
@@ -52,7 +52,8 @@ export async function processReceipts(flow: Flow, { write, only, report = () => 
   }
   // Sonst würde die Kopie eines Belegs gebucht, zu dem noch eine Frage offen ist, und nach dem Ja stünde er zweimal in den Büchern.
   for (const receipt of questions.unsettled()) if (unchecked.has(receipt.id)) history.add({ ...receipt, ibans: [] }, []);
-  const waiting = [...unchecked.values()].filter((e) => (!only || only.has(e.id)) && !(write && paymentUnclear(logbook, e.id)));
+  const unclear = new Set(write ? logbook.unresolved().filter(isPayment).map((e) => e.voucherId) : []);
+  const waiting = [...unchecked.values()].filter((e) => (!only || only.has(e.id)) && !unclear.has(e.id));
   // Was der Nutzer inzwischen selbst in Lexware erledigt hat, braucht keine Antwort mehr.
   if (write) for (const q of questions.open()) if (q.decision.corrects === undefined && !entries.some((e) => e.id === q.receipt.id && pending.includes(e.status))) questions.drop(q.receipt.id);
 

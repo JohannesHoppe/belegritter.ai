@@ -108,6 +108,9 @@ export const logMigrations = [`
   ${appendOnly('results', ['id'], 'Logbucheinträge')}
   CREATE TRIGGER results_final BEFORE INSERT ON results
   WHEN EXISTS (SELECT 1 FROM results WHERE intent_id = NEW.intent_id AND outcome <> 'unclear') BEGIN SELECT RAISE(ABORT, 'Das Ergebnis steht schon fest'); END;
+`, `
+  -- Ohne ihn sucht SQLite das letzte Ergebnis je Eintrag in der ganzen Tabelle, und bei tausenden Einträgen steht der Server so lange still.
+  CREATE INDEX results_of_intent ON results (intent_id);
 `];
 
 const select = `

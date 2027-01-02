@@ -19,7 +19,7 @@ const sums = {
     '02f69c3e690f649c', '100eb27ca8ed0bca', '0d6d350664e99e5e', '33ac1bf839c98816',
   ],
   log: [
-    'ba9c1dbbd1f039a2',
+    'ba9c1dbbd1f039a2', '03bd0b308d1850eb',
   ],
 };
 
