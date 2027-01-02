@@ -130,6 +130,14 @@ test('ein zu langes Gespräch versucht er einmal ohne den Anfang, aber nicht, we
   sizes.length = 0;
   await assert.rejects(model([2])(turn('', { before })), TooLong);
   assert.equal(sizes.length, 2);
+  // Ohne Frage des Nutzers genügt zur Not das neue Ergebnis allein.
+  const arrived = [{ text: '3 Belege gebucht', waiting: false }];
+  sizes.length = 0;
+  assert.equal(await model([1, 2])(turn('', { before: [...before, { by: 'user', text: '(Hinweis)' }], passing: 1, arrived })), 'Fertig.');
+  assert.deepEqual(sizes.length, 3);
+  assert.ok(sizes[2]! < sizes[1]!);
+  sizes.length = 0;
+  await assert.rejects(model([1, 2])(turn('', { before: [...before, { by: 'user', text: 'Und jetzt?' }] })), TooLong);
 });
 
 /** Antwortet der Reihe nach und merkt sich, was es zu lesen bekam. */
@@ -275,6 +283,21 @@ test('was im Hintergrund fertig wurde, steht ohne eigenen Schritt als Ergebnis e
   assert.doesNotMatch(seen[0]!, /steht schon genau so/, 'ohne Nachricht im Gespräch hat der Nutzer es nicht gelesen');
   assert.deepEqual(kept.at(-1)!.map((m) => m.role), ['assistant', 'tool'], 'auch später weiß er es noch');
   assert.match(JSON.stringify(kept.at(-1)), /Zita Amboss/);
+});
+
+test('ein neues Ergebnis ist schon mit dem ersten Werkzeugaufruf gespeichert, falls der Nutzer dann anhält', async () => {
+  const kept: Steps[] = [], { assistant } = played([{ tool: 'kategorien', input: {} }, 'Fertig.']);
+  let before = '';
+  await assistant(turn('(Hinweis)', { arrived: [{ text: 'mehrere passen', waiting: false }], keep: (steps) => kept.push(steps), categories: async () => { before = JSON.stringify(kept); return []; } }));
+  assert.match(before, /mehrere passen/);
+});
+
+test('wartet der Nutzer auf eine Antwort, genügt Schweigen nicht, und das Wort dafür liest er nie', async () => {
+  const again = played(['NICHTS', 'Die Frage steht schon oben.']);
+  assert.equal(await again.assistant(turn('Buch alles', { due: () => true })), 'Die Frage steht schon oben.');
+  assert.doesNotMatch(await played(['NICHTS', 'NICHTS.']).assistant(turn('Buch alles', { due: () => true })), /NICHTS/);
+  const quiet = played(['NICHTS']);
+  assert.deepEqual([await quiet.assistant(turn('(Hinweis)', { due: () => false })), quiet.seen.length], ['NICHTS', 1]);
 });
 
 test('antwortet das Modell nicht, gilt das Ergebnis als nicht angekommen', async () => {

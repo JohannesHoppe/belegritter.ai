@@ -29,6 +29,8 @@ export interface Turn extends Reach {
   keep?: (steps: Steps) => void;
   /** Was der Nutzer geschrieben hat, seit der Assistent zuletzt gelesen hat. Jeden Satz gibt es genau einmal. */
   overheard?: () => string[];
+  /** Der Nutzer wartet auf eine Antwort, und gezeigt ist ihm noch nichts. Dann gilt Schweigen nicht. */
+  due?: () => boolean;
   aliases: Aliases;
   /** Lernt die Namen neu. Nach jedem Werkzeug nötig: Es kann gerade erst Umsätze oder Belege mit neuen Namen geholt haben. */
   relearn: () => Promise<void>;
@@ -158,7 +160,7 @@ function everyText(value: unknown, change: (text: string) => string): unknown {
 
 /** Führt ein Gespräch über mehrere Schritte. Was etwas ändert, wartet auf ein Ja: Darüber entscheidet der Code und nie das Modell. */
 export function assistantWith(model: Exclude<LanguageModel, string>, own: () => string | undefined = () => undefined, fewTools = false): Assistant {
-  return async ({ before, passing = 0, arrived = [], received, aliases, relearn, signal, keep, overheard, ...reach }) => {
+  return async ({ before, passing = 0, arrived = [], received, aliases, relearn, signal, keep, overheard, due, ...reach }) => {
     const hide = (text: string) => aliases.hide(text);
     // Ohne die neuen Namen geht kein Ergebnis hinaus.
     const relearned = () => relearn().then(() => true, () => false), unseen = { fehler: 'Das Werkzeug ist gelaufen, sein Ergebnis kannst du aber gerade nicht sehen. Ruf es nicht noch einmal auf. Sag dem Nutzer, dass Lexware gerade nicht richtig antwortet und er gleich noch einmal fragen soll.' };
@@ -177,7 +179,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     const inTurn = <T>(work: () => Promise<T>): Promise<T> => { const mine = line.then(work); line = mine.catch(() => undefined); return mine; };
     const told = (shown: Shown[], offer = false) => {
       waiting ||= shown.some((s) => s.waiting);
-      return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen${s.lacks || s.failed || s.unseen ? '' : ', der Nutzer sieht alle'}.` } : {}), ...(s.waiting && offer ? { stand: 'steht als dein Vorschlag mit Knöpfen unter deiner Antwort. Die Antwort selbst fehlt noch: Beantworte jetzt, was der Nutzer wissen wollte, und sag, warum du das vorschlägst, in höchstens drei Sätzen. Stell darin keine Frage und wiederhole die Karte nicht' } : s.waiting ? { stand: 'wartet auf das Ja des Nutzers. Er liest die Frage samt Zeilen und Knöpfen selbst, fass sie nicht zusammen. Hat er etwas gefragt, beantworte es jetzt in Worten, denn in der Karte steht keine Antwort. Sonst antworte nur: NICHTS, außer es fehlt etwas Wichtiges darin' } : s.failed ? { stand: 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.unseen ? { stand: 'nur für dich nachgesehen, sag dem Nutzer das Wichtige daraus' } : s.later ? { stand: 'läuft im Hintergrund' } : s.id !== undefined ? { stand: 'steht schon genau so im Gespräch, sag es nicht noch einmal' } : {}) })) };
+      return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen${s.lacks || s.failed || s.unseen ? '' : ', der Nutzer sieht alle'}.` } : {}), ...(s.waiting && offer ? { stand: 'steht als dein Vorschlag mit Knöpfen unter deiner Antwort. Die Antwort selbst fehlt noch: Beantworte jetzt, was der Nutzer wissen wollte, und sag, warum du das vorschlägst, in höchstens drei Sätzen. Stell darin keine Frage und wiederhole die Karte nicht' } : s.waiting ? { stand: 'wartet auf das Ja des Nutzers. Er liest die Frage samt Zeilen und Knöpfen selbst, fass sie nicht zusammen. Hat er etwas gefragt, beantworte es jetzt in Worten, denn in der Karte steht keine Antwort. Sonst antworte nur: NICHTS, außer es fehlt etwas Wichtiges darin' } : s.failed ? { stand: s.told ? 'gescheitert, das steht schon so im Gespräch' : 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.unseen ? { stand: 'nur für dich nachgesehen, sag dem Nutzer das Wichtige daraus' } : s.later ? { stand: 'läuft im Hintergrund' } : s.id !== undefined ? { stand: 'steht schon genau so im Gespräch, sag es nicht noch einmal' } : {}) })) };
     };
     /** Steht im Gespräch, was er nicht vorschlagen soll, erinnert ihn jedes Ergebnis daran. */
     const reminder = () => { const off = reach.mutes?.list() ?? []; return off.length > 0 ? { wichtig: muteOrder(off) } : undefined; };
@@ -219,7 +221,8 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       return [{ role: 'assistant', content: [{ type: 'tool-call', ...call, input: {} }] }, { role: 'tool', content: [{ type: 'tool-result', ...call, output: { type: 'json', value: everyText(important ? { ergebnis: answer, ...important } : answer, hide) as JSONValue } }] }];
     })();
     let missing = arrived.length > 0;
-    const receive = () => { if (missing) { missing = false; received?.(); } };
+    /** Gleich gespeichert: Hält der Nutzer vor dem nächsten Schritt an, wüsste sonst niemand mehr davon. */
+    const receive = () => { if (missing) { missing = false; received?.(); keepSoFar([]); } };
     const forgets = model.provider.startsWith('anthropic'), from = before.length - passing, lasting = conversation(before.slice(0, from), hide, forgets);
     // Die neuen Ergebnisse stehen vor dem Hinweis dazu. So gehören sie für jeden Anbieter zu einem abgeschlossenen Schritt.
     const onlyNow = [...(handed.length > 0 && lasting.at(-1)?.role !== 'user' ? [onward] : []), ...handed, ...conversation(before.slice(from), hide, forgets)];
@@ -261,12 +264,18 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       talk = shorter;
       stays = newer.length;
       // Gelesen ist ein Zuruf schon, noch einmal kommt er nicht.
-      return think([...shorter, ...asUser(called)]);
+      return think([...shorter, ...asUser(called)]).catch((again: unknown) => {
+        // Hat der Nutzer nichts gefragt, genügt zur Not das neue Ergebnis allein. Sonst ginge es verloren.
+        if (!(again instanceof TooLong) || used || onlyNow.length === 0 || newer.length === 0 || lasting.at(-1)?.role === 'user') throw again;
+        talk = onlyNow;
+        stays = 0;
+        return think([...onlyNow, ...asUser(called)]);
+      });
     });
     if (!attempt) return reason;
     let result = attempt;
     // Manche Modelle hören mitten im Satz oder ganz ohne Antwort auf. Einmal macht er dann von selbst weiter, mit allem, was er schon weiß. Zwei halbe Antworten passen selten aneinander, deshalb schreibt er sie neu.
-    const cut = result.finishReason === 'length', silent = result.text.trim() === '' && result.finishReason !== 'tool-calls';
+    const cut = result.finishReason === 'length', mute = (text: string) => text.trim() === '' || (/^\W*NICHTS\W*$/.test(text) && due?.() === true), silent = mute(result.text) && result.finishReason !== 'tool-calls';
     if (!waiting && (cut || silent)) {
       // Zurufe stehen jetzt an anderer Stelle als eben.
       earlier = stepsOf(result.responseMessages);
@@ -280,6 +289,6 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     // Bricht das Modell ab, sieht der halbe Text sonst wie eine fertige Antwort aus.
     if (result.finishReason === 'length') return `${text ? `${text} …\n\n` : ''}Hier ist mir die Antwort abgeschnitten worden. Soll ich weitermachen?`;
     if (result.finishReason === 'tool-calls') return `${text ? `${text}\n\n` : ''}Das sind viele Schritte auf einmal, deshalb halte ich hier kurz an. Was ich schon erledigt habe, bleibt. Soll ich weitermachen?`;
-    return text || 'Ich bin damit nicht fertig geworden. Sag mir bitte in kleineren Schritten, was ich tun soll.';
+    return !mute(text) ? text : 'Ich bin damit nicht fertig geworden. Sag mir bitte in kleineren Schritten, was ich tun soll.';
   };
 }

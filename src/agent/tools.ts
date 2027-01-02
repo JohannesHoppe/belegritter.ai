@@ -30,7 +30,7 @@ export type Said = { by: 'user' | 'ritter' | 'program'; text: string }[];
 /** Warum ein Auftrag so nicht geht: Nichts passt, mehreres passt, oder eine Angabe fehlt. */
 export type Lacks = 'none' | 'several' | 'missing' | 'practice';
 /** Was ein Auftrag im Gespräch gezeigt hat. */
-export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer nichts gesehen hat. */ id?: number; text: string; items?: string[]; /** Die Frage wartet auf ein Ja des Nutzers. */ waiting: boolean; /** Das hat nur der Assistent erfahren, nicht der Nutzer. */ failed?: true; /** Eine Auskunft, die er nur für sich geholt hat. */ unseen?: true; /** Auch das hat nur der Assistent erfahren. */ lacks?: Lacks; /** Das Ergebnis kommt später. */ later?: true }
+export interface Shown { /** Die Nachricht im Gespräch. Fehlt, wenn der Nutzer nichts gesehen hat. */ id?: number; text: string; items?: string[]; /** Die Frage wartet auf ein Ja des Nutzers. */ waiting: boolean; /** Das hat nur der Assistent erfahren, nicht der Nutzer. */ failed?: true; /** Der Fehler steht nach einem Ja schon im Wortlaut im Gespräch. */ told?: true; /** Eine Auskunft, die er nur für sich geholt hat. */ unseen?: true; /** Auch das hat nur der Assistent erfahren. */ lacks?: Lacks; /** Das Ergebnis kommt später. */ later?: true }
 /** Etwas, das läuft, ansteht oder auf ein Ja wartet. */
 export interface OpenWork { id: string; text: string; state: string }
 /** Ein Beleg, bei dem sich Belegritter nicht sicher ist. */

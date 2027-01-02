@@ -992,6 +992,53 @@ test('steht alles Nötige schon im Ergebnis, sagt der Assistent nichts dazu', as
   assert.match(last().text, /Fertig\. 2 Belege angesehen/);
 });
 
+test('scheitert etwas im Hintergrund, erfährt es der Nutzer auch dann, wenn der Assistent schweigt', async (t) => {
+  let calls = 0;
+  const { say, chat, finish } = setUp(t, { outcome: { ok: false, stopped: false, text: 'Nach 3 von 8 Belegen antwortet Lexware nicht mehr.', problems: [] }, assistant: async ({ run, received }) => { received?.(); if (++calls > 1) return 'NICHTS'; await run({ command: 'checkBooks', said: '', unseen: true }, 'Bestand prüfen'); return 'Läuft.'; } });
+  await say('Prüf meinen Bestand');
+  await finish();
+  await chat.settled();
+  assert.equal(chat.page().messages.filter((m) => /3 von 8/.test(m.text)).length, 1);
+});
+
+test('schreibt der Nutzer, während etwas fertig wird, bekommt der Assistent beides und darf nicht schweigen', async (t) => {
+  const got: { arrived: number; due: boolean; hint: string }[] = [];
+  const { say, chat, finish } = setUp(t, { assistant: async ({ run, arrived = [], received, due, before }) => {
+    received?.();
+    got.push({ arrived: arrived.length, due: due!(), hint: before.map((b) => ('text' in b ? b.text : '')).join('\n') });
+    if (got.length === 1) { await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen'); return 'Läuft.'; }
+    return 'Die Miete ist gebucht.';
+  } });
+  await say('Prüf meinen Bestand');
+  const done = finish();
+  chat.say('Ist die Miete schon gebucht?');
+  await done;
+  await chat.settled();
+  await chat.settled();
+  const withResult = got.filter((g) => g.arrived > 0);
+  assert.deepEqual(withResult.map((g) => g.arrived), [1], 'genau einmal');
+  if (withResult[0]!.due) assert.match(withResult[0]!.hint, /Antworte ihm darauf/);
+  else assert.match(withResult[0]!.hint, /antworte nur: NICHTS/);
+  assert.ok(got.some((g) => g.due && /Miete/.test(g.hint)));
+});
+
+test('schweigt der Assistent zweimal nacheinander, weiß er danach noch, was er in beiden Runden nachsah', async (t) => {
+  let calls = 0, seen = '';
+  const ask = (name: string) => ({ command: 'addContact', said: '', facts: {}, name, role: 'customer' }) as const;
+  const { say, chat } = setUp(t, { assistant: async ({ run, keep, before }) => {
+    seen = JSON.stringify(before);
+    if (++calls === 1) { await run(ask('Mühle Grünwald'), 'Kunde'); await run(ask('Ziegelei Torhaus'), 'Kunde'); return 'NICHTS'; }
+    if (calls > 3) return 'Gern.';
+    keep?.([{ role: 'assistant', content: `Schritt ${calls}` }]);
+    return 'NICHTS';
+  } });
+  await say('Leg beide an');
+  for (const { id } of chat.page().waiting) { await chat.answer(id, false); await chat.settled(); }
+  assert.doesNotMatch(chat.page().messages.map((m) => m.text).join(), /NICHTS/);
+  await say('Danke');
+  assert.match(seen, /Schritt 2.*Schritt 3/);
+});
+
 test('ein kurzer Auftrag kommt ohne Ankündigung zurück', async (t) => {
   const seen: Shown[] = [];
   const { chat, finish, last } = setUp(t, { patienceMs: 5000, assistant: async ({ run }) => { seen.push(...await run({ command: 'checkBooks', said: '' }, 'Bestand prüfen')); return 'Alles gut.'; } });
