@@ -253,8 +253,16 @@ export function decide(receipt: Receipt, { rules, booked, today, taxFree }: Cont
   return { action: questions.length === 0 && complete ? 'book' : 'ask', shares, ...(contact !== undefined ? { contact } : {}), ...(due ? { due } : {}), questions };
 }
 
-/** Essen, Getränke, Tabak und Lesestoff. Wörter wie „Kaffeemaschine“ oder „Brötchentüten“ zählen nicht. */
-const treat = /(?<!\p{L})(kaffee|cappuccino|espresso|latte|tee|cola|limo|limonade|bier|wein|sekt|energydrink|eis|snacks?|suessigkeiten|schokolade|schokoriegel|kaugummi|zigaretten|tabak|zeitschrift(en)?|zeitung(en)?|illustrierte)(?!\p{L})|(broetchen|croissants?|sandwich(es)?|breze[ln]?)(?!\p{L})/u;
+/** Essen, Getränke, Tabak, Süßes, Lesestoff und Lose, auch unter bekannten Namen. Wörter wie „Kaffeemaschine“, „Brötchentüten“ oder „Türriegel“ zählen nicht. */
+const treatWords = [
+  // Nur als eigenes Wort, denn am Ende anderer Wörter heißt es oft etwas anderes: „Kreis“, „Platine“.
+  /cappuccino|espresso|latte|tee|eistee|cola|limo|eis|sekt|wein|energy[ -]?drinks?|red bull|snacks?|suessigkeiten|suesswaren|chips|erdnuesse|lakritz|pommes|lotto|rubbellose?|zeitschrift(?:en)?|zeitung(?:en)?|illustrierte/,
+  /haribo|milka|snickers|twix|bounty|kitkat|nutella|pringles|ritter sport|kinder riegel|marlboro|fanta|sprite|capri[ -]?sun/,
+  // Auch am Ende zusammengesetzter Wörter: „Vollmilchschokolade“, „Apfelschorle“, „Drehtabak“.
+  /\p{L}*(?:schokolade|kaffee|limonade|schorle|bier|tabak|zigaretten|kaugummis?|fruchtgummis?|gummibaerchen|bonbons?|pralinen?|kekse?|broetchen|croissants?|sandwich(?:es)?|breze[ln]?|burger|pizza|bockwurst|currywurst)/u,
+  /(?:schoko|muesli|protein|nuss)riegel/,
+];
+const treat = new RegExp(`(?<!\\p{L})(?:${treatWords.map((w) => w.source).join('|')})(?!\\p{L})`, 'u');
 const isTreat = (text: string): boolean => treat.test(fold(text));
 /** Hier sind solche Posten Ware, Bewirtung oder Lesestoff für den Betrieb. */
 const treatsBelong = /waren|bewirtung|verpflegung|fruehstueck|lebensmittel|zeitschrift|geschenk|personal|durchlaufend/;

@@ -98,6 +98,9 @@ test('Kaffee und Zeitschrift auf der Tankquittung gehen nicht mit dem Diesel dur
   assert.ok(!reasons({ ...mixed, positions: mixed.positions.map((p, i) => (i === 1 ? { ...p, text: 'Kaffeemaschine' } : p)) }, { rules: [whole] }).includes('private'));
   const goods = { ...whole, category: 'Wareneinkauf' } as Rule;
   assert.ok(!reasons(mixed, { rules: [goods] }).includes('private'), 'ein Imbiss kauft Kaffee als Ware');
+  const asks = (text: string) => reasons({ ...mixed, positions: mixed.positions.map((p, i) => (i === 1 ? { ...p, text } : p)) }, { rules: [whole] }).includes('private');
+  for (const text of ['Schokolade', 'MILKA VOLLMILCHSCHOKOLADE 100G', 'Haribo Goldbären', 'Chips Paprika', 'Apfelschorle 0,5', 'Müsliriegel', 'Red Bull 0,25', 'Bockwurst', 'Käsebrötchen', 'Drehtabak', 'Rubbellos']) assert.ok(asks(text), text);
+  for (const text of ['Super E10', 'Motoröl', 'AdBlue', 'Scheibenreiniger', 'Türriegel', 'Brötchentüten', 'Wagenwäsche', 'Kaffeefilter', 'Kreisverkehr', 'Platine']) assert.ok(!asks(text), text);
 });
 
 test('B4: Dublette an der Nummer oder, ohne Nummer, an Datum und Betrag', () => {
