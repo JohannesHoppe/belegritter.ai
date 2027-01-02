@@ -22,7 +22,19 @@ import { ShellState } from './shell-state';
 /** Filme unter `public/clips/`. Die zu einem Bereich heißen wie seine Adresse, der zur Startseite heißt `gespraech`. Ein Film zu einem Glücksmoment heißt `erster-beleg` oder `alles-erledigt`; fehlt er, geschieht dann nichts. */
 export const CLIPS = new InjectionToken<ReadonlySet<string>>('Filme des Belegritters', {
   providedIn: 'root',
-  factory: () => new Set(['gespraech', 'uebersicht', 'rueckfragen', 'belege', 'regeln']),
+  factory: () =>
+    new Set([
+      'gespraech',
+      'uebersicht',
+      'rueckfragen',
+      'belege',
+      'regeln',
+      'umsaetze',
+      'berichte',
+      'logbuch',
+      'erster-beleg',
+      'alles-erledigt',
+    ]),
 });
 type Moment = 'erster-beleg' | 'alles-erledigt';
 
