@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { MockLanguageModelV4 } from 'ai/test';
-import { assistantWith, usualPrompt, type Past, type Steps, type Turn } from '../src/agent/assistant.ts';
+import { addressesFormally, assistantWith, usualPrompt, type Past, type Steps, type Turn } from '../src/agent/assistant.ts';
 import { TooLong } from '../src/agent/ledger.ts';
 import { Aliases } from '../src/core/aliases.ts';
 import { inventedIban } from '../testdaten/belege.ts';
@@ -160,6 +160,21 @@ test('bleibt eine Antwort aus oder ist sie abgeschnitten, fragt er einmal nach u
   const long = replying({ text: 'Zuerst', cut: true }, { text: 'Kurz und gut.' });
   assert.equal(await long.assistant(turn('Hilfe')), 'Kurz und gut.');
   assert.match(long.seen[1]!.at(-1)!.text, /kürzer und vollständig/);
+});
+
+test('siezt das Modell, schreibt es die Antwort noch einmal mit du, und Zahlen und Quellen bleiben dabei gleich', async () => {
+  const formal = 'Bis 952 € können Sie es sofort absetzen. [Quelle: anschaffungen]', casual = 'Bis 952 € kannst du es sofort absetzen. [Quelle: anschaffungen]';
+  const { assistant, seen } = replying({ tool: 'kategorien' }, { text: formal }, { text: casual });
+  assert.equal(await assistant(turn('Hilfe')), casual);
+  assert.deepEqual(seen[2]!.map((m) => m.role), ['user', 'assistant', 'tool', 'assistant', 'user']);
+  assert.match(seen[2]!.at(-1)!.text, /duze ihn/);
+  // Eine andere Zahl, eine fehlende Quelle, immer noch ein „Sie“ oder ein Werkzeug statt einer Antwort: Dann gilt die erste.
+  for (const reply of [{ text: casual.replace('952', '800') }, { text: casual.replace(/ \[.*/, '') }, { text: formal }, { tool: 'kategorien' }]) assert.equal(await replying({ text: formal }, reply).assistant(turn('Hilfe')), formal);
+  let asked = 0;
+  const failing = assistantWith(new MockLanguageModelV4({ doGenerate: async () => { asked += 1; if (asked > 1) throw new Error('Verbindung weg'); return { content: [{ type: 'text', text: formal }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }; } }));
+  assert.equal(await failing(turn('Hilfe')), formal);
+  for (const text of ['Wohin sind Sie gefahren?', 'Abgeben müssen Sie sie selbst.', 'Das Trinkgeld, das Gäste Ihren Angestellten geben', 'Es läuft bei Ihnen durch die Kasse.']) assert.ok(addressesFormally(text), text);
+  for (const text of ['Die Rechnung ist da. Sie liegt als Entwurf in Lexware.', 'Im Text steht „Bitte überweisen Sie 20 €“.', 'Ich frage sie und ihre Kollegin.', 'Zwei Belege: Ihre Beträge sind gleich.']) assert.ok(!addressesFormally(text), text);
 });
 
 test('ruft der Nutzer etwas dazwischen, liest er es beim nächsten Schritt, und auch bei einem zweiten Versuch', async () => {

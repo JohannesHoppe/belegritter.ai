@@ -124,7 +124,7 @@ async function ordersFor(text: string, { found = undefined as string | undefined
     run: async (order: Order, _title, unheard = []) => {
       invented.push(...unheard);
       ran.push(JSON.stringify({ ...order, said: undefined }));
-      if (lack) return [lack];
+      if (lack) return [order.unseen && lack.id !== undefined ? { text: lack.text, waiting: false, ...(lack.items ? { items: lack.items } : {}), unseen: true } : lack];
       const writes = order.command === 'taxNumber' || commands[order.command].effect === 'write';
       return [{ text: writes ? 'Soll ich das so machen?' : found ?? foundFor(order), waiting: writes, ...(order.unseen ? { unseen: true } : {}) }];
     },
@@ -137,6 +137,15 @@ async function ordersFor(text: string, { found = undefined as string | undefined
 }
 
 describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : 'BELEGRITTER_KI und BELEGRITTER_KI_SCHLUESSEL fehlen' }, () => {
+  // Die Karte mit den Zahlen steht schon im Gespräch. Noch einmal in Worten hülfe sie niemandem.
+  for (const [said, lack] of [
+    ['Wie viel hab ich im Dezember verdient und wie viel ausgegeben?', { text: 'Dezember 2026, vorläufig: 168,13 € Gewinn ohne Umsatzsteuer und vor Einkommensteuer, geschätzt nach Belegdatum.', items: ['Einnahmen: 1.309,00 € mit Umsatzsteuer', 'Ausgaben: 1.108,93 € mit Umsatzsteuer', 'Umsatzsteuer ans Finanzamt: 31,94 €, geschätzt', '5 Belege sind noch nicht gebucht und fehlen in den Zahlen.'] }],
+  ] as const) test(`schon gezeigt: ${said}`, async () => {
+    let answer = '';
+    const ran = await ordersFor(said, { lack: { id: 5, waiting: false, text: lack.text, items: [...lack.items] }, heard: (text) => { answer = text; } });
+    // Hat er nur für sich nachgesehen, steht noch nichts da. Dann gehören die Zahlen in die Antwort.
+    if (!ran.includes('"unseen":true')) assert.doesNotMatch(answer, /\d,\d\d/);
+  });
   for (const [text, right] of everyday) test(text, async () => {
     const invented: string[] = [];
     assert.match(await ordersFor(text, { invented }), right);

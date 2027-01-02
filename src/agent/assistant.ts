@@ -52,6 +52,14 @@ function datesText(today: string): string {
 /** Das darf er auch, solange eine Frage wartet, denn damit nimmt er sie zurück. */
 const evenWaiting = new Set(['zuruecknehmen']);
 /** Der Startprompt. Der Nutzer darf ihn ändern: Was gefragt, gerechnet und nie verschickt wird, entscheidet der Code. */
+/** Ob eine Antwort den Nutzer siezt. Am Satzanfang kann „Sie“ auch die Rechnung meinen, und in Anführungszeichen steht oft ein Text an Kunden. */
+export const addressesFormally = (text: string): boolean => /(?<=[\p{Ll}\d,] )(?:Sie|Ihnen|Ihr(?:e[mnrs]?)?)(?!\p{L})/u.test(text.replace(/„[^“]*“/g, '„“'));
+/** Beim Umschreiben darf sich nur die Anrede ändern: Zahlen und Quellen bleiben, wie sie waren. */
+const sameFacts = (before: string, after: string): boolean => {
+  const facts = (text: string) => (text.match(/\d+(?:[.,:]\d+)*|\[Quelle:[^\]]*\]/g) ?? []).join(' ');
+  return facts(before) === facts(after);
+};
+
 export const usualPrompt = `Du bist der Belegritter, der Assistent eines kleinen Betriebs für Buchhaltung, Angebote und Rechnungen in Lexware Office. Du sprichst Deutsch, duzt den Nutzer immer, auch wenn es um Steuern und das Finanzamt geht, und antwortest kurz und klar, meist in höchstens drei Sätzen. Gibt es mehr zu sagen, biete es an.
 
 So arbeitest du:
@@ -179,7 +187,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     const inTurn = <T>(work: () => Promise<T>): Promise<T> => { const mine = line.then(work); line = mine.catch(() => undefined); return mine; };
     const told = (shown: Shown[], offer = false) => {
       waiting ||= shown.some((s) => s.waiting);
-      return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen${s.lacks || s.failed || s.unseen ? '' : ', der Nutzer sieht alle'}.` } : {}), ...(s.waiting && offer ? { stand: 'steht als dein Vorschlag mit Knöpfen unter deiner Antwort. Die Antwort selbst fehlt noch: Beantworte jetzt, was der Nutzer wissen wollte, und sag, warum du das vorschlägst, in höchstens drei Sätzen. Stell darin keine Frage und wiederhole die Karte nicht' } : s.waiting ? { stand: 'wartet auf das Ja des Nutzers. Er liest die Frage samt Zeilen und Knöpfen selbst, fass sie nicht zusammen. Hat er etwas gefragt, beantworte es jetzt in Worten, denn in der Karte steht keine Antwort. Sonst antworte nur: NICHTS, außer es fehlt etwas Wichtiges darin' } : s.failed ? { stand: s.told ? 'gescheitert, das steht schon so im Gespräch' : 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.unseen ? { stand: 'nur für dich nachgesehen, sag dem Nutzer das Wichtige daraus' } : s.later ? { stand: 'läuft im Hintergrund' } : s.id !== undefined ? { stand: 'steht schon genau so im Gespräch, sag es nicht noch einmal' } : {}) })) };
+      return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen${s.lacks || s.failed || s.unseen ? '' : ', der Nutzer sieht alle'}.` } : {}), ...(s.waiting && offer ? { stand: 'steht als dein Vorschlag mit Knöpfen unter deiner Antwort. Die Antwort selbst fehlt noch: Beantworte jetzt, was der Nutzer wissen wollte, und sag, warum du das vorschlägst, in höchstens drei Sätzen. Stell darin keine Frage und wiederhole die Karte nicht' } : s.waiting ? { stand: 'wartet auf das Ja des Nutzers. Er liest die Frage samt Zeilen und Knöpfen selbst, fass sie nicht zusammen. Hat er etwas gefragt, beantworte es jetzt in Worten, denn in der Karte steht keine Antwort. Sonst antworte nur: NICHTS, außer es fehlt etwas Wichtiges darin' } : s.failed ? { stand: s.told ? 'gescheitert, das steht schon so im Gespräch' : 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.unseen ? { stand: 'nur für dich nachgesehen, sag dem Nutzer das Wichtige daraus' } : s.later ? { stand: 'läuft im Hintergrund' } : s.id !== undefined ? { stand: 'steht schon genau so im Gespräch, mit allen Zahlen und Zeilen. Nenne keine Zahl und keine Zeile daraus noch einmal. Ist die Frage damit beantwortet, antworte nur: NICHTS. Fehlt noch etwas, sag nur das, in einem Satz' } : {}) })) };
     };
     /** Steht im Gespräch, was er nicht vorschlagen soll, erinnert ihn jedes Ergebnis daran. */
     const reminder = () => { const off = reach.mutes?.list() ?? []; return off.length > 0 ? { wichtig: muteOrder(off) } : undefined; };
@@ -242,7 +250,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     const muted = reach.mutes?.list() ?? [];
     const about = [reach.business, muted.length > 0 && `${muteOrder(muted)} Das geht allen anderen Regeln und Anleitungen vor. Zugesagt hast du ihm: ${muted.map(muteText).join(' ')}`, reach.about && `So beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}`].filter(Boolean).join('\n\n');
     let talk = said, /** So viele Nachrichten von `talk` stehen in der nächsten Runde wieder so da. */ stays = lasting.length;
-    const think = (messages: ModelMessage[]) => generateText({
+    const think = (messages: ModelMessage[], onlyWords = false) => generateText({
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
       // Anweisungen und Werkzeuge gehen bei jedem Schritt mit. Zwischengespeichert kosten sie beim Anbieter nur einen Bruchteil.
@@ -250,7 +258,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       messages,
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.
-      prepareStep: ({ messages: all, responseMessages }) => { if (responseMessages.length > 0) keepSoFar(responseMessages); return { messages: markEnd(withCalls(all), onlyNow.length > 0 ? stays : undefined), ...(waiting ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }; },
+      prepareStep: ({ messages: all, responseMessages }) => { if (responseMessages.length > 0) keepSoFar(responseMessages); return { messages: markEnd(withCalls(all), onlyNow.length > 0 ? stays : undefined), ...(waiting || onlyWords ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }; },
       tools: { ...(opened ? { [opener]: opened.tool } : {}), ...Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, tool({ description: `${t.description}${t.effect === 'fragt' ? ' Fragt den Nutzer, bevor sich etwas ändert.' : ''}`, inputSchema: t.fields, execute: (input: unknown) => use(name, t, input) })])) } as ToolSet,
     });
     /** Bis zum letzten Ergebnis. Was danach kommt, ist die Antwort, und die steht im Gespräch. */
@@ -283,7 +291,16 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       result = await think([...talk, ...earlier, ...asUser(called), { role: 'user', content: cut ? '(Hinweis vom Belegritter: Deine Antwort war zu lang und ist nicht angekommen. Antworte dem Nutzer noch einmal, kürzer und vollständig.)' : '(Hinweis vom Belegritter: Von dir kam keine Antwort. Mach bitte weiter und antworte dem Nutzer.)' }]);
     }
     keepSoFar(stepsOf(result.responseMessages));
-    const text = aliases.show(result.text).trim();
+    let words = result.text;
+    if (result.finishReason === 'stop' && addressesFormally(words)) {
+      const again = await think([...talk, ...earlier, ...asUser(called), ...(forgets ? withoutThoughts(result.responseMessages) : result.responseMessages), { role: 'user', content: '(Hinweis vom Belegritter: Du hast den Nutzer mit „Sie“ angesprochen, und er hat die Antwort noch nicht gesehen. Schreib genau dieselbe Antwort noch einmal und duze ihn dabei. Ändere sonst nichts und erwähne diesen Hinweis nicht.)' }], true).catch((error: unknown) => {
+        // Hat der Nutzer angehalten, ist Schluss. Sonst ist ein „Sie“ besser als gar keine Antwort.
+        if (signal.aborted) throw error;
+        return undefined;
+      });
+      if (again?.finishReason === 'stop' && !addressesFormally(again.text) && sameFacts(words, again.text)) words = again.text;
+    }
+    const text = aliases.show(words).trim();
     // Der Nutzer liest immer, warum ihm etwas vorgeschlagen wird.
     if (waiting) return reason && /^\W*(?:NICHTS\W*)?$/.test(text) ? reason : text;
     // Bricht das Modell ab, sieht der halbe Text sonst wie eine fertige Antwort aus.

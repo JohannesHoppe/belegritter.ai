@@ -900,10 +900,12 @@ export class Chat {
       case 'bookReceipts': {
         const { waiting } = await workbench.inbox(), inbox = waiting.length, book: NewJob = { job: 'bookReceipts' };
         // Wer das Buchen schon verlangt hat, soll an der Frage etwas Neues sehen, nämlich welche Belege es sind.
-        const fresh = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)).map(named), how = 'Was ich schon sicher kenne, buche ich gleich. Den Rest zeige ich dir vorher mit der Kategorie.';
+        const rows = workbench.receipts().filter((r) => ['waiting', 'clear', 'doubtful'].includes(r.state)), fresh = rows.map(named), how = 'Was ich schon sicher kenne, buche ich gleich. Den Rest zeige ich dir vorher mit der Kategorie.';
         if (inbox > 0) {
           return this.#ask({ text: `Soll ich die neuen Belege buchen? ${oneOrMany(inbox, 'Einer liegt', 'liegen')} noch in deinem Ordner, ${inbox === 1 ? 'den' : 'die'} lade ich zuerst zu Lexware hoch. ${how}`, items: cut([...fresh, ...waiting.map((file) => `Im Ordner: ${file}`)]), yes: 'Hochladen und buchen' }, { kind: 'job', order: book, first: { job: 'uploadReceipts' } });
         }
+        // Darf zu keinem dieser Belege eine Regel allein buchen, sieht er sie sich nur an. Gefragt wird danach, mit den Kategorien.
+        if (!workbench.mayBookAlone(rows.map((r) => r.supplier))) return this.#begin(book, 'Ich sehe mir die neuen Belege an. Bevor ich etwas buche, zeige ich dir die Kategorien.');
         if (fresh.length === 0) return this.#ask({ text: `Soll ich die neuen Belege buchen? ${how}`, yes: 'Belege buchen' }, { kind: 'job', order: book });
         return this.#ask({ text: `Soll ich ${fresh.length === 1 ? 'diesen Beleg' : `diese ${fresh.length} Belege`} buchen? ${how}`, items: cut(fresh), yes: 'Belege buchen' }, { kind: 'job', order: book });
       }

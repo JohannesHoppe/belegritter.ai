@@ -1713,6 +1713,10 @@ export class Workbench {
   }
 
   rules(): RuleRow[] { return this.#tools.rules.list().map(ruleRow); }
+  /** Ob eine Regel einen Beleg dieser Lieferanten ohne weitere Frage buchen könnte. Ohne Namen zählt jede, die allein buchen darf. */
+  mayBookAlone(suppliers: readonly string[]): boolean {
+    return this.#tools.rules.list().some(({ rule }) => rule.type === 'book' && rule.autonomous && (suppliers.length === 0 || !rule.when.suppliers || rule.when.suppliers.some((name) => suppliers.some((s) => containsName(s, name)))));
+  }
 
   /** Sagt in einem Satz, was die Regel tut. Gespeichert ist damit noch nichts. */
   draftRule(rule: Rule, replaces?: number): RuleDraft {

@@ -374,7 +374,7 @@ const changing: Record<string, (workbench: Workbench, question: number) => unkno
 /** Liest nur oder legt nur auf diesem Rechner etwas ab. */
 const harmless = [
   'pitfalls', 'look', 'remarks', 'series', 'noPrivate', 'smallBusiness', 'limitNotice', 'taxFree', 'spent', 'reviewTaxes', 'outlook', 'companyFacts', 'tariffWarning', 'over', 'bookedBefore', 'soldItems', 'subscriptionFacts', 'orderedSubscription', 'rereadCompany', 'sums', 'leftOpen', 'privatelyPaid', 'ownPayment',
-  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
+  'start', 'adaptTexts', 'names', 'imprint', 'stage', 'setMode', 'mayBookAlone', 'overview', 'receipts', 'justBooked', 'inbox', 'moveInbox', 'mailState', 'addToInbox', 'questions', 'askAgain', 'transactions', 'transits', 'planReturn', 'planPayout', 'planLink', 'companyName', 'balances', 'cashEntered', 'cashBook', 'paymentsFor', 'letters', 'splittable', 'withoutReceipt', 'contactCards', 'countDocuments', 'doubled', 'doubles', 'unassigned', 'hiddenTransactions', 'receiptsLike', 'documentsLike', 'transactionsLike', 'viewDocument', 'documentFile', 'situation', 'planRebook', 'fetchBwa', 'planStanding', 'planTransfers', 'setTaxNumber', 'assignedTo', 'viewAssigned',
   'rules', 'draftRule', 'categories', 'draftItems', 'saveRule', 'openFor', 'bookRules', 'planRuleFix', 'fixRule', 'trustRule', 'suggestions', 'answerSuggestion', 'removeRule', 'reports', 'handover', 'sources', 'setTaxShare', 'taxes', 'setTaxes', 'readTaxNotice', 'missingTaxReceipts', 'setFiler', 'taxNotices', 'log', 'settleEntry', 'bookings', 'freshen', 'unbooked', 'vat',
   // Ändert nur bei *Arbeiten* etwas, siehe den Test darunter.
   'round',
@@ -555,6 +555,8 @@ test('„Nur ansehen“ gilt auch vom Handy: Jeder Weg ist eingeordnet, und was 
   // Ein Knopf meldet kein „denkt“, seine Antwort kommt aber erst nach dem Blick in den Ordner.
   const said = async () => { for (const end = Date.now() + 3000; ; await new Promise((r) => setTimeout(r, 5))) { await chat.settled(); await idle(); const last = (await get<ChatPage>('/api/chat')).messages.at(-1)!; if (last.by === 'ritter') return last; assert.ok(Date.now() < end, `keine Antwort auf: ${last.text}`); } };
   // Diese Frage stammt noch aus der Zeit, als er arbeiten durfte.
+  // Nur wenn eine Regel einen dieser Belege allein buchen darf, fragt er vorher. Sonst sieht er sie sich erst an.
+  stores.rules.add(rule);
   await phone('POST', '/api/chat', { press: 'bookReceipts' });
   const waiting = await said();
   assert.equal(waiting.state, 'waiting');
@@ -618,8 +620,19 @@ test('eine Regel mit Frist meldet sich auf der Übersicht und verstummt, wenn si
   assert.deepEqual((await get<Overview>('/api/overview')).missing, []);
 });
 
+test('vor dem Buchen fragt er nur, wenn eine Regel einen der Belege allein buchen dürfte', async (t) => {
+  const { stores, workbench } = await setUp(t);
+  assert.equal(workbench.mayBookAlone(['Turmfunk']), false, 'ohne Regeln');
+  stores.rules.add({ ...rule, autonomous: false });
+  assert.equal(workbench.mayBookAlone(['Turmfunk']), false);
+  stores.rules.add(rule);
+  assert.deepEqual([['Turmfunk Deutschland GmbH'], ['Zinne', 'Turmfunk'], ['Zinne'], []].map((names) => workbench.mayBookAlone(names)), [true, true, false, true]);
+  stores.rules.add({ ...rule, name: 'Porto', when: { words: ['Briefmarken'] } });
+  assert.equal(workbench.mayBookAlone(['Zinne']), true, 'eine Regel ohne Namen passt auf jeden');
+});
+
 test('das Gespräch: ein Knopf, eine Antwort, ein Ja nur einmal', async (t) => {
-  const { call, get, idle } = await setUp(t);
+  const { call, get, idle, stores } = await setUp(t);
   assert.equal((await call('/api/chat', { method: 'POST', body: { text: '  ' } })).status, 400);
   for (const body of [{ press: 'erfunden' }, { press: 'release' }, { press: 'release', transaction: '' }, { press: 'fromCash' }, { press: 'remember' }, { press: 'exportMonth', month: 'gestern' }, { text: 'Hallo', press: 'bookReceipts' }]) assert.equal((await call('/api/chat', { method: 'POST', body })).status, 400, JSON.stringify(body));
   const send = async (body: object) => {
@@ -628,6 +641,8 @@ test('das Gespräch: ein Knopf, eine Antwort, ein Ja nur einmal', async (t) => {
     for (;;) { const page = await get<ChatPage>('/api/chat'), last = page.messages.at(-1)!; if (!page.thinking && last.by === 'ritter') return last; }
   };
   assert.equal((await send({ text: 'Was liegt an?' })).page, 'assistant', 'ohne Assistenten sagt er, was fehlt');
+  // Nur wenn eine Regel einen dieser Belege allein buchen darf, fragt er vorher. Sonst sieht er sie sich erst an.
+  stores.rules.add(rule);
   const question = await send({ press: 'bookReceipts' });
   assert.equal(question.state, 'waiting');
   assert.equal((await call(`/api/chat/${question.id}`, { method: 'POST', body: { yes: true } })).status, 204);
