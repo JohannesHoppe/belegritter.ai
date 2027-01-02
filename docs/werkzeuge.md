@@ -314,7 +314,7 @@ Schreibt ein neues Angebot oder eine neue Rechnung als Entwurf. Der Nutzer sieht
 | `leistungsende` | Tag, `JJJJ-MM-TT` oder `null` | Der letzte Tag, wenn die Leistung an mehreren Tagen oder über einen Zeitraum lief. null: ein einziger Tag |
 | `zahlungsziel` | ganze Zahl, ab 0, bis 365 oder `null` | Tage bis zur Zahlung, 0 heißt sofort fällig. null: wie in Lexware eingestellt |
 | `skonto` | Felder oder `null` | Nur wenn der Nutzer Skonto will. Dann braucht es auch das Zahlungsziel |
-| `preise` | `netto`, `brutto`, `wie eingestellt` | An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer einen Endpreis für eine Firma, frag nach dem Nettopreis |
+| `preise` | `netto`, `brutto`, `wie eingestellt` | An eine Firma netto, sonst entsteht keine E-Rechnung. Nennt der Nutzer für eine Firma nur einen Betrag, ist er netto: Frag nicht nach, denn in der Karte sieht er beides. Sagt er ausdrücklich Endpreis, brutto oder „inklusive Steuer“, frag nach dem Nettopreis |
 | `rabattProzent` | Zahl | Auf alles, sonst 0 |
 | `einleitung` | Text | Leer: der Text aus Lexware |
 | `schluss` | Text | Leer: der Text aus Lexware |

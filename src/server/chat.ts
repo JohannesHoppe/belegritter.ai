@@ -575,7 +575,7 @@ export class Chat {
   /** Der Nutzer hat Ja gesagt und noch etwas dazu, etwa „ja passt, und die anderen auch“. Der Assistent darf dieses Ja weitergeben. Der Code lässt es nur gelten, wenn der Satz wirklich so anfängt, nach der einzigen offenen Frage kam und nichts einschränkt. */
   async #accept(id: string, fresh: (Message & { id: number })[]): Promise<Shown[]> {
     const { store } = this.#tools, [only, ...more] = store.waiting(), task = only && store.task(only.id), said = fresh.at(-1);
-    if (!only || !task || `F${only.id}` !== id) throw new Error('Diese Frage ist nicht mehr offen. Sieh mit „offen“ nach.');
+    if (!only || !task || `F${only.id}` !== id) throw new Error('Diese Frage ist schon beantwortet. Das ist in Ordnung, erwähn es nicht. Was noch wartet, zeigt „offen“.');
     if (more.length > 0 || needsButton(task) || fresh.length !== 1 || !said || said.id < only.id || !startsWithYes(said.text)) throw new Error(`Dafür braucht es den Knopf „${only.yes ?? 'Ja'}“. Sag dem Nutzer, dass davon noch nichts geschehen ist, und leg so lange nichts Neues vor.`);
     store.settle(only.id, true);
     this.#changed();
