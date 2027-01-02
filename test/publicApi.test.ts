@@ -71,11 +71,13 @@ test('eine Datei kommt immer als Original, gleich ob PDF oder XML', async (t) =>
   assert.deepEqual(asked, [['/files/d1', '*/*'], ['/invoices/r1/file', '*/*']]);
 });
 
-test('wartet bei 429 und versucht es erneut', async (t) => {
+test('wartet bei 429 und versucht es erneut, gibt aber irgendwann auf', async (t) => {
   let count = 0;
-  const api = await start(t, (_, res) => { count++; res.statusCode = count < 3 ? 429 : 200; res.end('{"ok":true}'); });
+  const api = await start(t, (req, res) => { count++; res.statusCode = req.url === '/immer' || count < 3 ? 429 : 200; res.end('{"ok":true}'); });
   assert.deepEqual(await api.put('/x', { a: 1 }), { ok: true });
   assert.equal(count, 3);
+  await assert.rejects(api.get('/immer'), /überlastet.*429/);
+  assert.equal(count, 7, 'nach vier Versuchen ist Schluss');
 });
 
 test('eine Ablehnung nennt das Feld, an dem es lag', async (t) => {
