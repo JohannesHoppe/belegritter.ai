@@ -1,5 +1,4 @@
-import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -14,6 +13,7 @@ import type { Access } from '../src/server/connection.ts';
 import { Thinker } from '../src/server/thinker.ts';
 import { OwnStore } from '../src/storage/ownStore.ts';
 import { RequestStore } from '../src/storage/requestStore.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const claude = { provider: 'anthropic', model: 'claude-sonnet-5-6', key: 'sk-1' } as const;
 const { price } = providers.anthropic.models.find((m) => m.id === claude.model)!, used = (output: number) => ({ inputTokens: { total: 13_000, noCache: 1000, cacheRead: 10_000, cacheWrite: 2000 }, outputTokens: { total: output, text: output, reasoning: 0 } });
@@ -155,8 +155,7 @@ test('Protokoll: nach 30 Tagen verschwindet der Wortlaut', (t) => {
 });
 
 test('Protokoll: Altes verschwindet auch beim Öffnen, und Sicherungen davon nach 30 Tagen', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), path = join(dir, 'b.db');
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const dir = await testFolder(t), path = join(dir, 'b.db');
   const old = new RequestStore(path, () => new Date('2026-11-01T10:00:00Z'));
   old.begin('2026-11-01', { host: 'h', model: 'm', purpose: 'Gespräch', sent: 'x' });
   old.close();

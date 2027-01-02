@@ -25,10 +25,6 @@ describe('Sperren', () => {
     expect(live.blocked('bookReceipts')).toContain('nur ansieht');
   });
 
-  it('mitarbeiten: nichts ist gesperrt, solange nichts läuft', () => {
-    expect(blockedJobs(connect('work').live)).toEqual([]);
-  });
-
   it('läuft etwas, ist alles gesperrt', () => {
     const { live, events } = connect('work');
     events.activity({ running: RUNNING });

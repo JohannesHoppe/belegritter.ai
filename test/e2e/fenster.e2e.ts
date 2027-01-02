@@ -1,15 +1,14 @@
 /** Die Prüfungen aus `test/browser.test.ts` mit dem Lexware-Bereich, den die Anwendung selbst mitbringt, und was nur es dort gibt: Platz, Klicks des Nutzers, weitere Seiten. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openBrowser } from '../../src/browser.ts';
 import { inShell } from '../fixtures/inShell.ts';
-import { removeFolder } from '../fixtures/removeFolder.ts';
 import { until } from '../fixtures/until.ts';
+import { testFolder } from '../fixtures/testFolder.ts';
 
 process.env['BELEGRITTER_IN_HUELLE'] = '1';
 const shell = await inShell();
@@ -18,8 +17,7 @@ await import('../browser.test.ts');
 test('im schmalen Bereich erscheint Lexware verkleinert, ein Klick des Nutzers hält an, und ein PDF liegt darüber', { timeout: 60_000 }, async (t) => {
   const server = createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end('<title>Lexware</title><style>button,a{position:absolute;top:100px;width:200px;height:60px}</style><button style="left:720px" onclick="document.title+=\'x\'">Speichern</button><a target="_blank" style="left:100px">PDF</a><script>document.querySelector("a").href = URL.createObjectURL(new Blob(["<title>Rechnung</title>"], { type: "text/html" }))</script>'); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo, dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: true, profileDir: join(dir, 'profil') });
-  t.after(async () => { server.close(); await browser.close(); await removeFolder(dir); });
+  const { port } = server.address() as AddressInfo, dir = await testFolder(t, async () => { server.close(); await browser.close(); }), browser = await openBrowser({ visible: true, profileDir: join(dir, 'profil') });
   const page = await browser.front();
   shell.place({ x: 800, y: 100, width: 640, height: 700 });
   await page.goto(`http://127.0.0.1:${port}/`);
@@ -61,8 +59,7 @@ test('im schmalen Bereich erscheint Lexware verkleinert, ein Klick des Nutzers h
 for (const visible of [true, false]) test(`öffnet ein Link eine neue Seite, aus der nur eine Datei kommt, gehört der Download zu Lexware, und die leere Seite verschwindet (${visible ? 'vor dem Nutzer' : 'nebenher'})`, { timeout: 60_000 }, async (t) => {
   const server = createServer((_, res) => { res.setHeader('content-type', 'text/html'); res.end('<a target="_blank">Export</a><script>document.querySelector("a").href = URL.createObjectURL(new Blob(["Umsatz;Betrag"], { type: "application/zip" }))</script>'); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible, profileDir: join(dir, 'profil') });
-  t.after(async () => { server.close(); await browser.close(); await removeFolder(dir); });
+  const dir = await testFolder(t, async () => { server.close(); await browser.close(); }), browser = await openBrowser({ visible, profileDir: join(dir, 'profil') });
   // Lexware war hier noch nie zu sehen. Auch dann kommen seine Klicks an.
   shell.place(null);
   const page = visible ? await browser.front() : browser.context.pages()[0]!;
@@ -77,16 +74,14 @@ for (const visible of [true, false]) test(`öffnet ein Link eine neue Seite, aus
 test('was nur zur Übung offen war, hinterlässt keinen Ordner und keine Anmeldung', { timeout: 60_000 }, async (t) => {
   const server = createServer((_, res) => { res.setHeader('set-cookie', 'sitzung=erfunden'); res.end('da'); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: true, profileDir: join(dir, 'profil'), fleeting: true });
-  t.after(async () => { server.close(); await browser.close(); await removeFolder(dir); });
+  const dir = await testFolder(t, async () => { server.close(); await browser.close(); }), browser = await openBrowser({ visible: true, profileDir: join(dir, 'profil'), fleeting: true });
   await (await browser.front()).goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
   await browser.close();
   assert.deepEqual(await readdir(join(dir, 'profil')), []);
 });
 
 test('beim Beenden geht Lexware mit dem Fenster zu, ohne Fehler, auch mit offenen Eingaben', { timeout: 60_000 }, async (t) => {
-  const own = await inShell(), dir = await mkdtemp(join(tmpdir(), 'belegritter-')), browser = await openBrowser({ visible: true, profileDir: join(dir, 'profil') });
-  t.after(async () => { await browser.close(); await removeFolder(dir); });
+  const own = await inShell(), dir = await testFolder(t, async () => { await browser.close(); }), browser = await openBrowser({ visible: true, profileDir: join(dir, 'profil') });
   own.place({ x: 0, y: 0, width: 800, height: 700 });
   const page = await browser.front();
   await page.setContent('<input><script>onbeforeunload = () => "offen"</script>');
@@ -97,8 +92,7 @@ test('beim Beenden geht Lexware mit dem Fenster zu, ohne Fehler, auch mit offene
 test('nach einem Neustart ist er bei Lexware noch angemeldet, und die Anmeldung liegt verschlüsselt da', { timeout: 60_000 }, async (t) => {
   const server = createServer((req, res) => { if (req.url === '/anmelden') res.setHeader('set-cookie', 'kurz=erfunden; HttpOnly; SameSite=Lax'); res.end(req.headers.cookie ?? 'abgemeldet'); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, dir = await mkdtemp(join(tmpdir(), 'belegritter-')), home = await mkdtemp(join(tmpdir(), 'belegritter-huelle-')), profileDir = join(dir, 'profil');
-  t.after(async () => { server.close(); await removeFolder(dir); await removeFolder(home); });
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, dir = await testFolder(t, () => { server.close(); }), home = await testFolder(t), profileDir = join(dir, 'profil');
   const visit = async (path: string) => {
     const own = await inShell(false, home), browser = await openBrowser({ visible: false, profileDir }), page = await browser.context.newPage();
     await page.goto(url + path);

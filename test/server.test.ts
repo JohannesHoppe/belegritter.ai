@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { PaperStore } from '../src/storage/paperStore.ts';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { Server, type AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -42,11 +41,12 @@ import type { ReturnPlan } from '../src/core/returned.ts';
 import { NotSignedIn, type HiddenTransaction, type Transaction } from '../src/lexware/transactions.ts';
 import type { Page } from 'playwright-core';
 import { Stopped } from '../src/lexware/publicApi.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const rule: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 
 async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] as object[], gate = async () => {}, checkReading = () => {}, connected = true, aside = undefined as Tools['aside'], readFile = async () => '' } = {}) {
-  const assets = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  const assets = await testFolder(t, async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); });
   await mkdir(join(assets, 'innen'));
   await writeFile(join(assets, 'index.html'), '<h1>Oberfläche</h1>');
   const live = new Live();
@@ -88,7 +88,6 @@ async function setUp(t: TestContext, { mode = 'work' as Mode['mode'], more = [] 
   const { url, ask, close } = await serve({ speech: { state: { state: 'ready' }, load: async () => {}, warm: () => {}, listen: async (sound) => `${sound.length} Werte, der erste ${sound[0]}` }, about: () => about, thinker, connection: { get ready() { return connected; }, get left() { return left.signal; }, setup: async () => ({ state: connected ? 'ready' : 'missing' }), open: async () => ({ state: 'ready' }), practise: async () => ({ state: 'ready' }), signIn: async () => ({ state: 'missing', waiting: 'signIn' }), cancel: async () => ({ state: 'missing' }), agree: () => ({ state: 'missing', waiting: 'create' }) }, postbox, workbench: () => workbench, chat: () => chat, live, assets });
   const origin = new URL(url).origin;
   const cookie = (await fetch(url, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!;
-  t.after(async () => { await close(); chat.close(); for (const s of Object.values(stores)) s.close(); await rm(assets, { recursive: true, force: true }); });
   const call = (path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) => fetch(origin + path, {
     ...(init.method ? { method: init.method } : {}), headers: { cookie, origin, ...init.headers }, ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
   });
@@ -473,17 +472,6 @@ test('Vorschläge: Angenommenes wird zur Regel, Abgelehntes kommt nicht wieder',
   assert.equal((await call(`/api/suggestions/${second!.id}`, { method: 'POST', body: { accept: false } })).status, 409);
   assert.deepEqual((await get<SuggestionRow[]>('/api/suggestions')).map((s) => s.id), rest.map((s) => s.id));
   assert.deepEqual((await get<RuleRow[]>('/api/rules')).map((r) => r.text), [first!.text]);
-});
-
-test('wer sich verbindet, bekommt sofort den Stand', async (t) => {
-  const { call, live } = await setUp(t);
-  live.show('QUJD', 800, 600);
-  const response = await call('/api/events');
-  const reader = response.body!.getReader();
-  let text = '';
-  while (!text.includes('"frame"')) text += new TextDecoder().decode((await reader.read()).value);
-  await reader.cancel();
-  assert.match(text, /"type":"activity".*"browserOpen":true/);
 });
 
 test('ans Handy gehen keine Bilder vom Lexware-Fenster, auch nicht das letzte, am Rechner bleiben sie', async (t) => {

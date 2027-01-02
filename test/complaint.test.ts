@@ -44,7 +44,8 @@ test('ohne Hinweis von Lexware gibt es nichts zu reklamieren', async () => {
 });
 
 test('ob es etwas zu reklamieren gibt, sagt er erst nach der Prüfung durch Lexware', async () => {
-  assert.ok(await preview({ checkMs: 2500 }));
+  // Länger als die 3 s, die er danach noch auf den Hinweis wartet.
+  assert.ok(await preview({ checkMs: 4000 }));
   await assert.rejects(preview({ checkFails: true }), /sagt gerade nicht/);
 });
 

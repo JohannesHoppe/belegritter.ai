@@ -1,7 +1,6 @@
 /** Beide deutschen E-Rechnungsformate vom Ordner bis zum gebuchten Beleg. Legt je Lauf drei Belege im Testkonto an. */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -15,11 +14,11 @@ import { RuleStore } from '../../src/storage/ruleStore.ts';
 import { TextStore } from '../../src/storage/textStore.ts';
 import { createEInvoice, type EInvoiceKind } from '../../testdaten/eRechnung.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { testFolder } from '../fixtures/testFolder.ts';
 
 test('A5: ZUGFeRD und XRechnung werden hochgeladen, aus ihren Daten gelesen und gebucht', async (t) => {
   const api = await openTestAccount();
-  const folder = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await testFolder(t);
   const run = String(Date.now()).slice(-7);
   const supplier = `Zinnenbau ${run} GmbH`;
   const kinds: EInvoiceKind[] = ['XRechnung UBL', 'XRechnung CII', 'ZUGFeRD'];

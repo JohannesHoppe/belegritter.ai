@@ -7,9 +7,9 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { availableParallelism, homedir, loadavg, tmpdir } from 'node:os';
+import { availableParallelism, homedir, loadavg } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
@@ -20,6 +20,7 @@ import { promisify } from 'node:util';
 import { listen, pairingUrl } from '../fixtures/phonePages.ts';
 import { checkLostTap } from '../fixtures/fingers.ts';
 import { phoneStage } from '../fixtures/phoneStage.ts';
+import { testFolder } from '../fixtures/testFolder.ts';
 
 const project = join(import.meta.dirname, '..', 'iphone', 'Handy.xcodeproj');
 const { BELEGRITTER_IPHONE: model = 'iPhone 17', BELEGRITTER_BILDER: pictures } = process.env;
@@ -60,8 +61,7 @@ async function xcodebuild(action: string, where: string, built: string, minutes:
 }
 
 test('auf dem iPhone: in Safari koppeln, dann die App auf dem Startbildschirm', async (t) => {
-  const built = await mkdtemp(join(tmpdir(), 'belegritter-iphone-'));
-  t.after(() => rm(built, { recursive: true, force: true }));
+  const built = await testFolder(t);
   if (pictures) await mkdir(pictures, { recursive: true });
   // Nacheinander: Fährt daneben ein iPhone hoch, startet Chrome auf den kleinen Macs von GitHub minutenlang nicht.
   const stage = await phoneStage({ watchFinger: true });

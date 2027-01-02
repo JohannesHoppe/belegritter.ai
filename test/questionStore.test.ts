@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Decision, Receipt } from '../src/core/decide.ts';
@@ -10,10 +8,10 @@ import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { rules } from '../testdaten/regeln.ts';
 import { TextStore } from '../src/storage/textStore.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 async function file(t: TestContext): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter fragen ä-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await testFolder(t, undefined, 'belegritter fragen ä-');
   return join(dir, 'belegritter.db');
 }
 const receipt: Receipt = { id: 'v1', kind: 'invoice', supplier: 'Turmfunk', grossCents: 190000, ibans: [], positions: [] };

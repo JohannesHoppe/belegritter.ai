@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { BookRule } from '../src/core/rules.ts';
@@ -10,10 +8,10 @@ import { openDatabase } from '../src/storage/database.ts';
 import { holdLock } from '../src/storage/lock.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { rules } from '../testdaten/regeln.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 async function temporary(t: TestContext): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter regeln ä-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await testFolder(t, undefined, 'belegritter regeln ä-');
   return dir;
 }
 

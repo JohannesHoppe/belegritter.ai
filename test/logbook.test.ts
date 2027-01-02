@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { bookVoucher, NotBooked, readState, resolveOpen, type Booking } from '../src/lexware/bookVoucher.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook, type Intent, type LogEntry, type VoucherState } from '../src/storage/logbook.ts';
 import { full, FullLogbook } from './fixtures/watchedLogbook.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 async function file(t: TestContext): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter logbuch ä-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await testFolder(t, undefined, 'belegritter logbuch ä-');
   return join(dir, 'logbuch.db');
 }
 

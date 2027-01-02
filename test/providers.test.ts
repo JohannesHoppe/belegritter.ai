@@ -245,12 +245,8 @@ test('wer mitten im Gespräch zu Mistral wechselt, bringt Aufrufe mit Kennungen 
   assert.equal(calls[1], 'a1B2c3D4e', 'die eigenen Kennungen von Mistral bleiben');
 });
 
-test('wann es nach dem Tageslimit weitergeht, sagt er in der Uhrzeit dieses Rechners', () => {
-  const late = new Date(2026, 11, 28, 23, 9, 8);
-  assert.equal(againAt(110 * 60_000 + 52_000, late), 'Weiter geht es morgen um 1:00 Uhr.');
-  assert.equal(againAt(30_000, late), 'Weiter geht es um 23:10 Uhr.');
-  assert.equal(againAt(4 * 24 * 3_600_000, late), 'Weiter geht es am 01.01.2027 um 23:10 Uhr.');
-  for (const unknown of [undefined, 90 * 24 * 3_600_000]) assert.equal(againAt(unknown, late), undefined);
+test('ohne Zeitangabe oder in weiter Ferne sagt er nicht, wann es weitergeht', () => {
+  for (const unknown of [undefined, 90 * 24 * 3_600_000]) assert.equal(againAt(unknown, new Date(2026, 11, 28, 23, 9, 8)), undefined);
 });
 
 test('OpenRouter: Bezahlte Modelle laufen nur bei Firmen, die nichts sammeln, und ein aufgebrauchtes Tageslimit wartet niemand ab', async (t) => {

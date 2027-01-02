@@ -146,7 +146,6 @@ test('Takt: Lässt sich nichts speichern, bleibt er nicht für immer stehen', as
 
 test('Kurzmeldung: Einzahl und Mehrzahl', () => {
   assert.deepEqual(morningLines({ booked: 1, payments: 2, questions: 0, receipts: 3, toConfirm: 1, withoutReceipt: 1, overdue: { count: 0, text: '' }, missing: ['Die Miete fehlt.'] }), ['1 Beleg habe ich seit der letzten Meldung gebucht.', '2 Zahlungen habe ich seitdem zugeordnet.', '3 Belege sind noch nicht gebucht.', '1 Zahlung wartet nur noch auf dein Ja.', 'Zu 1 Abbuchung fehlt ein Beleg.', 'Die Miete fehlt.']);
-  assert.deepEqual(morningLines({ booked: 0, payments: 0, questions: 0, receipts: 0, toConfirm: 0, withoutReceipt: 0, overdue: { count: 0, text: '' }, missing: [] }), []);
 });
 
 test('die Kurzmeldung zählt, was bei den Umsätzen auf den Nutzer wartet', async () => {

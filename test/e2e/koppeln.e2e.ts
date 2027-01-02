@@ -1,6 +1,6 @@
 /** Koppelt ein Handy mit der verpackten Anwendung: verschlüsselt gespeichert, nach einem Neustart noch da, nach dem Entfernen für immer weg. `BELEGRITTER_PROGRAMM` nennt das Programm, sonst läuft der Quelltext. Vermittler und Handy-Seite laufen auf diesem Rechner. Braucht `npm run app:bauen`, kein Konto und kein Internet. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { buildPhoneApp } from '../../scripts/phoneApp.ts';
 import { relay } from '../../vermittler/server.ts';
 import { listen, openCode, pairingUrl, phonePages } from '../fixtures/phonePages.ts';
 import { madeUpMind, openForTest, program } from '../fixtures/program.ts';
+import { removeFolder } from '../fixtures/removeFolder.ts';
 
 test('koppelt ein Handy, behält es über einen Neustart und vergisst es nach dem Entfernen', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'belegritter-koppeln-')), packed = process.env.BELEGRITTER_PROGRAMM;
@@ -26,7 +27,7 @@ test('koppelt ein Handy, behält es über einen Neustart und vergisst es nach de
     await computer?.close();
     await browser.close();
     for (const one of [middle, pages]) { one.close(); one.closeAllConnections(); }
-    await rm(directory, { recursive: true, force: true, maxRetries: 5 });
+    await removeFolder(directory);
   });
 
   /** Startet die Anwendung im Übungsbetrieb und zeigt die Übersicht. */

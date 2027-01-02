@@ -32,6 +32,7 @@ describe('Neue Fassung, während die App offen ist', () => {
   afterEach(() => {
     document.querySelector('script[src="main-ALT.js"]')?.remove();
     sessionStorage.clear();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -67,13 +68,15 @@ describe('Neue Fassung, während die App offen ist', () => {
   });
 
   it('wartet, bis alles beim Rechner ist', async () => {
+    vi.useFakeTimers();
     const { newer, load } = setUp();
     const requests = TestBed.inject(PhoneBackend);
     requests.writing = 1;
     const opened = newer.openPage('/belege');
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await vi.advanceTimersByTimeAsync(500);
     expect(load).not.toHaveBeenCalled();
     requests.writing = 0;
+    await vi.advanceTimersByTimeAsync(350);
     await opened;
     expect(load).toHaveBeenCalledOnce();
   });

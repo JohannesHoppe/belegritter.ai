@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
 import { askForFolder, fileStore, shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
 import { Connection, type Access } from '../src/server/connection.ts';
 import { Refused } from '../src/server/workbench.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 function setUp({ stored, fail, owner, write = async () => {} }: { stored?: Access; owner?: string; fail?: (key: string) => Error | undefined; write?: () => Promise<void> } = {}) {
   let saved = stored, key = '', starts = 0;
@@ -160,8 +161,7 @@ test('Texterkennung: behalten wird nur Geprüftes, und Stopp lässt nichts Halbe
   let requests = 0;
   const server = createServer((_req, res) => { requests++; res.end(content); });
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
-  const directory = await mkdtemp(join(tmpdir(), 'belegritter-modelle-'));
-  t.after(async () => { server.close(); await rm(directory, { recursive: true, force: true }); });
+  const directory = await testFolder(t, () => { server.close(); });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   const good = { url, file: 'gut', sha256: createHash('sha256').update(content).digest('hex') };
 

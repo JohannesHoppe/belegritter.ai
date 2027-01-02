@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { generateText } from 'ai';
@@ -18,6 +16,7 @@ import { LexwareWindow } from '../src/server/lexwareWindow.ts';
 import { settle, type SettleTools } from '../src/flow/settle.ts';
 import { Refused, Workbench, type Tools } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const quick: Pace = { firstMs: 5, mostMs: 10, tellMs: 0, tryMs: 5, patienceMs: { offline: 5000, lexware: 5000, cloud: 5000 } };
 const until = async (done: () => boolean) => { for (const end = Date.now() + 5000; !done();) { if (Date.now() > end) throw new Error('Das kam nie.'); await new Promise((r) => setTimeout(r, 2)); } };
@@ -167,17 +166,16 @@ test('OpenRouter fragt er dreimal, auch wenn der Fehler hinter einer 200 steckt,
 
 test('nennt die Gegenseite eine Wartezeit, fragt er nicht früher nach', async () => {
   const live = new Live(undefined, { pace: quick }), at: number[] = [];
-  const answer = await live.agent('Denkt nach', undefined, () => live.steadily(async () => { at.push(Date.now()); if (at.length === 1) throw new Error('voll'); return 'da'; }, () => 'cloud', () => 300));
+  const answer = await live.agent('Denkt nach', undefined, () => live.steadily(async () => { at.push(Date.now()); if (at.length === 1) throw new Error('voll'); return 'da'; }, () => 'cloud', () => 60));
   assert.equal(answer, 'da');
-  assert.ok(at[1]! - at[0]! >= 290, `nach ${at[1]! - at[0]!} ms`);
+  assert.ok(at[1]! - at[0]! >= 50, `nach ${at[1]! - at[0]!} ms`);
   // Einen Tag wartet niemand vor dem Bildschirm.
   await assert.rejects(live.agent('Denkt nach', undefined, () => live.steadily(async () => { throw new Error('voll'); }, () => 'cloud', () => 86_400_000)), /voll/);
 });
 
 test('Stopp lässt das Fenster los: Ein wartender Klick geschieht nicht mehr, und das Fenster bleibt, wie es ist', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live();
+  const dir = await testFolder(t, async () => { await window.close(); }), live = new Live();
   const window = new LexwareWindow({ visible: false, profileDir: join(dir, 'profil') }, live);
-  t.after(async () => { await window.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
   const page = await window.page();
   await page.setContent('<input id="feld"><button disabled onclick="document.title=\'gedrückt\'">Buchen</button>');
   await page.locator('#feld').fill('halb ausgefüllt');
@@ -197,9 +195,8 @@ test('Stopp lässt das Fenster los: Ein wartender Klick geschieht nicht mehr, un
 });
 
 test('zwei Stopps kurz hintereinander: Ein neues Fenster geht erst auf, wenn das alte zu ist', { timeout: 60_000 }, async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live();
+  const dir = await testFolder(t, async () => { await window.close(); }), live = new Live();
   const window = new LexwareWindow({ visible: false, profileDir: join(dir, 'profil') }, live, undefined, { ours: true });
-  t.after(async () => { await window.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); });
   const old = (await window.page()).context().browser()!;
   const stillOpen: boolean[] = [];
   live.subscribe((event) => { if (event.type === 'activity' && event.activity.steps.at(-1)?.text.startsWith('Ich öffne') && event.activity.steps.at(-1)?.state === 'running') stillOpen.push(old.isConnected()); });

@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { LexwareError, Stopped } from '../src/lexware/publicApi.ts';
 import { bakery } from '../testdaten/betriebe/baeckerei.ts';
@@ -11,6 +8,7 @@ import { practise } from './fixtures/practise.ts';
 import type { LiveEvent } from '../src/server/protocol.ts';
 import { Workbench } from '../src/server/workbench.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const user = { kind: 'user', device: 'desktop' } as const;
 
@@ -317,12 +315,12 @@ test('„Bahn“ zählt nicht die Bahnhofsapotheke, und wer unter dem Sammelkont
   assert.deepEqual(await sums('Bahnhof'), [700, ['Bahnhofsapotheke']], 'steht der Name nirgends als ganzes Wort, zählt ein Teil');
 });
 
-test('nach dem Start klärt sich auch, was schon Tage her ist', async () => {
+test('nach dem Start klärt sich auch, was schon Tage her ist', async (t) => {
   const api = { get: async (path: string) => (path === '/profile' ? { companyName: 'Elektro', organizationId: 'o' } : path === '/invoices/r1' ? { voucherStatus: 'voided' } : { content: [], last: true, totalPages: 1 }) };
   let now = new Date('2026-12-18T17:00:00Z');
   const logbook = new Logbook(':memory:', () => now), id = logbook.intend({ cancelled: { id: 'r1' }, subject: 'RE-7', reason: 'Falsche Adresse', trigger: user } as unknown as Parameters<Logbook['intend']>[0]);
   now = new Date();
-  const workbench = new Workbench({ live: new Live(), logbook, api, inbox: await mkdtemp(join(tmpdir(), 'belegritter-')), today: () => '2026-12-24', page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
+  const workbench = new Workbench({ live: new Live(), logbook, api, inbox: await testFolder(t), today: () => '2026-12-24', page: () => { throw new Error('Kein Fenster.'); }, permissions: { mayWork: () => false, of: () => undefined }, questions: { open: () => [], left: () => [] } } as unknown as ConstructorParameters<typeof Workbench>[0]);
   await workbench.start();
   assert.equal(logbook.entry(id)!.outcome, 'done');
 });

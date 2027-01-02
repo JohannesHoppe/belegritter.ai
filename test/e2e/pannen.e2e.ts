@@ -1,8 +1,5 @@
 /** Die Pannen D2 bis D5 aus docs/testszenarien.md im Testkonto. Legt je Lauf fünf Belege an und braucht für D4 und D5 ein angemeldetes Lexware-Fenster (`npm run login:testkonto`). */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { openBrowser } from '../../src/browser.ts';
 import { bookVoucher, resolveOpen, type Booking } from '../../src/lexware/bookVoucher.ts';
@@ -13,6 +10,7 @@ import { parseSettings } from '../../src/settings.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 import { openTestWindow } from '../fixtures/realWorkbench.ts';
+import { testFolder } from '../fixtures/testFolder.ts';
 
 const run = String(Date.now()).slice(-7);
 type Voucher = Record<string, unknown> & { voucherStatus: string; version: number; voucherNumber: string };
@@ -110,9 +108,8 @@ test('D4: ohne Anmeldung hält er an, nach dem Anmelden geht es weiter, und läu
   const cookies = await signedIn.context.cookies();
   await signedIn.close();
   // Ein eigenes Profil, damit die Anmeldung des Testkontos erhalten bleibt.
-  const profileDir = await mkdtemp(join(tmpdir(), 'belegritter-abgemeldet-'));
+  const profileDir = await testFolder(t, async () => { await browser.close(); });
   const browser = await openBrowser({ visible: false, profileDir });
-  t.after(async () => { await browser.close(); await rm(profileDir, { recursive: true, force: true, maxRetries: 5 }); });
   const page = browser.context.pages()[0]!;
   await assert.rejects(checkAccount(page, await testAccount(api)), NotSignedIn);
   await browser.context.addCookies(cookies);

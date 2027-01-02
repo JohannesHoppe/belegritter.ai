@@ -1,6 +1,6 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { availableParallelism, freemem, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { relay } from '../../vermittler/server.ts';
 import { listen, phonePages } from './phonePages.ts';
 import { busiest } from './processes.ts';
 import type { ServerReport } from './serverWatch.ts';
+import { removeFolder } from './removeFolder.ts';
 
 const root = join(import.meta.dirname, '..', '..');
 
@@ -55,7 +56,7 @@ export async function phoneStage({ watchFinger = false, silentPath = '', patienc
   const watch = (page: Page) => { page.setDefaultTimeout(15_000); page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); }); page.on('pageerror', (e) => problems.push(e.message)); return page; };
   try {
     const directory = await mkdtemp(join(tmpdir(), 'belegritter-handy-'));
-    undo.push(() => rm(directory, { recursive: true, force: true }));
+    undo.push(() => removeFolder(directory));
     const pages = phonePages(directory, (url) => seen.push(url), (what) => fingers.push(what)), base = `${await listen(pages)}app/`;
     undo.push(() => { pages.close(); pages.closeAllConnections(); });
     const fromPhone: { method: string; at: number; /** Die wievielte Leitung. */ line: number; status?: number; ended?: number }[] = [], lines: string[] = [], journal: { what: string; at: number }[] = [];

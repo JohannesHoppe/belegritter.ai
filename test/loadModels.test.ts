@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { dropDamaged } from '../src/documents/ocr/loadModels.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 test('ein beschädigtes Modell gilt danach als fehlend, ein heiles bleibt', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'modelle-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await testFolder(t);
   const files = ['heil', 'kaputt'].map((file) => ({ file, url: 'https://example.com/', sha256: createHash('sha256').update('inhalt').digest('hex'), bytes: 6 }));
   await writeFile(join(directory, 'heil'), 'inhalt');
   await writeFile(join(directory, 'kaputt'), 'inhalz');

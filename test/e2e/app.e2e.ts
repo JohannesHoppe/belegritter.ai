@@ -4,7 +4,7 @@ import type { PressName } from '../../src/core/orders.ts';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -21,6 +21,7 @@ import { receipts, type Receipt } from '../../testdaten/belege.ts';
 import { html } from '../../testdaten/erzeugen.ts';
 import { openTestAccount, testAccount } from '../../testdaten/testkonto.ts';
 import { openChat } from '../fixtures/openChat.ts';
+import { removeFolder } from '../fixtures/removeFolder.ts';
 
 const run = String(Date.now()).slice(-7);
 /** Der Server rechnet Fristen mit dem echten Tag. Beleg, Umsätze und Frist liegen deshalb auf heute. */
@@ -91,7 +92,7 @@ before(async () => {
 after(async () => {
   if (server?.exitCode === null) { server.kill('SIGTERM'); await once(server, 'exit'); }
   await browser?.close();
-  if (directory) await rm(directory, { recursive: true, force: true });
+  if (directory) await removeFolder(directory);
 });
 
 /** Scheitert ein Schritt, zeigt er, was Belegritter getan hat und was auf der Seite steht. */

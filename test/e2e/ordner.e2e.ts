@@ -1,6 +1,6 @@
 /** Belege aus dem Ordner ins Testkonto. Legt je Lauf fünf Belege an. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -11,6 +11,7 @@ import type { PublicApi } from '../../src/lexware/publicApi.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { photograph } from '../../testdaten/scans.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { removeFolder } from '../fixtures/removeFolder.ts';
 
 const run = String(Date.now()).slice(-7);
 let api: PublicApi, folder: string;
@@ -30,7 +31,7 @@ before(async () => {
     await show('ABBRUCH-BILD'); files.set('e.jpg', await photograph(page, 'jpeg'));
   } finally { await browser.close(); }
 });
-after(() => rm(folder, { recursive: true, force: true }));
+after(() => removeFolder(folder));
 
 test('PDF, JPG und PNG kommen an, und eine Kopie wird nicht noch einmal hochgeladen', async () => {
   const logbook = new Logbook(':memory:');

@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { crossCheck } from '../src/core/decide.ts';
@@ -15,6 +13,7 @@ import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
 import type { PlayedVoucher } from './fixtures/playedVoucher.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const phone: Rule = { type: 'book', name: 'Telefon', text: 'Turmfunk ist immer Telekommunikation.', when: { suppliers: ['Turmfunk'] }, category: 'Telekommunikation', autonomous: true };
 const invoice = (number: string, date: string, net = '33,53', tax = '6,37', gross = '39,90', iban = 'DE80123456780000001001') => `Turmfunk Telekom GmbH
@@ -245,8 +244,7 @@ test('Vergleich zweier Texterkennungen', () => {
 });
 
 test('die Kommandozeile schreibt nur in Betriebe, die in der Anwendung freigegeben sind', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await testFolder(t);
   const path = join(directory, 'belegritter.db');
   const permissions = new PermissionStore(path);
   permissions.set('eigener', true);

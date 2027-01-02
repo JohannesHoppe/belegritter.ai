@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, readdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { bringIn, doneFolder, folderIn, maxFileBytes, putIntoInbox, resolveUploads, waitingFiles } from '../src/flow/inbox.ts';
 import { showEntry } from '../src/flow/showReceipts.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
 import { Logbook } from '../src/storage/logbook.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const pdf = (text: string) => new Uint8Array(Buffer.from(`%PDF-1.7 ${text}\n%%EOF\n`));
 
 const listed = (voucherStatus: string, createdDate = new Date().toISOString()) => ({ last: true, content: [{ id: 'v', voucherType: 'purchaseinvoice', voucherStatus, voucherDate: '2099-01-01', createdDate, contactName: '', totalAmount: 0, archived: false }] });
 
 async function setUp(t: TestContext, upload: (name: string) => Promise<void> = async () => {}) {
-  const folder = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  const folder = await testFolder(t, () => { logbook.close(); });
   const logbook = new Logbook(':memory:');
-  t.after(async () => { logbook.close(); await rm(folder, { recursive: true, force: true }); });
   const sent: string[] = [];
   const api = { upload: async (_: Uint8Array, name: string, type: string) => { await upload(name); sent.push(`${name} ${type}`); return { id: 'f', voucherId: 'v' }; } };
   return { folder, logbook, sent, run: () => bringIn({ folder, api, logbook }), done: () => readdir(join(folder, doneFolder)) };
@@ -131,8 +130,7 @@ test('scheitert Lexware beim Hochladen selbst, kann der Beleg trotzdem da sein: 
 });
 
 test('ein anderer Ordner: ein leerer gilt selbst, in einem vollen bekommt er einen eigenen', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await testFolder(t);
   await writeFile(join(root, 'Urlaub.pdf'), 'privat');
   // So einen Unterordner hat auch mancher Nutzer selbst.
   await mkdir(join(root, doneFolder));

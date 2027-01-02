@@ -1,9 +1,8 @@
 import { generateText } from 'ai';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { localModel } from '../src/agent/localModel.ts';
@@ -12,15 +11,11 @@ import type { Recorded } from '../src/debug/recorder.ts';
 import { startRecording } from '../src/debug/startRecording.ts';
 import { showEvent } from '../src/recording.ts';
 import { Live } from '../src/server/live.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 async function setUp(t: TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  // Aufgeräumt wird in der Reihenfolge der Anmeldung. Windows löscht den Ordner aber erst, wenn der Browser darin zu ist.
   const closeFirst: (() => unknown)[] = [];
-  t.after(async () => {
-    for (const close of closeFirst) await close();
-    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
-  });
+  const dir = await testFolder(t, async () => { for (const close of closeFirst) await close(); });
   const recording = startRecording(join(dir, 'mitschnitt'), { trial: true });
   const events = async () => (await readFile(join(recording.folder, 'ereignisse.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as Recorded);
   const everything = async () => (await Promise.all((await readdir(recording.folder)).map((f) => readFile(join(recording.folder, f), 'latin1')))).join('\n');

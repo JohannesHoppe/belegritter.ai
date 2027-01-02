@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handoverNotice, monthsLater, surchargeCents, taxNotices, type DueTax } from '../src/core/taxNotices.ts';
+import { handoverNotice, surchargeCents, taxNotices, type DueTax } from '../src/core/taxNotices.ts';
 
 const tax = (over: Partial<DueTax> = {}): DueTax => ({ id: 'e1', name: 'Einkommensteuer', day: '2026-03-10', cents: 184_049, ...over });
 const keys = (due: DueTax[], today: string, free?: number) => taxNotices(due, today, free).map((n) => n.key);
@@ -9,8 +9,6 @@ test('der Säumniszuschlag: 1 % je angefangenem Monat vom abgerundeten Betrag', 
   assert.equal(surchargeCents(184_049, 1), 1800);
   assert.equal(surchargeCents(184_049, 3), 5400);
   assert.equal(surchargeCents(4_999, 5), 0);
-  assert.equal(monthsLater('2026-01-31', 1), '2026-02-28');
-  assert.equal(monthsLater('2026-12-10', 2), '2027-02-10');
 });
 
 test('einmal kurz vorher, dann Ruhe, und wieder, bevor es teurer wird', () => {

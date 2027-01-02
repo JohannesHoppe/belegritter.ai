@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -15,6 +15,8 @@ import { MailSignedOut, readOnly, signInToGoogle } from '../src/mail/googleSignI
 import type { Access } from '../src/server/connection.ts';
 import { Postbox } from '../src/server/postbox.ts';
 import { MailStore } from '../src/storage/mailStore.ts';
+import { testFolder } from './fixtures/testFolder.ts';
+import { removeFolder } from './fixtures/removeFolder.ts';
 
 const line: Wanted = { id: 'u1', name: 'Turmfunk Telekom GmbH', purpose: 'Kd 4711 RG TF-20261 sagt Danke', date: '2026-11-07', cents: -3990 };
 const invoice = (number: string, day = '05.11.2026', total = '39,90', supplier = 'Turmfunk Telekom GmbH') => `${supplier}\nSignalstraße 7, 10001 Beispielstadt\nElektro Ritterberg\nBurgweg 1\n12345 Musterstadt\nRechnung\nRechnungsnummer: ${number}\nDatum: ${day}\nGesamtbetrag brutto  ${total} €`;
@@ -47,7 +49,7 @@ function played(mails: Record<string, Record<string, string>>, by: (query: strin
   return { mailbox, reads };
 }
 const folders: string[] = [], newFolder = async () => { const folder = await mkdtemp(join(tmpdir(), 'belegritter-post-')); folders.push(folder); return folder; };
-after(() => Promise.all(folders.map((folder) => rm(folder, { recursive: true }))));
+after(() => Promise.all(folders.map((folder) => removeFolder(folder))));
 const hunt = async (mailbox: Mailbox, wanted = [line]) => {
   const folder = await newFolder();
   const results = await searchMail({ mailbox, folder, read: async (file) => new TextDecoder().decode(file).slice(4), ownName: 'Elektro Ritterberg' }, wanted);
@@ -194,8 +196,7 @@ test('das Postfach bleibt über den Neustart verbunden, bis der Nutzer es trennt
 });
 
 test('womit sich Belegritter bei Google ausweist, steht in der Datei von Google, und ohne sie gibt es kein Postfach', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'belegritter-google-')), file = join(folder, 'google.json');
-  t.after(() => rm(folder, { recursive: true }));
+  const folder = await testFolder(t), file = join(folder, 'google.json');
   assert.equal(await readGoogleApp(file), undefined);
   const without = new Postbox({ app: undefined, access: { read: async () => ({ key: 'k', organizationId: 'o', mail: { refresh: 'dauer' } }), write: async () => assert.fail() }, searches: { clear: () => {} }, changed: () => {} });
   await without.open();

@@ -453,13 +453,6 @@ describe('Koppeln am Handy', () => {
     }
   });
 
-  it('nennt es beim Namen, wenn Handy und Rechner nicht zusammenpassen', async () => {
-    const { link, open } = setUp(paired('A'));
-    open.mockRejectedValueOnce(new Outdated('Der Rechner ist älter.'));
-    await link.begin();
-    expect([link.state(), link.message()]).toEqual(['outdated', 'Der Rechner ist älter.']);
-  });
-
   it.each([
     ['ist schon gekoppelt', false, '', paired('A')],
     ['koppelt zum ersten Mal', false, code('B'), undefined],

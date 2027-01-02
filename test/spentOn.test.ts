@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Entry } from '../src/core/books.ts';
 import { spentOn } from '../src/flow/spentOn.ts';
 import { ShareStore } from '../src/storage/shareStore.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const entry = (id: string, more: Partial<Entry> = {}): Entry => ({ id, type: 'purchaseinvoice', status: 'open', name: `Hof ${id}`, date: '2026-05-04', created: '2026-05-04', updated: '2026-05-05T10:00:00.000+02:00', grossCents: 11900, ...more });
 const year = { from: '2026-01', to: '2026-12' };
 
 test('liest jeden Beleg nur einmal, auch nach einem Neustart, und nach einer Änderung in Lexware noch einmal', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'belegritter-')), path = join(folder, 'b.db'), asked: string[] = [], steps: string[] = [];
+  const folder = await testFolder(t, () => { known.close(); }), path = join(folder, 'b.db'), asked: string[] = [], steps: string[] = [];
   let known = new ShareStore(path);
-  t.after(async () => { known.close(); await rm(folder, { recursive: true, force: true }); });
   const items: Record<string, { taxType: string; voucherItems: { amount: number; taxAmount: number; categoryId: string }[] }> = {
     a: { taxType: 'gross', voucherItems: [{ amount: 100, taxAmount: 15.97, categoryId: 'miete' }, { amount: 19, taxAmount: 3.03, categoryId: 'porto' }] },
     b: { taxType: 'net', voucherItems: [{ amount: 100, taxAmount: 19, categoryId: 'miete' }] },

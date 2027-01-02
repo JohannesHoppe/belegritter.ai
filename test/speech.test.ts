@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hasSpeech, speechModels } from '../src/speech/models.ts';
 import { features, pieces, pitches, sampleRate, withProductName } from '../src/speech/sound.ts';
 import { Speech } from '../src/speech/speech.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 test('teilt lange Aufnahmen in einer Pause und lässt keinen Ton aus', () => {
   const sound = Float32Array.from({ length: 60 * sampleRate }, (_, i) => Math.sin(i / 5));
@@ -34,8 +34,7 @@ test('schreibt den Namen der Buchhaltung richtig, andere Büroprogramme bleiben'
 });
 
 test('ohne Modell hört er nicht zu, und ein beschädigtes gilt danach als fehlend', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'sprache-')), speech = new Speech(directory);
-  t.after(async () => { speech.close(); await rm(directory, { recursive: true, force: true }); });
+  const directory = await testFolder(t, () => { speech.close(); }), speech = new Speech(directory);
   assert.deepEqual(speech.state, { state: 'missing' });
   await assert.rejects(speech.listen(new Int16Array(16_000)), /noch nicht geladen/);
   for (const { file } of Object.values(speechModels)) await writeFile(join(directory, file), 'kaputt');

@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { collectBinder, type BinderWish } from '../src/flow/binder.ts';
 import { LexwareError } from '../src/lexware/publicApi.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const pdf = new TextEncoder().encode('%PDF-1.4 erfunden');
 const listed = (id: string, day: string, more: object = {}) => ({ id, voucherType: 'purchaseinvoice', voucherStatus: 'paid', voucherNumber: `N/${id}`, voucherDate: day, createdDate: day, contactName: 'Gasthof Fallgitter', totalAmount: 119, archived: false, ...more });
 const item = (categoryId: string, amount: number, taxAmount: number) => ({ categoryId, amount, taxAmount });
 
 async function setUp(t: TestContext, download: (id: string, resource?: string) => Promise<Uint8Array> = async () => pdf) {
-  const root = await mkdtemp(join(tmpdir(), 'belegritter-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await testFolder(t);
   const list = [
     listed('b', '2026-03-09'), listed('a', '2026-01-31', { contactName: '=HYPERLINK("x")' }), listed('c', '2026-03-10', { voucherType: 'purchasecreditnote' }), listed('d', '2026-03-11', { contactName: 'Turmfunk' }),
     listed('alt', '2025-12-31'), listed('tank', '2025-11-30', { contactName: `Tankstelle ${'Zur Zugbrücke '.repeat(12)}` }), listed('offen', '2026-02-01', { voucherStatus: 'unchecked' }), listed('weg', '2026-02-01', { voucherStatus: 'voided' }), listed('eigene', '2026-02-01', { voucherType: 'invoice', contactName: 'Mühle Grünwald' }), listed('zurück', '2026-02-20', { voucherType: 'creditnote', contactName: 'Mühle Grünwald', totalAmount: 19 }), listed('erfasst', '2026-02-03', { voucherType: 'salesinvoice', contactName: 'Zugbrücke Bau' }),

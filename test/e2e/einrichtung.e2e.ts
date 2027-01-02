@@ -1,20 +1,19 @@
 /** Der erste Start der Desktop-Anwendung mit leerem Rechner: Schlüssel eingeben, Texterkennung laden, neu starten. Liest im Testkonto nur. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { _electron } from 'playwright-core';
 import { madeUpMind, program } from '../fixtures/program.ts';
+import { testFolder } from '../fixtures/testFolder.ts';
 
 test('erster Start: einrichten, danach ist alles da', async (t) => {
   const keyFile = process.env.BELEGRITTER_TESTKONTO_KEY_FILE;
   assert.ok(keyFile, 'BELEGRITTER_TESTKONTO_KEY_FILE nennt die Datei mit dem Schlüssel des Testkontos.');
   const key = (await readFile(keyFile, 'utf8')).trim();
-  const directory = await mkdtemp(join(tmpdir(), 'belegritter-erststart-'));
+  const directory = await testFolder(t, async () => { await app.close(); });
   const start = () => _electron.launch({ ...program(directory, ['--testkonto'], madeUpMind), timeout: 20_000 });
   let app = await start();
-  t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
 
   let window = await app.firstWindow();
   await window.getByTestId('setup-way-real').click({ timeout: 30_000 });

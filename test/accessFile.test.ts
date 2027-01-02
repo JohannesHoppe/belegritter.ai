@@ -1,8 +1,7 @@
 /** Der Speicher der Desktop-App über den ganzen Weg: vom Server durch die Hülle bis in die Datei. Nur die Verschlüsselung von Electron ist nachgestellt. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,6 +9,7 @@ import { newPhoneAccess } from '../src/remote/host.ts';
 import { shellPhones, shellStore, type FromShell, type Shell, type ToShell } from '../src/server/accessStore.ts';
 import { NoSafeStore } from '../src/server/phoneStore.ts';
 import { Connection, keep, type Access, type AccessStore } from '../src/server/connection.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const electron = `export const safeStorage = {
   getSelectedStorageBackend: () => globalThis.backend ?? 'nachgestellt',
@@ -26,8 +26,7 @@ const everything: Required<Access> = {
 };
 
 async function setUp(t: TestContext, stored?: Access) {
-  const directory = await mkdtemp(join(tmpdir(), 'belegritter-zugang-')), path = join(directory, 'zugang');
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await testFolder(t), path = join(directory, 'zugang');
   if (stored) await writeAccess(path, stored);
   const listeners = new Set<(event: { data: FromShell }) => void>(), broken = { write: false, slowRead: 0 };
   /** Antwortet wie desktop/main.ts, auf Wunsch langsam oder mit einem Fehler. */

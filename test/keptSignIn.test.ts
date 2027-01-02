@@ -1,11 +1,11 @@
 /** Die Anmeldung bei Lexware überdauert einen Neustart. Cookies und Schlüsselspeicher von Electron sind nachgestellt. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Cookie, CookiesSetDetails } from 'electron';
 import { bringBackSignIn, keepSignIn, type Lock } from '../desktop/keptSignIn.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const cookie: Cookie = { name: 'sitzung', value: 'erfundener-wert', domain: 'app.lexware.example', hostOnly: true, path: '/', secure: true, httpOnly: true, session: true, sameSite: 'lax' };
 const jar = (cookies: Cookie[], set: CookiesSetDetails[] = []) => ({ get: async () => cookies, set: async (one: CookiesSetDetails) => { set.push(one); } });
@@ -16,8 +16,7 @@ const lock: Lock = {
 const broken: Lock = { encryptStringAsync: async () => { throw new Error('gesperrt'); }, decryptStringAsync: async () => { throw new Error('gesperrt'); } };
 
 async function setUp(t: TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), 'belegritter-anmeldung-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await testFolder(t);
   const said = t.mock.method(console, 'error', () => {}).mock;
   return { directory, file: join(directory, 'anmeldung.json'), said };
 }

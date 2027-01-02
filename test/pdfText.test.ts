@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,10 +14,10 @@ import { pdfReadable, readPdfText } from '../src/documents/pdfText.ts';
 import { runSandboxed, sandboxArgs } from '../src/documents/sandbox.ts';
 import { grossCents, receipts } from '../testdaten/belege.ts';
 import { createReceipts } from '../testdaten/erzeugen.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 test('alle erfundenen Belege: vom PDF bis zu den Angaben', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-pdf-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await testFolder(t);
   const files = await createReceipts(dir);
   await Promise.all(receipts.map(async (r, i) => {
     const { pages } = await readPdfText(await readFile(files[i]!));

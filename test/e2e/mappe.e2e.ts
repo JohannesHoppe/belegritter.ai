@@ -1,6 +1,6 @@
 /** Die Belegmappe mit Einnahmen im Testkonto. Liest nur und lädt Dateien herunter. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,7 @@ import { countedInMonth, isIncome } from '../../src/core/books.ts';
 import { collectBinder } from '../../src/flow/binder.ts';
 import { documents, readEntries } from '../../src/lexware/readBooks.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
+import { removeFolder } from '../fixtures/removeFolder.ts';
 
 test('Einnahmen eines Monats: zu jeder in Lexware geschriebenen Rechnung liegt die Datei dabei', async (t) => {
   const api = await openTestAccount();
@@ -30,6 +31,6 @@ test('Einnahmen eines Monats: zu jeder in Lexware geschriebenen Rechnung liegt d
       assert.ok((await readFile(join(binder.folder, file))).length > 500, file);
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   }
 });

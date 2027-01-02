@@ -1,9 +1,7 @@
 import { CustomerAbroad } from '../src/lexware/salesDraft.ts';
 import type { CompanyFacts } from '../src/core/companyFacts.ts';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Assistant, OpenWork, Past, Shown, Steps, Turn } from '../src/agent/assistant.ts';
 import type { Nudge } from '../src/core/nudges.ts';
@@ -43,6 +41,7 @@ import { readOnlyText, Refused, type Outcome, type Workbench } from '../src/serv
 import { ChatStore } from '../src/storage/chatStore.ts';
 import { FollowUpStore } from '../src/storage/followUpStore.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const invoice = (id: string, customer: string, daysOverdue: number) => ({ id, customer, number: `RE-${id}`, openCents: 11900, grossCents: 11900, daysOverdue, reminder: 'possible' as const });
 
@@ -807,7 +806,7 @@ test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weite
 });
 
 test('der Assistent sieht seine früheren Schritte, und nach einem Neustart macht er nach dem Ja weiter', async (t) => {
-  const path = join(await mkdtemp(join(tmpdir(), 'belegritter-runden-')), 'b.db'), heard: string[][] = [], fetched: string[] = [];
+  const path = join(await testFolder(t, () => { again.chat.close(); }), 'b.db'), heard: string[][] = [], fetched: string[] = [];
   const steps: Steps = [{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'entwurf_wie_letztes_mal', input: { kunde: 'Burg Zinne' } }] }, { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'entwurf_wie_letztes_mal', output: { type: 'json', value: { stand: 'wartet' } } }] }];
   const assistant: Assistant = async ({ before, run, keep, results }) => {
     heard.push(before.map(textOf));
@@ -823,8 +822,6 @@ test('der Assistent sieht seine früheren Schritte, und nach einem Neustart mach
   first.chat.close();
 
   const again = setUp(t, { path, assistant });
-  // Erst nach dem Schließen: Windows löscht keine offene Datei.
-  t.after(() => rm(dirname(path), { recursive: true, force: true }));
   await again.chat.answer(asked.id, true);
   await again.chat.settled();
   assert.deepEqual([again.did, heard.length, again.last().text], [['like d2 c10009 Burg Zinne'], 2, 'Der Entwurf steht.']);
@@ -836,7 +833,7 @@ test('der Assistent sieht seine früheren Schritte, und nach einem Neustart mach
 });
 
 test('verschwindet die Nachricht vor einer Runde, sieht der Assistent die Runde trotzdem', async (t) => {
-  const path = join(await mkdtemp(join(tmpdir(), 'belegritter-runden-')), 'b.db'), heard: string[][] = [];
+  const path = join(await testFolder(t, () => { chat.close(); }), 'b.db'), heard: string[][] = [];
   const store = new ChatStore<{ by: string; text: string }, never>(path);
   store.add({ by: 'user', text: 'Zuerst' });
   const line = store.add({ by: 'ritter', text: 'Das kommt dran' });
@@ -844,9 +841,7 @@ test('verschwindet die Nachricht vor einer Runde, sieht der Assistent die Runde 
   store.add({ by: 'ritter', text: 'Danach' });
   store.remove(line);
   store.close();
-  const { say } = setUp(t, { path, assistant: async ({ before }) => { heard.push(before.map(textOf)); return 'Gut.'; } });
-  // Erst nach dem Schließen: Windows löscht keine offene Datei.
-  t.after(() => rm(dirname(path), { recursive: true, force: true }));
+  const { chat, say } = setUp(t, { path, assistant: async ({ before }) => { heard.push(before.map(textOf)); return 'Gut.'; } });
   await say('Und nun?');
   assert.deepEqual(heard, [['Zuerst', '[{"role":"assistant","content":"nachgesehen"}]', 'Danach', 'Und nun?']]);
 });
@@ -956,14 +951,12 @@ test('findet ein Auftrag nichts, liest es nach einem Knopf der Nutzer, sonst nur
 });
 
 test('der Plan eines mehrteiligen Auftrags übersteht Neustart und Zwischenfragen und endet mit dem letzten Schritt', async (t) => {
-  const path = join(await mkdtemp(join(tmpdir(), 'belegritter-plan-')), 'b.db'), heard: string[] = [], open: string[][] = [];
+  const path = join(await testFolder(t, () => { again.chat.close(); }), 'b.db'), heard: string[] = [], open: string[][] = [];
   const assistant = (step: (plan: Turn['plan']) => string[]): Assistant => async ({ before, plan }) => { heard.push(textOf(before.at(-1)!)); open.push(step(plan)); return 'Gut.'; };
   const first = setUp(t, { path, assistant: assistant((plan) => plan.keep(['Angebot schreiben', 'Verschicken'])) });
   await first.say('Schreib ein Angebot und schick es raus');
   first.chat.close();
   const again = setUp(t, { path, assistant: assistant((plan) => plan.finish(heard.length === 2 ? 1 : 2)) });
-  // Erst nach dem Schließen: Windows löscht keine offene Datei.
-  t.after(() => rm(dirname(path), { recursive: true, force: true }));
   for (const text of ['Wie spät ist es?', 'Weiter im Text', 'Danke dir']) await again.say(text);
   assert.deepEqual(open.slice(0, 3), [['1. Angebot schreiben', '2. Verschicken'], ['2. Verschicken'], []]);
   assert.match(heard[1]!, /offener Plan vom 24\.12\.2026 zu „Schreib ein Angebot und schick es raus“:\n1\. Angebot schreiben\n2\. Verschicken\n/);
@@ -1327,7 +1320,7 @@ test('antwortet die KI auch nach mehreren Versuchen nicht, genügt ein Knopf sta
 });
 
 test('eine Nachricht ohne Antwort geht beim Beenden nicht verloren: Er fragt danach und fängt nicht von selbst an', async (t) => {
-  const path = join(await mkdtemp(join(tmpdir(), 'belegritter-offen-')), 'b.db'), heard: string[][] = [];
+  const path = join(await testFolder(t, () => { fourth.chat.close(); }), 'b.db'), heard: string[][] = [];
   const first = setUp(t, { path, assistant: ({ signal }) => new Promise((_, no) => { signal!.addEventListener('abort', () => no(new Error('beendet'))); }) });
   first.chat.say('Buch die Tankbelege');
   first.chat.close();
@@ -1368,7 +1361,7 @@ test('hat bis zu einem Tag jemand anders gebucht, nennt er alles Ältere, das er
 });
 
 test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes gilt als unterbrochen', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  const folder = await testFolder(t);
   const path = join(folder, 'gespraech.sqlite');
   const before = setUp(t, { path });
   await before.order({ command: 'newRule', rule: { type: 'book', name: 'Turmhost', text: 'Turmhost ist Internet', when: { suppliers: ['Turmhost'] }, category: 'Internet', autonomous: false } });
@@ -1377,7 +1370,6 @@ test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes 
 
   const after = setUp(t, { path });
   // Erst nach dem Schließen: Windows löscht keine offene Datei.
-  t.after(() => rm(folder, { recursive: true, force: true }));
   const waiting = after.chat.page().messages.find((m) => m.state === 'waiting')!;
   assert.match(waiting.text, /Turmhost ist Internet/);
   assert.equal(after.last().state, 'interrupted');
@@ -1531,14 +1523,13 @@ test('Anlass, Gäste, Verwendungszweck und Mailtext erfährt der Assistent nicht
 });
 
 test('wer einmal versteckt war, bleibt es auch nach einem Neustart', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-'));
+  const dir = await testFolder(t);
   const path = join(dir, 'chat.db'), store = new ChatStore(path);
   store.people = [{ name: 'Emil Tannenzapfen', also: ['Tannenzapfen'] }];
   store.close();
   let hidden = '';
   const { say } = setUp(t, { path, assistant: async ({ aliases }) => { hidden = aliases.hide('Emil Tannenzapfen, Tannenzapfen'); return 'Moin.'; } });
   // Erst nach dem Schließen: Windows löscht keine offene Datei.
-  t.after(() => rm(dir, { recursive: true, force: true }));
   await say('Guten Morgen');
   assert.equal(hidden, '[Person 1], [Person 1]');
 });

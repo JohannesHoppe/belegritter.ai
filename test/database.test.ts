@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { mainMigrations, openDatabase } from '../src/storage/database.ts';
@@ -9,6 +7,7 @@ import { logMigrations } from '../src/storage/logbook.ts';
 import { NoteStore } from '../src/storage/noteStore.ts';
 import { OwnStore } from '../src/storage/ownStore.ts';
 import { PaperStore } from '../src/storage/paperStore.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 /** Eine Prüfsumme je Umbau, in fester Reihenfolge. Ein neuer Umbau bekommt eine neue Prüfsumme am Ende. Eine vorhandene ändert sich nie: Datenbanken merken sich nur, wie viele Umbauten sie hinter sich haben, und ließen einen eingeschobenen aus. */
 const sums = {
@@ -34,8 +33,7 @@ test('Umbauten der Datenbanken bleiben, wie sie sind, und neue kommen nur ans En
 });
 
 test('eine Datenbank von jedem früheren Stand lässt sich öffnen und hat danach denselben Aufbau wie eine neue', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-stand-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await testFolder(t);
   for (const [name, all, known] of [['main', mainMigrations, settled(mainMigrations, sums.main)], ['log', logMigrations, settled(logMigrations, sums.log)]] as const) {
     const shape = (path: string) => {
       const db = openDatabase(path, all);
@@ -51,9 +49,8 @@ test('eine Datenbank von jedem früheren Stand lässt sich öffnen und hat danac
 });
 
 test('eine Datenbank vom Stand 26 behält ihren Merkzettel und bekommt die Tabellen für Steuertermine und Bescheide', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'belegritter-stand-')), path = join(dir, 'belegritter.db'), open: { close(): void }[] = [];
+  const dir = await testFolder(t, () => { for (const store of open) store.close(); }), path = join(dir, 'belegritter.db'), open: { close(): void }[] = [];
   // Erst schließen, dann löschen, denn Windows löscht keine offene Datei.
-  t.after(() => { for (const store of open) store.close(); return rm(dir, { recursive: true, force: true }); });
   const old = openDatabase(path, settled(mainMigrations, sums.main).slice(0, 26));
   old.prepare('INSERT INTO notes (at, text) VALUES (?, ?)').run('2026-12-30T10:00:00Z', 'Fensterputzer kommt freitags');
   old.close();

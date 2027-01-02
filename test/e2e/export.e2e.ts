@@ -1,6 +1,6 @@
 /** Der Export für die Steuerkanzlei im Testkonto. Es entsteht nur eine Datei zum Herunterladen, und festgeschrieben wird nichts. */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,6 +12,7 @@ import { readEntries } from '../../src/lexware/readBooks.ts';
 import { Logbook } from '../../src/storage/logbook.ts';
 import { openTestAccount } from '../../testdaten/testkonto.ts';
 import { openTestWindow } from '../fixtures/realWorkbench.ts';
+import { removeFolder } from '../fixtures/removeFolder.ts';
 
 /** Das Protokoll der Festschreibungen, so wie Lexware es zeigt. Eine neue Festschreibung wäre eine Zeile mehr. */
 async function finalized(page: Page): Promise<string> {
@@ -46,6 +47,6 @@ test('ein vergangener Monat: alle gebuchten Belege in der Datei, nichts festgesc
   } finally {
     await close();
     logbook.close();
-    await rm(folder, { recursive: true, force: true });
+    await removeFolder(folder);
   }
 });

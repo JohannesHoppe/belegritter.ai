@@ -1,5 +1,4 @@
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -35,6 +34,7 @@ import { TextStore } from '../src/storage/textStore.ts';
 import { practise } from './fixtures/practise.ts';
 import type { Order } from '../src/core/orders.ts';
 import type { Job, TransactionRow } from '../src/server/protocol.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const today = '2026-12-24';
 
@@ -264,7 +264,7 @@ test('ein Rundgang durch den Übungsbetrieb: hochladen, buchen, fragen, verknüp
 });
 
 test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie in den Ordner und sucht sie nicht noch einmal', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'belegritter-postfach-')), folder = join(directory, 'Belege');
+  const directory = await testFolder(t, async () => { await window.close(); searches.close(); for (const s of Object.values(stores)) s.close(); }), folder = join(directory, 'Belege');
   const live = new Live(), readFile = (file: Uint8Array) => readDocument(file, 'ohne-modelle');
   const lexware = new PracticeLexware({ today, read: readFile, pauseMs: 0 });
   const paper = { ...lexware.paper(electrician.inFolder[0]!), supplier: 'Kistenwerk Eichenhain', number: 'KE-1', date: '2026-12-15', positions: [{ text: 'Regal', netCents: 3959, taxPercent: 19 }] };
@@ -281,7 +281,6 @@ test('zu einer Abbuchung ohne Beleg findet er die Rechnung im Postfach, legt sie
     ...stores, live, inbox: folder, readFile, today: () => today, api: lexware, page: () => window.page(), checkReading: () => {}, loadReading: async () => {},
     adaptTexts: async () => ({ left: [] }), mail: { postbox: { mailbox, setup: { state: 'on' }, expired: (message) => { ended = message; } }, searches },
   });
-  t.after(async () => { await window.close(); searches.close(); for (const s of Object.values(stores)) s.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
   await workbench.start();
   const first = await workbench.begin({ job: 'searchMail' });
   assert.deepEqual([first.ok, first.problems, await readdir(folder)], [true, [], ['Rechnung KE-1.pdf']]);

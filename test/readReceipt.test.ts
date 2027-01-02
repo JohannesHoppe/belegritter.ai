@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { toReading, type Reading } from '../src/agent/readReceipt.ts';
 import { messagesIn } from '../src/agent/ledger.ts';
@@ -19,6 +16,7 @@ import { PermissionStore } from '../src/storage/permissionStore.ts';
 import { QuestionStore } from '../src/storage/questionStore.ts';
 import { RuleStore } from '../src/storage/ruleStore.ts';
 import { TextStore } from '../src/storage/textStore.ts';
+import { testFolder } from './fixtures/testFolder.ts';
 
 const answer = {
   art: 'rechnung' as const, lieferant: 'Turmfunk  Telekom\nGmbH', empfaenger: 'Elektro Ritterberg', belegnummer: 'TF-1', datum: '2026-12-01', waehrung: 'EUR', gesamtbetrag: 39.9, ibans: ['DE80 1234 5678 0000 0010 01', 'unleserlich'],
@@ -59,7 +57,7 @@ test('im Protokoll steht, dass die Datei hinausging, aber nicht ihr Inhalt', () 
 });
 
 async function setUp(t: TestContext, { withReader = true, fails = false } = {}) {
-  const inbox = await mkdtemp(join(tmpdir(), 'belegritter-')), live = new Live(), mind = { model: 'Claude Sonnet 5.6', company: 'Anthropic' }, sent: { pdfs: number; own: string }[] = [], state = { files: ['d1'], text: 'verschmiert', fails, withReader };
+  const inbox = await testFolder(t, () => { chat.close(); for (const s of Object.values(stores)) s.close(); }), live = new Live(), mind = { model: 'Claude Sonnet 5.6', company: 'Anthropic' }, sent: { pdfs: number; own: string }[] = [], state = { files: ['d1'], text: 'verschmiert', fails, withReader };
   const stores = { rules: new RuleStore(':memory:'), questions: new QuestionStore(':memory:'), texts: new TextStore(':memory:'), logbook: new Logbook(':memory:'), permissions: new PermissionStore(':memory:') };
   stores.rules.add(rule);
   stores.permissions.set('betrieb', true);
@@ -75,7 +73,6 @@ async function setUp(t: TestContext, { withReader = true, fails = false } = {}) 
   });
   await workbench.start();
   const chat = new Chat({ store: new ChatStore(':memory:'), notes: new NoteStore(':memory:'), followUps: new FollowUpStore(':memory:'), workbench, live, mind, today: () => '2026-12-24', assistant: async ({ questions }) => { await questions.send((await questions.list())[0]!.id); return ''; } });
-  t.after(async () => { chat.close(); for (const s of Object.values(stores)) s.close(); await rm(inbox, { recursive: true, force: true }); });
   const look = async () => { await workbench.begin({ job: 'bookReceipts' }); return workbench.questions()[0]!; };
   return { workbench, stores, sent, state, look, chat, mind };
 }
