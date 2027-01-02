@@ -32,6 +32,10 @@ Ein veröffentlichter Tag wird nie verschoben oder neu gebaut, und eine veröffe
 
 `gh workflow run notary-status.yml` zeigt nach einer Freigabe, was Apple mit den eingereichten Dateien macht.
 
+## Wenn eine Version fehlerhaft ist
+
+Ein Fehler wird immer mit einer neuen Version behoben, nie mit der Rückkehr zu einer älteren. Eine ältere Fassung öffnet Daten nicht, die eine neuere umgebaut hat: Sie könnte darin etwas falsch verstehen und danach falsch buchen. Stattdessen bittet sie, die neueste Fassung zu laden. Ein Umbau der Datenbank, der ausgeliefert ist, wird deshalb auch nicht zurückgenommen oder geändert, sondern nur durch einen weiteren am Ende der Liste ergänzt (`src/storage/database.ts`).
+
 ## Zugangsdaten
 
 Sie liegen in der geschützten Umgebung `release` auf GitHub. Nur `main` und Versions-Tags bekommen sie, Pull Requests nie. Nur das Signieren und die Statusabfrage bei Apple nutzen diese Umgebung, und beide warten, bis Johannes sie auf GitHub freigibt, auch nach einem Neustart. Neben dem Zertifikat laufen weder Pakete noch die Anwendung selbst. `test/workflows.test.ts` hält das fest. Admins können die Freigabe nicht überspringen. Vor der Freigabe gehören die Änderungen seit der letzten Version durchgesehen, auch die an den Workflows.

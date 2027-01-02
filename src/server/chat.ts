@@ -226,10 +226,10 @@ function bestNamed(rows: LogRow[], name: string): LogRow[] {
   const most = Math.max(0, ...hits);
   return most === 0 ? [] : rows.filter((_, i) => hits[i] === most);
 }
-/** Was die genannte Nummer trägt. */
 /** Ohne Namen passt jeder Beleg. */
 const calledLike = (name?: string) => (e: Entry, alsoCalled: string): boolean => !name || plain(`${e.name} ${alsoCalled}`).includes(plain(name));
 
+/** Was die genannte Nummer trägt. */
 function numberedIn<T extends { number?: string }>(all: T[], { number }: Which): T[] {
   return number === undefined ? [] : all.filter((e) => !!e.number && e.number.length >= 3 && (containsName(number, e.number) || containsName(e.number, number)));
 }
