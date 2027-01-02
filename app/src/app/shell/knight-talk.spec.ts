@@ -83,8 +83,14 @@ describe('Der Belegritter erklärt einen Bereich', () => {
     const { click } = await open();
     const film = document.querySelector('video');
     if (film) film.currentTime = 3;
+    const shows = () =>
+      find('knight-sound')?.querySelector('mat-icon')?.getAttribute('data-mat-icon-name');
+    expect(shows()).toBe('volume_off');
     await click('knight-sound');
     expect([film?.currentTime, film?.muted, play.mock.calls.length]).toEqual([0, false, 2]);
+    expect(shows()).toBe('volume_up');
+    await click('knight-sound');
+    expect([film?.muted, shows()]).toEqual([true, 'volume_off']);
   });
 
   it('nie, während etwas läuft, und hört auf, sobald etwas beginnt', async () => {

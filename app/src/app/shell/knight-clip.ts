@@ -37,14 +37,24 @@ const STAYS = 4000;
     </video>
     <div class="side">
       <p class="line" role="status" data-testid="knight-line">{{ line() }}</p>
-      <button type="button" matButton="tonal" data-testid="knight-sound" (click)="toggleSound()">
-        {{ talk.sound() ? 'Ton aus' : 'Ton an' }}
-      </button>
-      @if (talk.byItself()) {
-        <button type="button" matButton data-testid="knight-quiet" (click)="talk.quiet()">
-          Nicht mehr zeigen
+      <div class="actions">
+        <button
+          type="button"
+          matIconButton
+          class="sound"
+          [attr.aria-label]="talk.sound() ? 'Ton aus' : 'Ton an'"
+          [title]="talk.sound() ? 'Ton aus' : 'Ton an'"
+          data-testid="knight-sound"
+          (click)="toggleSound()"
+        >
+          <mat-icon [svgIcon]="talk.sound() ? 'volume_up' : 'volume_off'" aria-hidden="true" />
         </button>
-      }
+        @if (talk.byItself()) {
+          <button type="button" matButton data-testid="knight-quiet" (click)="talk.quiet()">
+            Nicht mehr zeigen
+          </button>
+        }
+      </div>
     </div>
     <button
       type="button"
@@ -100,6 +110,18 @@ const STAYS = 4000;
       font: var(--mat-sys-body-large);
     }
 
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .sound {
+      flex: none;
+      background: var(--mat-sys-on-surface);
+      color: var(--mat-sys-surface);
+    }
+
     .close {
       position: absolute;
       top: 4px;
@@ -153,7 +175,7 @@ export class KnightClip {
     // Lässt ein Browser Ton ohne Klick nicht zu, spricht er stumm weiter. Der Text steht daneben.
     film.play().catch((error: unknown) => {
       const why = error instanceof DOMException ? error.name : '';
-      // Ein neuer Film oder „Ton an“ hat diesen Beginn nur abgelöst.
+      // Ein neuer Film oder der eingeschaltete Ton hat diesen Beginn nur abgelöst.
       if (why === 'AbortError') return;
       if (why !== 'NotAllowedError' || film.muted) {
         this.talk.close();

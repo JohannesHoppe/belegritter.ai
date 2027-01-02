@@ -53,7 +53,7 @@ Der Rahmen (`src/app/shell/`) steht um jede Seite. Eine Seite baut nichts davon 
 
 Öffnet der Nutzer einen Bereich zum ersten Mal, erscheint der Belegritter unten in der Ecke und erklärt ihn in wenigen Sekunden (`shell/knight-talk.ts`, Filme unter `public/clips/`).
 
-- **Von selbst nur einmal je Bereich,** und stumm: Was er sagt, steht daneben. _Ton an_ beginnt von vorn.
+- **Von selbst nur einmal je Bereich,** und stumm: Was er sagt, steht daneben. Das Symbol zeigt den Zustand wie auf der Webseite: durchgestrichener Lautsprecher heißt stumm. Wer den Ton einschaltet, hört ihn von vorn.
 - **Nie, während etwas läuft, und nie neben einem Fehler.** Beginnt eine Aufgabe, verschwindet er.
 - **Das Kreuz schließt ihn, _Nicht mehr zeigen_ stellt alle ab.** Über den kleinen Ritter in der Kopfzeile kommt jede Erklärung wieder, dann mit Ton.
 - **Nicht am Handy** und nicht von selbst, wenn das Gerät Bewegung reduzieren soll.
