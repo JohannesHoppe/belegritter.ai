@@ -36,6 +36,8 @@ const customs = `Zollhaus ${run}`;
 const withdrawn = 30000 + Number(run.slice(-4)), withdrawnText = `${Math.floor(withdrawn / 100)},${String(withdrawn % 100).padStart(2, '0')} €`;
 const root = join(import.meta.dirname, '..', '..');
 const problems: string[] = [];
+/** Was der Server abgelehnt hat, mit Grund. */
+const refused: Promise<string>[] = [];
 let api: PublicApi, directory: string, server: ChildProcess, browser: Browser, page: Page, pdf: Buffer;
 
 before(async () => {
@@ -76,7 +78,9 @@ before(async () => {
     server.once('exit', () => reject(new Error('Der Server ist nicht gestartet.')));
   });
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(m.text()); });
+  page.on('response', (r) => { if (r.status() >= 400) refused.push(r.text().then((text) => `${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}: ${text}`, () => `${r.status()} ${r.url()}`)); });
+  page.on('requestfailed', (r) => { if (r.failure()?.errorText !== 'net::ERR_ABORTED') problems.push(`${r.method()} ${new URL(r.url()).pathname}: ${r.failure()?.errorText}`); });
   page.on('pageerror', (e) => problems.push(e.message));
   await page.goto(url);
   // Das Gespräch ist die Startseite.
@@ -245,5 +249,10 @@ step('das Logbuch nennt alles, und Lexware führt den Beleg als bezahlt', async 
   const { content } = await api.get<{ content: { id: string }[] }>(`/voucherlist?voucherType=any&voucherStatus=any&voucherNumber=${receipt.number}`);
   assert.equal(content.length, 1);
   assert.match((await api.get<{ voucherStatus: string }>(`/vouchers/${content[0]!.id}`)).voucherStatus, /^paid/);
+  // Im Testkonto liegen Rechnungen ohne Datei aus anderen Läufen. Ihr Vorschaubild gibt es nicht, und die Seite zeigt dafür ein Zeichen.
+  for (const one of await Promise.all(refused)) {
+    const without = /^409 GET \/api\/documents\/([\w-]+): \{"code":"file"/.exec(one)?.[1];
+    if (!without || (await api.get<{ files: unknown[] }>(`/vouchers/${without}`)).files.length > 0) problems.push(one);
+  }
   assert.deepEqual(problems, []);
 });
