@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { commands, onlyReal } from '../core/commands.ts';
-import { generateText, isStepCount, tool, ToolChoiceViolationError, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
+import { generateText, isStepCount, tool, ToolChoiceViolationError, type JSONValue, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
 import type { Aliases } from '../core/aliases.ts';
 import { explain } from '../core/words.ts';
 import { openAreas, opener } from './areas.ts';
@@ -18,6 +19,12 @@ export type Past = Said[number] | { steps: Steps };
 export interface Turn extends Reach {
   /** Das Gespräch bis hierher, das Neueste zuletzt. */
   before: Past[];
+  /** So viele Nachrichten am Ende von `before` gelten nur für diese Runde, etwa ein Hinweis des Programms. Was davor steht, beginnt in der nächsten Runde wieder genauso. */
+  passing?: number;
+  /** Im Hintergrund fertig geworden. Er bekommt es gleich mit, so als hätte er es gerade abgeholt. */
+  arrived?: Shown[];
+  /** Die erste Antwort ist da, `arrived` ist also angekommen. */
+  received?: () => void;
   /** Bekommt die Schritte dieser Runde, mit echten Namen. Seine Antwort an den Nutzer gehört nicht dazu. */
   keep?: (steps: Steps) => void;
   /** Was der Nutzer geschrieben hat, seit der Assistent zuletzt gelesen hat. Jeden Satz gibt es genau einmal. */
@@ -129,11 +136,12 @@ function conversation(before: Past[], hide: (text: string) => string, forgets: b
 
 /**
  * Markiert das Ende. Es wandert mit jedem Schritt, damit auch die Ergebnisse von eben schon im Zwischenspeicher liegen. Anthropic nimmt nur vier Marken an, deshalb fällt die vorige weg.
+ * `lasting`: So viele Nachrichten stehen auch in der nächsten Runde am Anfang. Folgt etwas, das nur jetzt gilt, bekommen sie eine eigene Marke. Sonst fände die nächste Runde davon nichts wieder.
  * VORBILD, BITTE NICHT ENTFERNEN: https://github.com/anomalyco/opencode/blob/db78e071b4/packages/ai/src/cache-policy.ts, angesehen am 01.01.2027.
  */
-const markEnd = (all: ModelMessage[]): ModelMessage[] => all.map((m, i) => {
+const markEnd = (all: ModelMessage[], lasting?: number): ModelMessage[] => all.map((m, i) => {
   const { anthropic: _, ...others } = m.providerOptions ?? {};
-  return { ...m, providerOptions: i === all.length - 1 ? { ...others, ...kept } : others };
+  return { ...m, providerOptions: i === all.length - 1 || i + 1 === lasting ? { ...others, ...kept } : others };
 });
 /** Die neuere Hälfte, beginnend mit einer Nachricht des Nutzers. So steht kein Ergebnis ohne seinen Aufruf da. */
 function newerHalf(all: ModelMessage[]): ModelMessage[] {
@@ -150,7 +158,7 @@ function everyText(value: unknown, change: (text: string) => string): unknown {
 
 /** Führt ein Gespräch über mehrere Schritte. Was etwas ändert, wartet auf ein Ja: Darüber entscheidet der Code und nie das Modell. */
 export function assistantWith(model: Exclude<LanguageModel, string>, own: () => string | undefined = () => undefined, fewTools = false): Assistant {
-  return async ({ before, aliases, relearn, signal, keep, overheard, ...reach }) => {
+  return async ({ before, passing = 0, arrived = [], received, aliases, relearn, signal, keep, overheard, ...reach }) => {
     const hide = (text: string) => aliases.hide(text);
     // Ohne die neuen Namen geht kein Ergebnis hinaus.
     const relearned = () => relearn().then(() => true, () => false), unseen = { fehler: 'Das Werkzeug ist gelaufen, sein Ergebnis kannst du aber gerade nicht sehen. Ruf es nicht noch einmal auf. Sag dem Nutzer, dass Lexware gerade nicht richtig antwortet und er gleich noch einmal fragen soll.' };
@@ -171,8 +179,11 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       waiting ||= shown.some((s) => s.waiting);
       return { ergebnis: shown.map((s) => ({ text: s.text, ...(s.items ? { zeilen: s.items.slice(0, rowsTold) } : {}), ...(s.items && s.items.length > rowsTold ? { gekuerzt: `Du siehst ${rowsTold} von ${s.items.length} Zeilen${s.lacks || s.failed || s.unseen ? '' : ', der Nutzer sieht alle'}.` } : {}), ...(s.waiting && offer ? { stand: 'steht als dein Vorschlag mit Knöpfen unter deiner Antwort. Die Antwort selbst fehlt noch: Beantworte jetzt, was der Nutzer wissen wollte, und sag, warum du das vorschlägst, in höchstens drei Sätzen. Stell darin keine Frage und wiederhole die Karte nicht' } : s.waiting ? { stand: 'wartet auf das Ja des Nutzers. Er liest die Frage samt Zeilen und Knöpfen selbst, fass sie nicht zusammen. Hat er etwas gefragt, beantworte es jetzt in Worten, denn in der Karte steht keine Antwort. Sonst antworte nur: NICHTS, außer es fehlt etwas Wichtiges darin' } : s.failed ? { stand: 'gescheitert, der Nutzer hat es nicht gesehen' } : s.lacks ? { stand: `${lackWords[s.lacks]}, der Nutzer hat es nicht gesehen` } : s.unseen ? { stand: 'nur für dich nachgesehen, sag dem Nutzer das Wichtige daraus' } : s.later ? { stand: 'läuft im Hintergrund' } : s.id !== undefined ? { stand: 'steht schon genau so im Gespräch, sag es nicht noch einmal' } : {}) })) };
     };
+    /** Steht im Gespräch, was er nicht vorschlagen soll, erinnert ihn jedes Ergebnis daran. */
+    const reminder = () => { const off = reach.mutes?.list() ?? []; return off.length > 0 ? { wichtig: muteOrder(off) } : undefined; };
     const use = (name: string, { effect, run, justified, next }: Tool, input: unknown) => inTurn(async () => {
       used = true;
+      receive();
       if (waiting && effect !== 'antwortet' && !evenWaiting.has(name)) return { fehler: 'Eine Frage wartet noch auf den Nutzer. Mach erst nach seiner Antwort weiter.' };
       let result: Result;
       const meant = everyText(input, (text) => aliases.fill(text));
@@ -195,15 +206,27 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
         return await relearned() ? { fehler: hide(explain(error)) } : unseen;
       }
       const answer = 'shown' in result ? told(result.shown, offer) : result.data, off = reach.mutes?.list() ?? [];
-      const wichtig = off.length > 0 && effect !== 'merkt' && muteOrder(off), steps = waiting ? [] : (next ?? []).filter(({ tool }) => !mutesTool(off, tool)), vorschlag = steps.length > 0 ? [...steps.map(({ say }) => say), 'Frag nicht in Worten danach, denn nur das Werkzeug zeigt dem Nutzer den Knopf.'].join(' ') : '';
+      const important = effect === 'merkt' ? undefined : reminder(), steps = waiting ? [] : (next ?? []).filter(({ tool }) => !mutesTool(off, tool)), vorschlag = steps.length > 0 ? [...steps.map(({ say }) => say), 'Frag nicht in Worten danach, denn nur das Werkzeug zeigt dem Nutzer den Knopf.'].join(' ') : '';
       suggested = steps.map(({ tool }) => tool);
       heard.add(JSON.stringify(answer));
-      return await relearned() ? everyText(wichtig || vorschlag ? { ergebnis: answer, ...(wichtig ? { wichtig } : {}), ...(vorschlag ? { vorschlag } : {}) } : answer, hide) : unseen;
+      return await relearned() ? everyText(important || vorschlag ? { ergebnis: answer, ...important, ...(vorschlag ? { vorschlag } : {}) } : answer, hide) : unseen;
     });
-    const forgets = model.provider.startsWith('anthropic'), said = conversation(before, hide, forgets), opened = fewTools ? openAreas(said) : undefined;
+    /** Ein Ergebnis kann fremden Text enthalten und steht deshalb nie in einer Nachricht des Nutzers. Als Ergebnis eines Werkzeugs kommt es ohne einen eigenen Schritt an. */
+    const handed = ((): ModelMessage[] => {
+      if (arrived.length === 0) return [];
+      const answer = told(arrived), call = { toolCallId: randomUUID(), toolName: 'ergebnis_abholen' satisfies keyof typeof tools }, important = reminder();
+      heard.add(JSON.stringify(answer));
+      return [{ role: 'assistant', content: [{ type: 'tool-call', ...call, input: {} }] }, { role: 'tool', content: [{ type: 'tool-result', ...call, output: { type: 'json', value: everyText(important ? { ergebnis: answer, ...important } : answer, hide) as JSONValue } }] }];
+    })();
+    let missing = arrived.length > 0;
+    const receive = () => { if (missing) { missing = false; received?.(); } };
+    const forgets = model.provider.startsWith('anthropic'), from = before.length - passing, lasting = conversation(before.slice(0, from), hide, forgets);
+    // Die neuen Ergebnisse stehen vor dem Hinweis dazu. So gehören sie für jeden Anbieter zu einem abgeschlossenen Schritt.
+    const onlyNow = [...(handed.length > 0 && lasting.at(-1)?.role !== 'user' ? [onward] : []), ...handed, ...conversation(before.slice(from), hide, forgets)];
+    const said = [...lasting, ...onlyNow], opened = fewTools ? openAreas(said) : undefined;
     // Jeder Schritt wird gleich festgehalten. Hält der Nutzer an oder bricht die Verbindung ab, weiß der Assistent danach noch, was er schon getan hat.
     let earlier: ModelMessage[] = [];
-    const keepSoFar = (now: ModelMessage[]) => { const steps = [...earlier, ...now]; if (steps.length > 0) keep?.(everyText(steps, (text) => aliases.show(text)) as ModelMessage[]); };
+    const keepSoFar = (now: ModelMessage[]) => { receive(); const steps = [...handed, ...earlier, ...now]; if (steps.length > 0) keep?.(everyText(steps, (text) => aliases.show(text)) as ModelMessage[]); };
     const called: string[] = [], asUser = (texts: string[]) => texts.map((text): ModelMessage => ({ role: 'user', content: hide(text) }));
     /** Hängt an, was der Nutzer inzwischen geschrieben hat. In den nächsten Schritten steht es dann von selbst. */
     const withCalls = (all: ModelMessage[]) => {
@@ -215,6 +238,7 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
     };
     const muted = reach.mutes?.list() ?? [];
     const about = [reach.business, muted.length > 0 && `${muteOrder(muted)} Das geht allen anderen Regeln und Anleitungen vor. Zugesagt hast du ihm: ${muted.map(muteText).join(' ')}`, reach.about && `So beschreibt der Nutzer seinen Betrieb: ${hide(reach.about)}`].filter(Boolean).join('\n\n');
+    let talk = said, /** So viele Nachrichten von `talk` stehen in der nächsten Runde wieder so da. */ stays = lasting.length;
     const think = (messages: ModelMessage[]) => generateText({
       // Auf eine Antwort wartet schon die Verbindung selbst.
       model, maxRetries: 0, abortSignal: signal,
@@ -223,19 +247,19 @@ export function assistantWith(model: Exclude<LanguageModel, string>, own: () => 
       messages,
       stopWhen: [isStepCount(mostSteps)],
       // Wartet eine Frage, darf kein zweites Werkzeug daran vorbei. Nur der Schlusssatz fehlt noch.
-      prepareStep: ({ messages: all, responseMessages }) => { keepSoFar(responseMessages); return { messages: markEnd(withCalls(all)), ...(waiting ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }; },
+      prepareStep: ({ messages: all, responseMessages }) => { if (responseMessages.length > 0) keepSoFar(responseMessages); return { messages: markEnd(withCalls(all), onlyNow.length > 0 ? stays : undefined), ...(waiting ? { toolChoice: 'none' as const } : {}), ...(opened ? { activeTools: opened.active() } : {}) }; },
       tools: { ...(opened ? { [opener]: opened.tool } : {}), ...Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, tool({ description: `${t.description}${t.effect === 'fragt' ? ' Fragt den Nutzer, bevor sich etwas ändert.' : ''}`, inputSchema: t.fields, execute: (input: unknown) => use(name, t, input) })])) } as ToolSet,
     });
     /** Bis zum letzten Ergebnis. Was danach kommt, ist die Antwort, und die steht im Gespräch. */
     const stepsOf = (all: ModelMessage[]) => all.slice(0, all.findLastIndex((m) => m.role === 'tool') + 1);
-    let talk = said;
     const attempt = await think(said).catch((error: unknown) => {
       // Manche Modelle rufen trotz Verbots noch ein Werkzeug auf. Ausgeführt ist es nicht, und die Frage steht schon da.
       if (waiting && ToolChoiceViolationError.isInstance(error)) return undefined;
       // Ist das Gespräch der KI zu lang, vergisst sie lieber den Anfang, als gar nicht zu antworten. Hat sie schon etwas getan, fängt sie nicht von vorn an.
-      const shorter = newerHalf(said);
+      const newer = newerHalf(lasting), shorter = [...newer, ...onlyNow];
       if (!(error instanceof TooLong) || used || shorter.length === said.length) throw error;
       talk = shorter;
+      stays = newer.length;
       // Gelesen ist ein Zuruf schon, noch einmal kommt er nicht.
       return think([...shorter, ...asUser(called)]);
     });

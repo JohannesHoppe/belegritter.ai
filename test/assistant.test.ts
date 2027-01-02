@@ -104,7 +104,7 @@ test('bricht es mittendrin ab, ist festgehalten, was der Assistent schon getan h
   assert.deepEqual(kept.at(-1)?.map((m) => m.role), ['assistant', 'tool']);
 });
 
-test('nur das Ende ist zum Zwischenspeichern markiert, und die Marke wandert mit', async () => {
+test('das Ende ist zum Zwischenspeichern markiert, die Marke wandert mit, und was bleibt, hat eine eigene', async () => {
   const marked: number[][] = [];
   const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
     marked.push(prompt.flatMap((m, i) => (m.role !== 'system' && m.providerOptions?.anthropic ? [i - prompt.length] : [])));
@@ -112,6 +112,10 @@ test('nur das Ende ist zum Zwischenspeichern markiert, und die Marke wandert mit
   } }));
   await assistant(turn('Hilfe'));
   assert.deepEqual(marked, [[-1], [-1], [-1], [-1]]);
+  // Hinweis und Plan fehlen in der nächsten Runde. Was davor steht, findet sie nur mit eigener Marke wieder.
+  marked.length = 0;
+  await assistant(turn('', { before: [{ by: 'user', text: 'Hilfe' }, { by: 'ritter', text: 'Gern.' }, { by: 'user', text: '(Hinweis)' }, { by: 'user', text: '(Plan)' }], passing: 2 }));
+  assert.deepEqual(marked, [[-3, -1], [-5, -1], [-7, -1], [-9, -1]]);
 });
 
 test('ein zu langes Gespräch versucht er einmal ohne den Anfang, aber nicht, wenn er schon etwas getan hat', async () => {
@@ -258,18 +262,30 @@ test('passt mehreres, erfährt das Modell den Zustand und die Möglichkeiten', a
   assert.match(seen[1]!, /"zeilen":\["AG-7","AG-8"\],"stand":"mehrere passen, der Nutzer hat es nicht gesehen"/);
 });
 
-test('was im Hintergrund fertig wurde, bekommt er als Ergebnis eines Werkzeugs, ohne Namen von Personen', async () => {
-  const { seen, assistant } = played([{ tool: 'ergebnis_abholen', input: {} }, 'Alles gebucht.']);
-  await assistant(turn('(Hinweis)', { results: () => [{ text: '3 Belege gebucht, auch der von Zita Amboss', waiting: false }] }));
-  assert.match(seen[1]!, /3 Belege gebucht/);
-  assert.doesNotMatch(seen[1]!, /Amboss/);
-  assert.doesNotMatch(seen[1]!, /steht schon genau so/, 'ohne Nachricht im Gespräch hat der Nutzer es nicht gelesen');
+test('was im Hintergrund fertig wurde, steht ohne eigenen Schritt als Ergebnis eines Werkzeugs da, ohne Namen von Personen', async () => {
+  const kept: Steps[] = [], { seen, assistant } = played(['Alles gebucht.']);
+  let received = 0;
+  const before: Past[] = [{ by: 'user', text: 'Buch die Belege' }, { by: 'ritter', text: 'Läuft.' }, { by: 'user', text: '(Hinweis: fertig)' }];
+  await assistant(turn('', { before, passing: 1, arrived: [{ text: '3 Belege gebucht, auch der von Zita Amboss', waiting: false }], received: () => { received++; }, keep: (steps) => kept.push(steps) }));
+  assert.deepEqual([seen.length, received], [1, 1]);
+  const { prompt } = JSON.parse(seen[0]!) as { prompt: { role: string }[] };
+  assert.deepEqual(prompt.map((p) => p.role), ['user', 'assistant', 'user', 'assistant', 'tool', 'user'], 'der Hinweis steht zuletzt');
+  assert.match(seen[0]!, /3 Belege gebucht/);
+  assert.doesNotMatch(seen[0]!, /Amboss/);
+  assert.doesNotMatch(seen[0]!, /steht schon genau so/, 'ohne Nachricht im Gespräch hat der Nutzer es nicht gelesen');
+  assert.deepEqual(kept.at(-1)!.map((m) => m.role), ['assistant', 'tool'], 'auch später weiß er es noch');
+  assert.match(JSON.stringify(kept.at(-1)), /Zita Amboss/);
 });
 
-test('was schon im Gespräch steht, ist so gekennzeichnet, damit er es nicht wiederholt', async () => {
+test('antwortet das Modell nicht, gilt das Ergebnis als nicht angekommen', async () => {
+  const assistant = assistantWith(new MockLanguageModelV4({ doGenerate: async () => { throw new Error('Verbindung weg'); } }));
+  await assert.rejects(assistant(turn('Hilfe', { arrived: [{ text: '3 Belege gebucht', waiting: false }], received: () => assert.fail('nichts ist angekommen'), keep: () => assert.fail('nichts ist geschehen') })), /Verbindung weg/);
+});
+
+test('was erst fertig wird, während er arbeitet, holt er sich', async () => {
   const { seen, assistant } = played([{ tool: 'ergebnis_abholen', input: {} }, 'NICHTS']);
   await assistant(turn('(Hinweis)', { results: () => [{ id: 4, text: '3 Belege gebucht', waiting: false }] }));
-  assert.match(seen[1]!, /"text":"3 Belege gebucht","stand":"steht schon genau so im Gespräch/);
+  assert.match(seen[1]!, /"text":"3 Belege gebucht","stand":"steht schon genau so im Gespräch/, 'damit er es nicht wiederholt');
 });
 
 test('wartet eine Frage auf den Nutzer, läuft kein weiteres Kommando daran vorbei', async () => {

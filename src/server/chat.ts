@@ -260,7 +260,7 @@ export class Chat {
   get #watched(): Watched | undefined { return watching.getStore(); }
   /** Der Satz, mit dem der Nutzer den laufenden Auftrag gegeben hat. Er steht später im Logbuch. */
   #cause: string | undefined;
-  /** Im Hintergrund fertig geworden und vom Assistenten noch nicht abgeholt. */
+  /** Im Hintergrund fertig geworden, und der Assistent weiß es noch nicht. */
   #results: Shown[] = [];
   /** Die letzte Nachricht beim Halt. Weiter geht es erst nach einem späteren Wort des Nutzers. */
   #haltedAt = 0;
@@ -360,7 +360,7 @@ export class Chat {
   }
 
   /** Der Assistent denkt mit und benutzt die Kommandos als Werkzeug. `news` ist, was seit seiner letzten Antwort geschah. */
-  async #assist(assistant: Assistant, news?: string, { pickUp = false, unasked = false } = {}): Promise<void> {
+  async #assist(assistant: Assistant, news?: string, { pickUp = false, again = false, unasked = false } = {}): Promise<void> {
     const { store, workbench, live, today } = this.#tools, counts = store.counts(), rows = store.list({ limit: steady(counts.messages, remembered, 20) }), fresh = rows.filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
     // Sagt der Nutzer etwas, während der Assistent noch denkt, liest er es beim nächsten Schritt, sonst kommt es nach seiner Antwort dran. Hat er es schon gelesen, ist nichts mehr zu tun.
     if (!news && fresh.length === 0) return;
@@ -386,6 +386,7 @@ export class Chat {
     // Bei vielen Zwischenfragen fällt der Auftrag selbst aus dem Fenster der letzten Nachrichten. Der Plan bleibt.
     const { plan } = store;
     const planned = plan ? [{ by: 'user' as const, text: `(Hinweis vom Belegritter: Dein offener Plan vom ${german(plan.day)} zu „${short(plan.said)}“:\n${plan.steps.map((s, i) => `${i + 1}. ${s.text}${s.done ? ' (erledigt)' : ''}`).join('\n')}\nGeht es dem Nutzer gerade um etwas anderes, erledige zuerst das.)` }] : [];
+    const onlyNow = [...(news ? [{ by: 'user' as const, text: news }] : []), ...planned], /** Blieb die Antwort auf einen Bescheid aus, liegt das Ergebnis noch da. */ arrived = pickUp || again ? [...this.#results] : [];
     let forHim: Shown | undefined;
     const handOver = (list: Shown[]) => { forHim = list.findLast((s) => s.unseen) ?? forHim; produced.push(...list.flatMap((s) => s.id ?? [])); lists.push(...list.flatMap((s) => (s.id !== undefined && s.items ? [s.items] : []))); return list; };
     // Ohne die Kontakte gingen auch die Namen von Privatkunden hinaus. Dann lieber keine Antwort.
@@ -403,6 +404,7 @@ export class Chat {
       try {
         const answer = await live.step(mind?.local ? 'local' : 'cloud', mind ? `Ich denke nach, mit ${mind.model} ${mind.local ? 'auf diesem Rechner' : `bei ${mind.company}`}.` : 'Ich denke nach.', () => assistant({
           today: today(), unasked, mutes: this.mutes, setFiler: (filer, day) => { workbench.setFiler(filer, day); }, found: (topics) => { found.push(...topics); }, practice: workbench.stage === 'practice', ...this.#business(), aliases: this.#aliases, relearn, signal,
+          arrived, received: () => { this.#results = this.#results.filter((s) => !arrived.includes(s)); handOver(arrived); },
           results: () => handOver(this.#results.splice(0)),
           overheard: () => {
             const said = store.list({ limit: remembered }).filter((m) => m.by === 'user' && m.id > this.#read && !this.#pressed.has(m.id));
@@ -413,7 +415,7 @@ export class Chat {
             return said.map((m) => m.text);
           },
           keep: (steps) => { store.people = this.#aliases.people; store.keepRound({ after, steps, shown: produced }); },
-          before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...(news ? [{ by: 'user' as const, text: news }] : []), ...planned],
+          before: [...past([...rows.filter((m) => !fresh.includes(m)), ...fresh]), ...onlyNow], passing: onlyNow.length,
           followUps: this.followUps,
           plan: {
             keep: (steps) => { store.plan = { day: today(), said: said(), steps: steps.map((text) => ({ text, done: false })) }; return openSteps(store.plan); },
@@ -455,8 +457,6 @@ export class Chat {
           drafts: (customer) => this.#draftsFor(customer), categories: () => workbench.categories(), pitfalls: () => workbench.pitfalls(), said,
           run: async (order, title, unheard) => handOver(await this.#collect(() => this.#carry('site' in order && order.site ? { ...order, site: this.#ownSite(order.site) } : order), title, unheard, order.unseen)),
         }));
-        // Hat er es trotz Bescheid nicht abgeholt, erfährt der Nutzer es von hier.
-        if (pickUp) for (const { id, text, items } of this.#results.splice(0)) if (id === undefined) this.#say({ text, ...(items ? { items } : {}) });
         // Manchmal setzt er das Zeichen fürs Schweigen vor oder hinter einen Satz. Der Nutzer liest nur den Satz.
         const words = lists.reduce(besideList, answer.replace(/^NICHTS\P{L}+(?=\p{L})/u, '').replace(/(?<=\S)\s+NICHTS\P{L}*$/u, ''));
         // Hat er eben etwas gezeigt oder gefragt, muss er nichts mehr dazu sagen.
@@ -608,7 +608,7 @@ export class Chat {
     this.#results.push(...shown);
     const questions = this.#tools.workbench.questions().length;
     // Was fertig wurde, kann fremden Text enthalten. Er bekommt es deshalb als Ergebnis eines Werkzeugs und nie als Satz des Nutzers.
-    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Hol es mit „ergebnis_abholen“ ab. Mach dann mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Was dort über Belege und Buchungen steht, kommt vom Programm und stimmt. Stell davon nichts richtig.'} ${questions > 0 ? `Sollten Belege gebucht oder aufgeräumt werden, ${questions === 1 ? 'gehört dazu noch eine offene Rückfrage' : `gehören dazu noch ${questions} offene Rückfragen`}: Sieh mit „rueckfragen“ nach und leg dem Nutzer gleich die erste vor.` : ''} Ob in der Buchhaltung sonst noch etwas offen ist, weißt du daraus nicht, behaupte es also nicht. Ist zu diesem Auftrag nichts mehr zu tun, antworte nur: NICHTS)`, { pickUp: true }));
+    this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Im Hintergrund ist etwas fertig geworden. Das Ergebnis steht direkt über diesem Hinweis. Mach jetzt mit dem Auftrag weiter, falls noch etwas offen ist. ${shown.some((s) => s.unseen) ? 'Der Nutzer hat das Ergebnis noch nicht gesehen, sag ihm das Wichtige daraus.' : 'Das Ergebnis samt seinen Hinweisen steht schon im Gespräch: Bestätige es nicht noch einmal und fass es nicht zusammen. Was dort über Belege und Buchungen steht, kommt vom Programm und stimmt. Stell davon nichts richtig.'} ${questions > 0 ? `Sollten Belege gebucht oder aufgeräumt werden, ${questions === 1 ? 'gehört dazu noch eine offene Rückfrage' : `gehören dazu noch ${questions} offene Rückfragen`}: Sieh mit „rueckfragen“ nach und leg dem Nutzer gleich die erste vor.` : ''} Ob in der Buchhaltung sonst noch etwas offen ist, weißt du daraus nicht, behaupte es also nicht. Ist zu diesem Auftrag nichts mehr zu tun, antworte nur: NICHTS)`, { pickUp: true }));
   }
 
   /** Die Frage, die ein geschriebenes Ja meint: die einzige offene, und sie steht ganz unten. Stellt der Assistent sie, darf noch sein Satz dazu folgen. Sonst bestätigte ein „ok“ zu etwas Neuem eine alte Frage. Was sich nicht zurückholen lässt, braucht den Knopf. */
@@ -2732,7 +2732,7 @@ export class Chat {
       case 'again': {
         const { assistant } = this.#tools;
         if (!assistant) return this.#say({ text: 'Dafür brauche ich eine KI. Richte sie bitte zuerst ein, und schreib mir dann noch einmal.', page: 'assistant' });
-        this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Diese Nachricht des Nutzers blieb ohne Antwort: „${task.message}“ Er will, dass du dich jetzt darum kümmerst. Sieh zuerst nach, was davon schon geschehen ist.)`));
+        this.#next(() => this.#assist(assistant, `(Hinweis vom Belegritter: Diese Nachricht des Nutzers blieb ohne Antwort: „${task.message}“ Er will, dass du dich jetzt darum kümmerst. Sieh zuerst nach, was davon schon geschehen ist.)`, { again: true }));
         return;
       }
       case 'goOn':

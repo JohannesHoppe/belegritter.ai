@@ -1271,7 +1271,7 @@ Hakt einen Schritt aus dem Plan ab, sobald er laut Ergebnis erledigt ist oder de
 
 ## ergebnis_abholen
 
-Gibt dir, was im Hintergrund fertig geworden ist, sobald du Bescheid bekommst.
+Gibt dir, was im Hintergrund fertig geworden ist, während du arbeitest. Mit dem Bescheid kommt das Ergebnis von selbst.
 
 **Wirkung:** Antwortet nur der KI, ändert nichts.
 

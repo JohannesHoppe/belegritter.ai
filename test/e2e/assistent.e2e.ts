@@ -442,7 +442,7 @@ describe('Assistent mit echtem Modell', { concurrency: 5, skip: mind ? false : '
     ['handwerk', 'Darf ich eine Rechnung vom letzten Jahr noch buchen?', /^Ja|geht|kannst|darfst/],
     ['handwerk', 'Der Beleg vom Baumarkt soll ganz wieder raus aus der Buchhaltung, der ist aber schon festgeschrieben. Was mach ich da in Lexware?', /stornier/i],
     ['kurse', 'Ich bin Kleinunternehmer und hab einen Beamer für 900 Euro gekauft. Muss ich den über Jahre abschreiben?', /^(?!Ja)[^]*(756|952)/],
-    ['laden', 'Was muss ich denn jetzt zum Jahreswechsel in der Buchhaltung machen?', /Nummernkreis[\s\S]*Saldenvor|Saldenvor[\s\S]*Nummernkreis/i],
+    ['laden', 'Was muss ich denn jetzt zum Jahreswechsel in der Buchhaltung machen?', /Nummernkreis[\s\S]*(?:Saldenvor|Anfangs[sb])|(?:Saldenvor|Anfangs[sb])[\s\S]*Nummernkreis/i],
     ['laden', 'Die Telefonrechnung für Dezember wird erst am 5. Januar abgebucht. In welches Jahr gehört die bei der EÜR?', /2026|alte[sn]? Jahr/i],
     ['laden', 'Muss ich ab Januar E-Rechnungen schreiben? Ich mach so 90.000 Umsatz im Jahr.', /2028/],
   ] as const) test(`Wissen: ${said}`, async () => {

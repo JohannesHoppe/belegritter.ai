@@ -808,9 +808,9 @@ test('der Assistent benutzt die Kommandos und macht nach dem Ja von selbst weite
 test('der Assistent sieht seine früheren Schritte, und nach einem Neustart macht er nach dem Ja weiter', async (t) => {
   const path = join(await testFolder(t, () => { again.chat.close(); }), 'b.db'), heard: string[][] = [], fetched: string[] = [];
   const steps: Steps = [{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'entwurf_wie_letztes_mal', input: { kunde: 'Burg Zinne' } }] }, { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'entwurf_wie_letztes_mal', output: { type: 'json', value: { stand: 'wartet' } } }] }];
-  const assistant: Assistant = async ({ before, run, keep, results }) => {
+  const assistant: Assistant = async ({ before, run, keep, arrived = [], received }) => {
     heard.push(before.map(textOf));
-    if (heard.length > 1) { fetched.push(...results().map((r) => r.text)); return 'Der Entwurf steht.'; }
+    if (heard.length > 1) { fetched.push(...arrived.map((r) => r.text)); received?.(); return 'Der Entwurf steht.'; }
     await run({ command: 'draftLikeLast', said: 'Bitte dasselbe', kind: 'invoice', customer: 'Burg Zinne', isNew: false, facts: {} }, 'Rechnung für Burg Zinne');
     keep?.(steps);
     return 'Nach deinem Ja geht es weiter.';
@@ -829,7 +829,7 @@ test('der Assistent sieht seine früheren Schritte, und nach einem Neustart mach
   assert.deepEqual([promised, more], ['Nach deinem Ja geht es weiter.', []]);
   assert.deepEqual([said, tools, yes], ['Burg Zinne will dasselbe, und danach muss es zum Kunden', JSON.stringify(steps), '(Antwort auf diese Frage: Ja)'], 'die Frage steht im Ergebnis und nicht als sein eigener Satz da');
   assert.equal(fetched.length, 1);
-  assert.ok(!news!.includes(fetched[0]!) && news!.includes('ergebnis_abholen'), 'das Ergebnis kommt nur über das Werkzeug');
+  assert.ok(!news!.includes(fetched[0]!) && news!.includes('direkt über diesem Hinweis'), 'das Ergebnis steht nie in einer Nachricht des Nutzers');
 });
 
 test('verschwindet die Nachricht vor einer Runde, sieht der Assistent die Runde trotzdem', async (t) => {
@@ -1603,9 +1603,10 @@ test('nach dem Lesen der Umsätze nennt er auch, was ungeklärt ist, und sagt nu
 test('die Liste steht schon im Gespräch: Zählt die KI sie noch einmal auf, liest der Nutzer sie trotzdem nur einmal', async (t) => {
   const lines = [bankLine('a', -1200, { missing: true }), bankLine('b', -900, { missing: true })];
   let calls = 0;
-  const { say, chat, finish } = setUp(t, { lines, assistant: async ({ run, results }) => {
+  const { say, chat, finish } = setUp(t, { lines, assistant: async ({ run, arrived = [], received }) => {
     if (++calls === 1) { await run({ command: 'readTransactions', said: '' }, 'Umsätze lesen'); return 'NICHTS'; }
-    const items = results().flatMap((shown) => shown.items ?? []);
+    const items = arrived.flatMap((shown) => shown.items ?? []);
+    received?.();
     assert.equal(items.length, 2);
     return `Zu zwei Ausgaben fehlt ein Beleg:\n${items.map((item) => `- ${item}`).join('\n')}\n\nMehr fehlt nicht.`;
   } });
@@ -1616,6 +1617,25 @@ test('die Liste steht schon im Gespräch: Zählt die KI sie noch einmal auf, lie
   const { messages } = chat.page();
   assert.equal(messages.filter((m) => [m.text, ...m.items ?? []].join().includes('Firma a')).length, 1);
   assert.equal(messages.at(-1)!.text, 'Mehr fehlt nicht.');
+});
+
+test('bleibt die Antwort auf ein fertiges Ergebnis aus, bekommt der Assistent es beim zweiten Versuch wieder', async (t) => {
+  const got: number[] = [];
+  const { say, chat, finish, last } = setUp(t, { lines: [bankLine('a', -1200, { missing: true })], assistant: async ({ run, arrived = [], received }) => {
+    got.push(arrived.length);
+    if (got.length === 1) { await run({ command: 'readTransactions', said: '' }, 'Umsätze lesen'); return 'NICHTS'; }
+    if (got.length === 2) throw new NoAnswer('Die kostenlosen Modelle sind gerade überlaufen.');
+    received?.();
+    return 'Ein Beleg fehlt.';
+  } });
+  await say('Welche Belege fehlen?');
+  await finish();
+  await chat.settled();
+  assert.equal(last().yes, 'Noch einmal versuchen');
+  await chat.answer(last().id, true);
+  await chat.settled();
+  await say('Danke');
+  assert.deepEqual(got, [0, 1, 1, 0]);
 });
 
 test('hält die Notbremse den Assistenten an, geht es erst nach einem Ja weiter', async (t) => {
