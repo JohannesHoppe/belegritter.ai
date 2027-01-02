@@ -825,7 +825,7 @@ export class Chat {
     if (workbench.over) return this.#say({ text: workbench.over, page: 'overview' });
     if (order.command === 'taxNumber') return this.#ask({ text: `Ist ${order.number} die Steuernummer deines Betriebs? Ich setze sie in Überweisungen ans Finanzamt ein, wenn deine Regel das vorsieht. Sie bleibt auf diesem Rechner, bis du so eine Überweisung vorbereiten lässt.`, yes: 'Steuernummer merken' }, { kind: 'taxNumber', number: order.number });
     if (commands[order.command].effect === 'write' && workbench.stage === 'read') return this.#say({ text: readOnlyText });
-    if (workbench.stage === 'practice' && onlyReal.has(order.command)) return this.#lack('practice', { text: `Das geht erst in deinem eigenen Lexware, denn hier ist alles erfunden: ${commands[order.command].what}.` });
+    if (workbench.stage === 'practice' && onlyReal.has(order.command)) return this.#lack('practice', { text: `Das geht erst in deinem eigenen Lexware, denn hier ist alles erfunden: ${commands[order.command].what}.${order.command === 'deleteReceipt' ? ' Den doppelten kann ich aber beiseitelegen, sobald er unter den Rückfragen steht. Dorthin kommt er, wenn ich die neuen Belege buche.' : ''}` });
     this.#last = order.command;
     switch (order.command) {
       case 'help': return this.#help();
