@@ -86,6 +86,7 @@ export class ViewerDialog {
   private closed = false;
 
   constructor() {
+    if (this.what.kind === 'transaction') this.books.needs('transactions');
     inject(DestroyRef).onDestroy(() => {
       this.closed = true;
       this.forget();

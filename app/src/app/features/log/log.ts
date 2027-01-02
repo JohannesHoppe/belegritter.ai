@@ -45,6 +45,10 @@ export class LogPage {
       .filter(Boolean)
       .join(' ');
 
+  constructor() {
+    this.books.needs('log');
+  }
+
   by(entry: LogRow): string {
     return BY[entry.by];
   }

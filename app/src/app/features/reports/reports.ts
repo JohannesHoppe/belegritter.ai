@@ -90,6 +90,10 @@ export class ReportsPage {
   readonly invoiceText = (i: InvoiceRow) =>
     [i.customer, i.number, i.due && day(i.due), euro(i.openCents)].filter(Boolean).join(' ');
 
+  constructor() {
+    this.books.needs('reports');
+  }
+
   write(): void {
     const topic: SentenceTopic = {
       title: 'Rechnung oder Angebot',

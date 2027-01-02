@@ -52,6 +52,8 @@ export const NO_CHAT: ChatPage = {
   ],
 };
 
+/** Diese Listen lädt das Handy erst, wenn eine Seite sie zeigt. */
+const LATER = ['receipts', 'transactions', 'rules', 'suggestions', 'notes', 'reports', 'log'];
 const LISTS = [
   'inbox',
   'mail',
@@ -96,7 +98,7 @@ export function connect(stage: Stage, questions: QuestionRow[] = [], onPhone = f
   if (!events) throw new Error('Kein Ereignisstrom geöffnet');
   events.onopen?.();
   http.expectOne('/api/overview').flush(overviewOf(stage, questions.length));
-  for (const list of LISTS.filter((l) => !onPhone || l !== 'phones')) {
+  for (const list of LISTS.filter((l) => !onPhone || ![...LATER, 'phones'].includes(l))) {
     http
       .expectOne(`/api/${list}`)
       .flush(

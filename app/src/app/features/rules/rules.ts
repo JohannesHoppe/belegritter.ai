@@ -61,6 +61,10 @@ export class RulesPage {
   readonly moment = moment;
   readonly searchFields = ['text', 'meaning'];
 
+  constructor() {
+    this.books.needs('rules', 'suggestions', 'notes');
+  }
+
   create(): void {
     this.openSheet(null);
   }

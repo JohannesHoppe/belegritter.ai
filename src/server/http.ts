@@ -10,6 +10,7 @@ import type { Chat } from './chat.ts';
 import type { Connection } from './connection.ts';
 import { maxFileBytes } from '../flow/inbox.ts';
 import type { Speech } from '../speech/speech.ts';
+import { calmly } from './calmly.ts';
 import { Busy, type Live } from './live.ts';
 import type { Phones } from './phones.ts';
 import { phoneRoutes, type Local } from '../remote/host.ts';
@@ -18,7 +19,7 @@ import { cloudIds } from '../agent/providers.ts';
 import { tradeNames } from '../knowledge/trades.ts';
 import type { AboutStore } from './aboutStore.ts';
 import type { Thinker } from './thinker.ts';
-import type { ApiError, Heard, MailSetup, Remark, SpeechState, UiSeen } from './protocol.ts';
+import type { LiveEvent, ApiError, Heard, MailSetup, Remark, SpeechState, UiSeen } from './protocol.ts';
 import { Refused, type Workbench } from './workbench.ts';
 import { explain } from '../core/words.ts';
 import { Stopped } from '../lexware/publicApi.ts';
@@ -286,15 +287,16 @@ async function body(req: IncomingMessage, max = maxBody): Promise<unknown> {
 /** Bilder vom Lexware-Fenster bleiben am Rechner: Darin stehen auch Zugangsdaten, etwa ein neuer Schlüssel oder eine TAN. Ein Handy sieht nur die Schritte in Worten und nur, solange `until` nicht eintritt. */
 function events(req: IncomingMessage, res: ServerResponse, live: Live, { pictures = false, until }: { pictures?: boolean; until?: AbortSignal }): void {
   res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream' });
+  const write = (event: LiveEvent) => { res.write(`data: ${JSON.stringify(event)}\n\n`); };
+  const calm = pictures ? undefined : calmly(write);
   const stop = live.subscribe((event) => {
     // Kommt die Oberfläche nicht hinterher, fallen Bilder aus. Alles andere kommt immer an.
     if (event.type === 'frame' && (!pictures || res.writableNeedDrain)) return;
-    const told = event.type === 'activity' && !pictures ? { ...event, activity: { ...event.activity, browserOpen: false } } : event;
-    res.write(`data: ${JSON.stringify(told)}\n\n`);
+    if (calm) calm.send(event); else write(event);
   });
-  const end = () => { stop(); res.end(); };
+  const end = () => { stop(); calm?.end(); res.end(); };
   until?.addEventListener('abort', end, { once: true });
-  req.once('close', () => { stop(); until?.removeEventListener('abort', end); });
+  req.once('close', () => { stop(); calm?.end(); until?.removeEventListener('abort', end); });
 }
 
 async function sendAsset(res: ServerResponse, root: string, path: string): Promise<void> {

@@ -63,6 +63,10 @@ export class ReceiptsPage {
     this.chosen() === 'left' && this.own() === 0 ? 'open' : this.chosen(),
   );
 
+  constructor() {
+    this.books.needs('receipts');
+  }
+
   show(view: View): void {
     this.chosen.set(view);
   }

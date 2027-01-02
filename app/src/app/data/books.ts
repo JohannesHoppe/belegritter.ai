@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import type {
   AssistantSetup,
@@ -68,6 +68,19 @@ export class Loaded<T> {
 
 type Topic = Extract<LiveEvent, { type: 'changed' }>['what'][number];
 
+/** Lange Listen, die nur eine einzige Seite oder die Ansicht eines Belegs braucht. */
+const LISTS = [
+  'receipts',
+  'transactions',
+  'rules',
+  'suggestions',
+  'notes',
+  'reports',
+  'log',
+] as const satisfies readonly Topic[];
+type List = (typeof LISTS)[number];
+const isList = (topic: Topic): topic is List => (LISTS as readonly Topic[]).includes(topic);
+
 /** Alles, was die Seiten anzeigen. Der Dienst `Live` stößt das Laden an. */
 @Injectable({ providedIn: 'root' })
 export class Books {
@@ -98,9 +111,27 @@ export class Books {
     return open ? open.receipts + open.questions + open.transactions : 0;
   });
 
+  /** So viele offene Flächen zeigen diese Liste gerade. */
+  private readonly shown = new Map<List, number>();
+  /** Hat sich geändert, seit das Handy sie geladen hat. */
+  private readonly stale = new Set<List>();
+
+  /** Gehört in den Aufbau jeder Fläche, die solche Listen zeigt. Am Handy geht jeder Abruf über den Vermittler, deshalb lädt es sie nur, solange jemand sie sieht. */
+  needs(...lists: List[]): void {
+    for (const list of lists) {
+      this.shown.set(list, (this.shown.get(list) ?? 0) + 1);
+      const failed = this.onPhone && this[list].failed();
+      if (this.stale.delete(list) || failed) this[list].reload();
+    }
+    inject(DestroyRef).onDestroy(() => {
+      for (const list of lists) this.shown.set(list, (this.shown.get(list) ?? 1) - 1);
+    });
+  }
+
   reload(
     topics: readonly Topic[] = [
       'overview',
+      'chat',
       'inbox',
       'mail',
       ...(this.onPhone ? [] : ['phones' as const]),
@@ -112,11 +143,13 @@ export class Books {
       'suggestions',
       'reports',
       'log',
-      'chat',
       'notes',
       'followUps',
     ],
   ): void {
-    for (const topic of topics) this[topic].reload();
+    for (const topic of topics) {
+      if (this.onPhone && isList(topic) && !this.shown.get(topic)) this.stale.add(topic);
+      else this[topic].reload();
+    }
   }
 }

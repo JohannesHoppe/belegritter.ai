@@ -100,6 +100,10 @@ export class TransactionsPage {
 
   readonly confirmLabel = (t: TransactionRow) => CONFIRM[t.confirm ?? 'link'];
 
+  constructor() {
+    this.books.needs('transactions');
+  }
+
   /** Danach verschwindet die Zeile aus „Offen“. Ohne Meldung sähe man nicht, was geschah, und fände das Lösen nicht. */
   async settle(t: TransactionRow, done: Promise<boolean>, asPrivate: boolean): Promise<void> {
     if (!(await done)) return;
