@@ -44,7 +44,7 @@ export const describeState = ({ status, grossCents, openCents, items, remark }: 
  */
 export async function bookVoucher(api: Access, logbook: Logbook, booking: Booking, settleMs = 3000, known?: Category[]): Promise<Booked> {
   const listed = () => api.get<Category[]>('/posting-categories'), wanted = (c: Category, name: string) => c.type === 'outgo' && c.name === name;
-  // Hat der Nutzer die Kategorie seitdem erst angelegt, steht sie nur in einer neuen Liste.
+  // Hat Lexware die Kategorie seitdem ergänzt, steht sie nur in einer neuen Liste.
   const categories = known && booking.shares.every((share) => known.some((c) => wanted(c, share.category))) ? known : await listed();
   const voucher = await api.get<Voucher>(`/vouchers/${booking.voucherId}`);
   const refuse = (why: string): never => { throw new NotBooked(`Nicht gebucht: ${why}`); };

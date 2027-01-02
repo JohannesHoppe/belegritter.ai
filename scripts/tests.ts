@@ -10,9 +10,8 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { holdLock } from '../src/storage/lock.ts';
 import { affected } from './affected.ts';
-import { share } from './share.ts';
+import { share, type Task } from './share.ts';
 
-export interface Task { name: string; file: string; filter: string[]; browser: boolean }
 const root = join(import.meta.dirname, '..'), timesFile = join(root, 'data', 'testzeiten.json');
 /** Dateien, die länger dauern als alle anderen, laufen in so vielen Teilen. */
 const parts: Record<string, number> = { 'test/transactions.test.ts': 6, 'test/practice.test.ts': 4 };
@@ -51,10 +50,13 @@ const usual = () => JSON.parse(readFileSync(join(root, 'scripts', 'testzeiten.js
 const [part = NaN, of = NaN] = (since ?? '').split('/').map(Number), tasks = files.flatMap(tasksOf);
 const waiting = (first === '--teil' ? share(tasks, usual(), part, of) : tasks).sort((a, b) => length(b) - length(a));
 
+/** So lange braucht keine Aufgabe. Hinge eine fest, warteten sonst alle anderen Läufe auf diesem Rechner mit. */
+const longestMs = 10 * 60_000;
 /** Die Sperre gilt für alle Arbeitskopien auf diesem Rechner. Stürzt ein Lauf ab, gibt das Betriebssystem sie frei. */
 async function myTurn(): Promise<{ close(): void }> {
-  for (let told = false; ; told = true) {
+  for (let told = false, until = Date.now() + 60 * 60_000; ; told = true) {
     try { return holdLock(join(tmpdir(), 'belegritter-tests')); } catch (error) { if (!/läuft schon/.test((error as Error).message)) throw error; }
+    if (Date.now() > until) throw new Error(`Der andere Testlauf ist nach einer Stunde noch nicht fertig. Sieh nach, ob er hängt: ${join(tmpdir(), 'belegritter-tests')}`);
     if (!told) console.log('Auf diesem Rechner läuft schon ein Testlauf. Dieser hier beginnt, sobald er fertig ist.');
     await sleep(2000);
   }
@@ -67,7 +69,7 @@ if (load > 1.5 * cores) console.log(`Achtung: Der Rechner ist stark ausgelastet 
 const total = { pass: 0, fail: 0, skipped: 0 }, red: string[] = [], started = Date.now();
 function run({ name, file, filter }: Task): Promise<void> {
   const begun = Date.now();
-  const child = spawn(process.execPath, ['--import', './test/noInternet.ts', '--import', './test/shortWaits.ts', '--test', '--test-reporter=spec', ...filter, file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['--import', './test/noInternet.ts', '--import', './test/shortWaits.ts', '--test', '--test-reporter=spec', ...filter, file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], timeout: longestMs });
   const said: Buffer[] = [];
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => said.push(chunk));
   return new Promise((resolve, reject) => {

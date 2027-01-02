@@ -1,4 +1,4 @@
-import type { Task } from './tests.ts';
+export interface Task { name: string; file: string; filter: string[]; browser: boolean }
 
 /** Der `part`. von `of` Teilen, etwa für mehrere Rechner auf GitHub. Jeder Rechner rechnet die Aufteilung selbst aus und kommt auf dieselbe, deshalb zählen nur Angaben aus dem Repo. Mit und ohne Browser getrennt, denn sie laufen nebeneinander. */
 export function share(tasks: Task[], seconds: Record<string, number>, part: number, of: number): Task[] {
