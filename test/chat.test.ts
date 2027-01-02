@@ -1361,15 +1361,13 @@ test('hat bis zu einem Tag jemand anders gebucht, nennt er alles Ältere, das er
 });
 
 test('das Gespräch übersteht einen Neustart, Wartendes gilt weiter, Laufendes gilt als unterbrochen', async (t) => {
-  const folder = await testFolder(t);
-  const path = join(folder, 'gespraech.sqlite');
+  const path = join(await testFolder(t, () => { after.chat.close(); }), 'gespraech.sqlite');
   const before = setUp(t, { path });
   await before.order({ command: 'newRule', rule: { type: 'book', name: 'Turmhost', text: 'Turmhost ist Internet', when: { suppliers: ['Turmhost'] }, category: 'Internet', autonomous: false } });
   await before.order({ command: 'previewReceipts' });
   before.chat.close();
 
   const after = setUp(t, { path });
-  // Erst nach dem Schließen: Windows löscht keine offene Datei.
   const waiting = after.chat.page().messages.find((m) => m.state === 'waiting')!;
   assert.match(waiting.text, /Turmhost ist Internet/);
   assert.equal(after.last().state, 'interrupted');
@@ -1523,13 +1521,11 @@ test('Anlass, Gäste, Verwendungszweck und Mailtext erfährt der Assistent nicht
 });
 
 test('wer einmal versteckt war, bleibt es auch nach einem Neustart', async (t) => {
-  const dir = await testFolder(t);
-  const path = join(dir, 'chat.db'), store = new ChatStore(path);
+  const path = join(await testFolder(t, () => { chat.close(); }), 'chat.db'), store = new ChatStore(path);
   store.people = [{ name: 'Emil Tannenzapfen', also: ['Tannenzapfen'] }];
   store.close();
   let hidden = '';
-  const { say } = setUp(t, { path, assistant: async ({ aliases }) => { hidden = aliases.hide('Emil Tannenzapfen, Tannenzapfen'); return 'Moin.'; } });
-  // Erst nach dem Schließen: Windows löscht keine offene Datei.
+  const { say, chat } = setUp(t, { path, assistant: async ({ aliases }) => { hidden = aliases.hide('Emil Tannenzapfen, Tannenzapfen'); return 'Moin.'; } });
   await say('Guten Morgen');
   assert.equal(hidden, '[Person 1], [Person 1]');
 });
