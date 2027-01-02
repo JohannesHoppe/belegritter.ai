@@ -117,6 +117,7 @@ export const sources: Readonly<Record<string, Source>> = {
   'inso/__174': { read: '2026-12-29' },
   'https://datenbank.nwb.de/Dokument/378652_17___1/': { read: '2026-12-29', title: 'Umsatzsteuer-Anwendungserlass, Abschnitt 17.1: Uneinbringliche Forderungen' },
   'https://amtliche-handbuecher.bundesfinanzministerium.de/ao/2026/Anhaenge/BMF-Schreiben-und-gleichlautende-Laendererlasse/Anhang-33/inhalt.html': { read: '2026-12-30', title: 'Bundesfinanzministerium: Grundsätze für digitale Buchführung (GoBD), Randnummern 130 bis 141' },
+  'https://lsth.bundesfinanzministerium.de/lsth/2026/B-Anhaenge/Anhang-18a/inhalt.html': { read: '2027-01-02', title: 'Bundesfinanzministerium: Betrieblich und privat gemischte Aufwendungen' },
   'https://datenbank.nwb.de/Dokument/1077356_11/': { read: '2026-12-30', title: 'Einkommensteuer-Hinweise, H 11: Überweisung und Scheck' },
   'https://www.iww.de/bbp/quellenmaterial/id/72212': { read: '2026-12-30', title: 'Finanzgericht Rheinland-Pfalz, 5 K 1875/10: Zahlung mit Kreditkarte' },
   'https://www.recht.bund.de/bgbl/1/2026/408/regelungstext.pdf?__blob=publicationFile': { read: '2026-12-31', title: 'Bundesgesetzblatt 2026 I Nr. 408: Jahressteuergesetz 2026, § 4 Abs. 5 Satz 1 Nr. 14 EStG' },

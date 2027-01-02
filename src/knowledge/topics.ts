@@ -306,6 +306,12 @@ export const topics = {
     text: 'Die private Nutzung ist eine Entnahme und erhöht den Gewinn. Berechnet wird sie mit der Prozentmethode (nur bei mehr als 50 % betrieblicher Nutzung) oder mit einem Fahrtenbuch. Die Prozentmethode nimmt im Monat 1 % vom Listenpreis, den der Wagen neu hatte, mit Umsatzsteuer und Ausstattung, auch wenn du ihn gebraucht gekauft hast. Bei einem günstigen Gebrauchten mit wenig Privatfahrten ist deshalb oft das lückenlose Fahrtenbuch besser. Bei reinen Elektroautos bis 100.000 € Listenpreis (Kauf ab Juli 2025) zählt nur ein Viertel, bei teureren und vielen Plug-in-Hybriden die Hälfte. Das gilt aber nicht für die Umsatzsteuer auf die private Nutzung: Dort zählt auch beim Elektroauto der volle Listenpreis. Besprich das vor dem Kauf mit deinem Steuerberater. Bei GmbH und UG läuft sie stattdessen über die Lohnabrechnung.',
     sources: ['548221-prozentmethode-oder-fahrtenbuch-bei-der-privaten-fahrzeugnutzung', 'estg/__6', 'https://datenbank.nwb.de/Dokument/378652_15___23/'],
   },
+  reise_gemischt: {
+    title: 'Urlaub und Arbeit auf einer Reise',
+    words: 'Urlaub Familie mitnehmen Geschäftsreise Dienstreise verbinden verlängern privat Kongress Seminar Fortbildung Messe Besuch absetzen Reisekosten Flug Hotel Workation',
+    text: 'Bei einer Reise mit privatem und betrieblichem Teil wird getrennt. Was nur zum Betrieb gehört, zählt als Ausgabe, auch mitten im Urlaub: etwa das Seminar, die Fahrt vom Urlaubsort dorthin und die Verpflegungspauschale für den Tag. Hin- und Rückreise teilst du nach Tagen auf. Ist der betriebliche Anteil kleiner als 10 %, zählen sie gar nicht. Ist der private Anteil kleiner als 10 %, zählen sie ganz, ebenso bei einem festen Pflichttermin, etwa einem eigenen Messestand oder einem Vertragsabschluss vor Ort. Die Kosten für mitreisende Familie sind privat. Ein kurzer Besuch bei einem Kollegen macht aus dem Urlaub also keine Geschäftsreise. Den betrieblichen Teil musst du nachweisen, heb dafür Programm, Einladung und Notizen auf. Wie viel in deinem Fall zählt, klärt die Steuerberatung.',
+    sources: ['https://lsth.bundesfinanzministerium.de/lsth/2026/B-Anhaenge/Anhang-18a/inhalt.html', 'estg/__12'],
+  },
   reise_ausland: {
     title: 'Arbeiten im EU-Ausland: die A1-Bescheinigung',
     form: { label: 'Zum SV-Meldeportal', address: 'https://app.sv-meldeportal.de/', read: '2026-12-28', form: true },
